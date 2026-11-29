@@ -48,15 +48,21 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
     usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number; estimatedNeurons?: number };
   } | null>(null);
 
-  useEffect(() => {
-    if (!props.open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") props.onClose(); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [props]);
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
 
   useEffect(() => {
     if (!props.open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) onCloseRef.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [props.open]);
+
+  useEffect(() => {
+    if (!props.open) return;
+    setModel(resolveActiveModelId(config.monitor?.aiModel));
     setEffort(config.monitor?.aiReasoningEffort || "high");
     // 打开弹窗只拉轻量统计元信息；原始日志文本仅在点击「查看上报日志」时按需加载
     api.aiLogs(false)
@@ -70,7 +76,7 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
     api.aiUsage(false)
       .then(setUsage)
       .catch(() => setUsage(null));
-  }, [props.open]);
+  }, [props.open, config.monitor?.aiModel, config.monitor?.aiReasoningEffort]);
 
   useEffect(() => {
     if (!busy) return;
@@ -256,15 +262,15 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
         </div>
 
         <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto", paddingRight: 2 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
-            <span style={{ fontSize: 12.5, fontWeight: 600, color: "#475569" }}>自动读取采集器上报日志</span>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div className="ai-toolbar-row">
+            <span className="ai-toolbar-title">自动读取采集器上报日志</span>
+            <div className="ai-toolbar-controls">
               <Select
+                className="ai-model-select"
                 value={model}
                 onChange={setModel}
                 options={models.map(formatAiModelOption)}
                 size="small"
-                style={{ minWidth: 250, maxWidth: 340 }}
                 showSearch
                 optionFilterProp="label"
                 aria-label="选择 AI 模型"
@@ -403,19 +409,22 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
             )}
           </div>
 
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div className="ai-ask-row">
             <Input
+              className="ai-ask-input"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !busy) void run(); }}
               placeholder="补充问题（可选），例如：为什么最近 DNS 解析变慢或节点频繁切换？"
             />
-            <Button type="primary" loading={busy} onClick={() => void run()}>
-              {busy ? `分析中 ${elapsedSec.toFixed(1)}s` : "开始诊断"}
-            </Button>
-            {busy && (
-              <Button onClick={stopRun}>停止</Button>
-            )}
+            <div className="ai-ask-actions">
+              <Button type="primary" loading={busy} onClick={() => void run()}>
+                {busy ? `分析中 ${elapsedSec.toFixed(1)}s` : "开始诊断"}
+              </Button>
+              {busy && (
+                <Button onClick={stopRun}>停止</Button>
+              )}
+            </div>
           </div>
 
           {busy && (

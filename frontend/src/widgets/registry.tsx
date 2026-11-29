@@ -20,6 +20,7 @@ export interface WidgetProps {
   inst?: WidgetInstance;
   data?: Record<string, unknown>;
   onTrend?: (deviceId: string) => void; // monitor 专用：打开趋势弹层
+  onUpdateData?: (nextData: Record<string, unknown>) => void; // 管理编辑态写入云端组件配置
 }
 
 export interface WidgetManifest {
@@ -72,7 +73,7 @@ export const widgetRegistry: WidgetManifest[] = [
   {
     type: "todo",
     name: "待办",
-    desc: "本机存储 · 不上传",
+    desc: "云端 KV / 微软 To Do / 本机同步",
     category: "效率",
     defaultSpan: 1,
     defaultSize: "2x2",

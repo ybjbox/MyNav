@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Button, Input } from "antd";
 import { IconX, IconActivity } from "./icons";
 import { useStore } from "../state/store";
@@ -11,11 +11,16 @@ export function LoginModal(props: { onClose: () => void }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") props.onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) onCloseRef.current();
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [props]);
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,7 +47,7 @@ export function LoginModal(props: { onClose: () => void }) {
           <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}><IconX size={15} /></button>
         </div>
         <div className="formhint" style={{ marginTop: 14 }}>使用账号与密码登录后，可编辑导航、查看监控数据与 AI 诊断</div>
-        {err && <div className="formerr">{err}</div>}
+        {err && <div className="formerr" role="alert">{err}</div>}
         <div className="field">
           <label htmlFor="lg-user">账号</label>
           <Input
@@ -51,7 +56,7 @@ export function LoginModal(props: { onClose: () => void }) {
             autoComplete="username"
             placeholder="请输入登录账号"
             value={user}
-            onChange={(e) => setUser(e.target.value)}
+            onChange={(e) => { if (err) setErr(""); setUser(e.target.value); }}
           />
         </div>
         <div className="field">
@@ -61,7 +66,7 @@ export function LoginModal(props: { onClose: () => void }) {
             autoComplete="current-password"
             placeholder="请输入登录密码"
             value={pw}
-            onChange={(e) => setPw(e.target.value)}
+            onChange={(e) => { if (err) setErr(""); setPw(e.target.value); }}
           />
         </div>
         <div className="formfoot">

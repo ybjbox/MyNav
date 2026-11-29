@@ -1,12 +1,13 @@
 /* 分组管理弹窗：新增 / 重命名 / 删除确认（替代原生 prompt/confirm） */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Button, Input } from "antd";
 import { IconX } from "./icons";
 
 export type GroupDialogState =
   | { mode: "add" }
   | { mode: "rename"; gid: string; name: string }
-  | { mode: "delete"; gid: string; name: string; count: number };
+  | { mode: "delete"; gid: string; name: string; count: number }
+  | { mode: "delete-folder"; gid: string; itemId: string; name: string; count: number };
 
 export function GroupModal(props: {
   state: GroupDialogState;
@@ -18,15 +19,22 @@ export function GroupModal(props: {
     state.mode === "rename" ? state.name : state.mode === "add" ? "新分组" : "",
   );
 
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") props.onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) onCloseRef.current();
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [props]);
+  }, []);
+
+  const isDelete = state.mode === "delete" || state.mode === "delete-folder";
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (state.mode === "delete") {
+    if (isDelete) {
       props.onConfirm();
       return;
     }
@@ -38,7 +46,8 @@ export function GroupModal(props: {
   const title =
     state.mode === "add" ? "添加分组"
       : state.mode === "rename" ? "重命名分组"
-        : "删除分组";
+        : state.mode === "delete-folder" ? "删除文件夹"
+          : "删除分组";
 
   return (
     <div
@@ -61,6 +70,11 @@ export function GroupModal(props: {
             确定删除分组「<b style={{ color: "#0f172a" }}>{state.name}</b>」及其包含的{" "}
             <b style={{ color: "#0f172a" }}>{state.count}</b> 张卡片吗？
           </div>
+        ) : state.mode === "delete-folder" ? (
+          <div style={{ margin: "16px 0 18px", fontSize: 14, color: "#475569", lineHeight: 1.6 }}>
+            确定删除文件夹「<b style={{ color: "#0f172a" }}>{state.name}</b>」及其包含的{" "}
+            <b style={{ color: "#0f172a" }}>{state.count}</b> 张子卡片吗？
+          </div>
         ) : (
           <div className="field" style={{ marginTop: 16 }}>
             <label htmlFor="grp-name">分组名称</label>
@@ -77,7 +91,7 @@ export function GroupModal(props: {
 
         <div className="formfoot">
           <Button onClick={props.onClose}>取消</Button>
-          {state.mode === "delete" ? (
+          {isDelete ? (
             <Button type="primary" danger htmlType="submit">确认删除</Button>
           ) : (
             <Button type="primary" htmlType="submit" disabled={!name.trim()}>确定</Button>

@@ -5,8 +5,26 @@ export type VisitMap = Record<string, VisitEntry>;
 
 const VISITS_KEY = "nav.visits";
 const HISTORY_KEY = "nav.searchHistory";
+const ENGINE_KEY = "nav.searchEngine";
 const WEATHER_KEY = "nav.weather";
 const TODOS_KEY = "nav.todos";
+
+export function loadPreferredEngine(): string | null {
+  try {
+    const v = localStorage.getItem(ENGINE_KEY);
+    return v && v.trim() ? v.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePreferredEngine(engineId: string): void {
+  try {
+    localStorage.setItem(ENGINE_KEY, engineId);
+  } catch {
+    /* 隐私模式等场景静默忽略 */
+  }
+}
 
 /* ---------- 待办（组件区，本机存储） ---------- */
 export interface TodoItem { id: string; text: string; done: boolean; ts: number }
@@ -20,6 +38,8 @@ export function saveTodos(t: TodoItem[]): void {
 
 export interface SearchHistoryItem { q: string; engine: string; ts: number }
 
+export const VISITS_EVENT = "nav:visits-changed";
+
 /* ---------- 访客统计 ---------- */
 export function loadVisits(): VisitMap {
   try { return JSON.parse(localStorage.getItem(VISITS_KEY) || "{}") as VisitMap; } catch { return {}; }
@@ -29,6 +49,7 @@ export function recordVisit(serviceId: string): void {
   const e = v[serviceId] || { count: 0, last: 0 };
   v[serviceId] = { count: e.count + 1, last: Date.now() };
   try { localStorage.setItem(VISITS_KEY, JSON.stringify(v)); } catch { /* 忽略 */ }
+  window.dispatchEvent(new CustomEvent(VISITS_EVENT));
 }
 
 /* ---------- 搜索历史（最多 15 条，去重置顶） ---------- */
@@ -65,15 +86,20 @@ export interface WeatherData {
 
 const WEATHER_TTL = 30 * 60 * 1000;
 
-export function loadWeatherCache(city: string): WeatherData | null {
+export function loadWeatherCache(city: string, provider?: "open-meteo" | "qweather"): WeatherData | null {
   try {
     const d = JSON.parse(localStorage.getItem(WEATHER_KEY) || "null") as WeatherData | null;
-    if (d && d.city === city && Date.now() - d.fetchedAt < WEATHER_TTL) return d;
+    if (!d || d.city !== city || Date.now() - d.fetchedAt >= WEATHER_TTL) return null;
+    if (provider && d.source && d.source !== provider) return null;
+    return d;
   } catch { /* 忽略 */ }
   return null;
 }
 export function saveWeatherCache(d: WeatherData): void {
   try { localStorage.setItem(WEATHER_KEY, JSON.stringify(d)); } catch { /* 忽略 */ }
+}
+export function clearWeatherCache(): void {
+  try { localStorage.removeItem(WEATHER_KEY); } catch { /* 忽略 */ }
 }
 
 /** 天气代码 → 描述与图标键（Open-Meteo WMO codes） */

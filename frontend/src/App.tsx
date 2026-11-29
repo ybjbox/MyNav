@@ -16,7 +16,10 @@ import { SideRail } from "./components/SideRail";
 import { WidgetsSection, WidgetDragPreview } from "./widgets/WidgetsSection";
 import type { SettingsTab } from "./components/SettingsDrawer";
 import type { GroupDialogState } from "./components/GroupModal";
-import { IconGrip, IconPlus, IconEdit, IconCheck, IconActivity, IconExternalLink, IconCopy, IconFolder, IconMore } from "./components/icons";
+import {
+  IconGrip, IconPlus, IconEdit, IconCheck, IconActivity, IconExternalLink,
+  IconCopy, IconFolder, IconMore, IconSearch, IconWarn, IconX,
+} from "./components/icons";
 
 const LazyAntdShell = lazy(() => import("./components/AntdShell"));
 const LazyTrendModal = lazy(() => import("./components/TrendModal").then((m) => ({ default: m.TrendModal })));
@@ -28,7 +31,9 @@ const LazyGroupModal = lazy(() => import("./components/GroupModal").then((m) => 
 const LazyAiDiagnoseModal = lazy(() => import("./components/AiDiagnoseModal").then((m) => ({ default: m.AiDiagnoseModal })));
 import { widgetRegistry } from "./widgets/registry";
 import { cloneConfig, newId } from "./lib/defaultConfig";
-import type { Group, ServiceItem, NavConfig, ServiceStatus, WidgetInstance, WidgetSize, WidgetType } from "./types";
+import { resolveSearchAction } from "./lib/navInteraction";
+import { addSearchHistory } from "./lib/storage";
+import type { Group, ServiceItem, NavConfig, SearchEngine, ServiceStatus, WidgetInstance, WidgetSize, WidgetType } from "./types";
 
 type StatusInfo = Omit<ServiceStatus, "name">;
 
@@ -44,16 +49,23 @@ function AppInner() {
   const { ready, authed, config, admin, setAdmin, snapshot, saveConfig, toast } = useStore();
   const [loginOpen, setLoginOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertsEverOpened, setAlertsEverOpened] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
   const [trendDevice, setTrendDevice] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ groupId: string; item: ServiceItem | null } | null>(null);
+  const [editing, setEditing] = useState<{ groupId: string; item: ServiceItem | null; parentFolderId?: string } | null>(null);
   const [groupDialog, setGroupDialog] = useState<GroupDialogState | null>(null);
-  const [ctx, setCtx] = useState<{ x: number; y: number; groupId: string; item: ServiceItem } | null>(null);
-  const [folderPop, setFolderPop] = useState<ServiceItem | null>(null);
+  const [ctx, setCtx] = useState<{ x: number; y: number; groupId: string; item: ServiceItem; parentFolderId?: string } | null>(null);
+  const [folderPopId, setFolderPopId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [activeEngine, setActiveEngine] = useState<SearchEngine | null>(null);
   const [activeTab, setActiveTab] = useState<string>("home");
   const pendingEditRef = React.useRef(false);
+
+  const openAlerts = useCallback(() => {
+    setAlertsEverOpened(true);
+    setAlertsOpen(true);
+  }, []);
 
   React.useEffect(() => {
     if (authed && pendingEditRef.current) {
@@ -64,8 +76,13 @@ function AppInner() {
 
   React.useEffect(() => {
     const onOpenAi = () => setAiOpen(true);
+    const onOpenLogin = () => setLoginOpen(true);
     window.addEventListener("nav:open-ai", onOpenAi);
-    return () => window.removeEventListener("nav:open-ai", onOpenAi);
+    window.addEventListener("nav:open-login", onOpenLogin);
+    return () => {
+      window.removeEventListener("nav:open-ai", onOpenAi);
+      window.removeEventListener("nav:open-login", onOpenLogin);
+    };
   }, []);
 
   /* 管理模式草稿（进入管理模式时从当前配置复制） */
@@ -77,20 +94,33 @@ function AppInner() {
   }, [admin, config]);
   const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(config);
 
+  React.useEffect(() => {
+    if (!(admin && dirty)) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [admin, dirty]);
 
-  const ctxItems = (item: ServiceItem, groupId: string): MenuItem[] => {
+  const ctxItems = (item: ServiceItem, groupId: string, parentFolderId?: string): MenuItem[] => {
     const folder = isFolder(item);
     const items: MenuItem[] = [];
     if (!folder) {
       items.push({ key: 'open', label: '新标签打开', icon: <IconExternalLink size={13} />, onSelect: () => window.open(item.url, '_blank', 'noopener') });
       items.push({ key: 'copy', label: '复制链接', icon: <IconCopy size={13} />, onSelect: () => { navigator.clipboard.writeText(item.url).catch(() => {}); toast('链接已复制'); } });
     } else {
-      items.push({ key: 'openf', label: '打开文件夹', icon: <IconFolder size={13} />, onSelect: () => setFolderPop(item) });
+      items.push({ key: 'openf', label: '打开文件夹', icon: <IconFolder size={13} />, onSelect: () => setFolderPopId(item.id) });
     }
-    const isChild = cfg.groups.some((g) => g.services.some((sv) => sv.children?.some((c) => c.id === item.id)));
-    if (draft && admin && !isChild) {
-      items.push({ key: 'edit', label: '编辑', dividerBefore: true, onSelect: () => setEditing({ groupId, item }) });
-      items.push({ key: 'del', label: '删除', danger: true, onSelect: () => deleteService(groupId, item.id) });
+    const resolvedParentId =
+      parentFolderId ??
+      cfg.groups
+        .find((g) => g.id === groupId)
+        ?.services.find((sv) => sv.children?.some((c) => c.id === item.id))?.id;
+    if (draft && admin) {
+      items.push({ key: 'edit', label: '编辑', dividerBefore: true, onSelect: () => setEditing({ groupId, item, parentFolderId: resolvedParentId }) });
+      items.push({ key: 'del', label: '删除', danger: true, onSelect: () => requestDeleteService(groupId, item, resolvedParentId) });
     }
     return items;
   };
@@ -179,6 +209,22 @@ function AppInner() {
       }
     }
   }, [draft]);
+
+  const renameFolder = useCallback((folderId: string, nextName: string) => {
+    if (!draft) return;
+    const trimmed = nextName.trim();
+    if (!trimmed) return;
+    const next = cloneConfig(draft);
+    for (const g of next.groups) {
+      const f = g.services.find((s) => s.id === folderId && Array.isArray(s.children));
+      if (f) {
+        f.name = trimmed;
+        setDraft(next);
+        toast(`文件夹已重命名为「${trimmed}」（记得保存配置）`);
+        return;
+      }
+    }
+  }, [draft, toast]);
 
   const startDragOutFromFolder = useCallback((folder: ServiceItem, child: ServiceItem, clientX: number, clientY: number) => {
     if (!draft) return;
@@ -407,20 +453,68 @@ function AppInner() {
   const saveService = (groupId: string, item: ServiceItem) => {
     if (!draft) return;
     const next = cloneConfig(draft);
-    for (const g of next.groups) {
-      g.services = g.services.filter((s) => s.id !== item.id);
+    const targetGroup = next.groups.find((x) => x.id === groupId);
+    if (!targetGroup) return;
+    const parentFolderId = editing?.parentFolderId;
+    if (parentFolderId) {
+      const folder = targetGroup.services.find((s) => s.id === parentFolderId && Array.isArray(s.children));
+      if (folder?.children) {
+        const cIdx = folder.children.findIndex((c) => c.id === item.id);
+        if (cIdx >= 0) {
+          folder.children[cIdx] = item;
+          setDraft(next);
+          setEditing(null);
+          return;
+        }
+      }
     }
-    const g = next.groups.find((x) => x.id === groupId);
-    if (g) g.services.push(item);
+    const sameGroupIdx = targetGroup.services.findIndex((s) => s.id === item.id);
+    if (sameGroupIdx >= 0) {
+      // 同分组编辑保持原位
+      targetGroup.services[sameGroupIdx] = item;
+    } else {
+      for (const g of next.groups) {
+        g.services = g.services.filter((s) => s.id !== item.id);
+      }
+      targetGroup.services.push(item);
+    }
     setDraft(next);
     setEditing(null);
   };
-  const deleteService = (groupId: string, id: string) => {
+  const deleteService = (groupId: string, id: string, parentFolderId?: string) => {
     if (!draft) return;
     const next = cloneConfig(draft);
     const g = next.groups.find((x) => x.id === groupId);
-    if (g) g.services = g.services.filter((s) => s.id !== id);
+    if (!g) return;
+    if (parentFolderId) {
+      const fIdx = g.services.findIndex((s) => s.id === parentFolderId && Array.isArray(s.children));
+      if (fIdx >= 0) {
+        const remaining = (g.services[fIdx].children || []).filter((c) => c.id !== id);
+        if (remaining.length === 1) {
+          g.services[fIdx] = remaining[0];
+          if (folderPopId === parentFolderId) setFolderPopId(null);
+        } else {
+          g.services[fIdx].children = remaining;
+        }
+      }
+    } else {
+      g.services = g.services.filter((s) => s.id !== id);
+      if (folderPopId === id) setFolderPopId(null);
+    }
     setDraft(next);
+  };
+  const requestDeleteService = (groupId: string, item: ServiceItem, parentFolderId?: string) => {
+    if (!parentFolderId && isFolder(item) && (item.children?.length || 0) > 0) {
+      setGroupDialog({
+        mode: "delete-folder",
+        gid: groupId,
+        itemId: item.id,
+        name: item.name,
+        count: item.children!.length,
+      });
+      return;
+    }
+    deleteService(groupId, item.id, parentFolderId);
   };
   const renameGroup = (gid: string) => {
     if (!draft) return;
@@ -447,6 +541,11 @@ function AppInner() {
     } else if (groupDialog.mode === "delete") {
       next.groups = next.groups.filter((x) => x.id !== groupDialog.gid);
       if (activeTab === groupDialog.gid) setActiveTab("home");
+    } else if (groupDialog.mode === "delete-folder") {
+      const g = next.groups.find((x) => x.id === groupDialog.gid);
+      if (g) g.services = g.services.filter((s) => s.id !== groupDialog.itemId);
+      if (folderPopId === groupDialog.itemId) setFolderPopId(null);
+      toast("已删除文件夹（记得保存配置）");
     }
     setDraft(next);
     setGroupDialog(null);
@@ -473,27 +572,32 @@ function AppInner() {
   };
   const removeWidget = (id: string) => updateWidgets((ws) => ws.filter((w) => w.id !== id));
 
-  /* 过滤 */
+  /* 过滤（同时检索顶层卡片与文件夹内子卡片） */
   const q = query.trim().toLowerCase();
-  const visibleGroups: Group[] = useMemo(() => {
-    const src = draft ?? config;
-    if (!q) return src.groups;
-    return src.groups
-      .map((g) => ({
-        ...g,
-        services: g.services.filter(
-          (s) => s.name.toLowerCase().includes(q) || (s.desc || "").toLowerCase().includes(q) || s.url.toLowerCase().includes(q),
-        ),
-      }))
-      .filter((g) => g.services.length > 0);
-  }, [draft, config, q]);
-
   const flatMatches = useMemo(() => {
     if (!q) return null;
-    const out: { group: Group; item: ServiceItem }[] = [];
-    for (const g of visibleGroups) for (const s of g.services) out.push({ group: g, item: s });
+    const src = draft ?? config;
+    const matchItem = (s: ServiceItem) =>
+      s.name.toLowerCase().includes(q) || (s.desc || "").toLowerCase().includes(q) || s.url.toLowerCase().includes(q);
+    const out: { group: Group; item: ServiceItem; key: string; parentFolderId?: string }[] = [];
+    for (const g of src.groups) {
+      for (const s of g.services) {
+        if (Array.isArray(s.children)) {
+          if (matchItem(s)) {
+            out.push({ group: g, item: s, key: `${g.id}::${s.id}` });
+          }
+          for (const child of s.children) {
+            if (matchItem(child)) {
+              out.push({ group: g, item: child, key: `${g.id}::${s.id}::${child.id}`, parentFolderId: s.id });
+            }
+          }
+        } else if (matchItem(s)) {
+          out.push({ group: g, item: s, key: `${g.id}::${s.id}` });
+        }
+      }
+    }
     return out;
-  }, [visibleGroups, q]);
+  }, [draft, config, q]);
 
   const statusOf = useCallback(
     (name: string) => snapshot?.services.find((s) => s.name === name),
@@ -527,7 +631,7 @@ function AppInner() {
         <div className="gatebox">
           <div className="brand"><span className="mark"><IconActivity size={15} strokeWidth={1.8} /></span>{config.site.title}</div>
           <p style={{ color: "var(--muted)", fontSize: 14, margin: "0 0 18px" }}>此站点为私人导航页，请登录后使用。</p>
-          <button className="btn primary" style={{ width: "100%", justifyContent: "center" }} onClick={() => setLoginOpen(true)}>登录</button>
+          <button type="button" className="btn primary" style={{ width: "100%", justifyContent: "center" }} onClick={() => setLoginOpen(true)}>登录</button>
         </div>
         {loginOpen && (
           <Suspense fallback={null}>
@@ -544,6 +648,9 @@ function AppInner() {
   const cfg = draft ?? config;
   const activeGroup = cfg.groups.find((g) => g.id === activeTab) || null;
   const homeGroup = cfg.groups[0] || null;
+  const activeFolder = folderPopId
+    ? cfg.groups.flatMap((g) => g.services).find((s) => s.id === folderPopId && Array.isArray(s.children)) || null
+    : null;
   const openWidgetStore = () => {
     if (!authed) {
       setLoginOpen(true);
@@ -551,6 +658,18 @@ function AppInner() {
     }
     if (!admin) setAdmin(true);
     setSettingsTab("widgets");
+  };
+
+  const fallbackEngine = cfg.search.engines.find((e) => e.id === cfg.search.default) || cfg.search.engines[0] || null;
+  const resolvedEngine = activeEngine || fallbackEngine;
+  const searchEnterAction = resolveSearchAction(query, flatMatches, resolvedEngine?.name || "");
+  const stageKey = q !== "" ? "search" : activeGroup ? `group-${activeGroup.id}` : "home";
+  const triggerWebSearch = (raw: string, eng?: SearchEngine | null) => {
+    const targetEng = eng || resolvedEngine;
+    const trimmed = raw.trim();
+    if (!targetEng || !trimmed) return;
+    window.open(targetEng.url.replace("%s", encodeURIComponent(trimmed)), "_blank", "noopener");
+    addSearchHistory(trimmed, targetEng.id);
   };
 
   return (
@@ -566,11 +685,11 @@ function AppInner() {
         <SideRail
           groups={cfg.groups}
           activeTab={activeGroup ? activeGroup.id : "home"}
-          onSelectTab={(tab) => { setActiveTab(tab); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+          onSelectTab={(tab) => { setActiveTab(tab); setQuery(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}
           authed={authed}
           admin={admin && !!draft}
           activeAlerts={activeAlerts.length}
-          onAlerts={() => setAlertsOpen(true)}
+          onAlerts={openAlerts}
           onSettings={() => setSettingsTab("appearance")}
           onAdd={addGroup}
         />
@@ -597,55 +716,111 @@ function AppInner() {
         )}
 
         {admin && draft && (
-          <div className="admin-pill">
-            <span className="st"><b>管理模式</b>{dirty ? " · 已修改" : ""}</span>
-            <button className="btn small" onClick={addGroup}><IconPlus size={12} /> 分组</button>
+          <div className={`admin-pill${dirty ? " is-dirty" : ""}`} role="region" aria-label="管理模式操作栏">
+            <span className="st">
+              <span className={`st-dot${dirty ? " dirty" : ""}`} aria-hidden="true" />
+              <b>管理模式</b>
+              {dirty && <span className="st-sub">未保存</span>}
+            </span>
+            <button type="button" className="ap-btn" onClick={openWidgetStore}><IconPlus size={12} /> 组件</button>
+            <button type="button" className="ap-btn" onClick={addGroup}><IconPlus size={12} /> 分组</button>
             {dirty && (
-              <button className="btn small" onClick={() => setDraft(cloneConfig(config))}>放弃</button>
+              <button type="button" className="ap-btn ghost" onClick={() => setDraft(cloneConfig(config))}>放弃</button>
             )}
-            <button className="btn small primary" onClick={finishAdmin}><IconCheck size={12} /> 完成</button>
+            <button type="button" className="ap-btn primary" onClick={finishAdmin}><IconCheck size={12} /> 完成</button>
           </div>
         )}
 
-        <Hero onFilter={setQuery} filtered={flatMatches} />
+        <Hero
+          query={query}
+          onFilter={setQuery}
+          filtered={flatMatches}
+          onEngineChange={setActiveEngine}
+          onWebSearch={(text, eng) => triggerWebSearch(text, eng)}
+        />
 
-        <AlertBar />
+        <AlertBar onOpenAlerts={authed ? openAlerts : undefined} />
 
         <main className="wetab-stage">
+          <div key={stageKey} className="wetab-stage-view">
             {q !== "" ? (
-              <div className="wetab-grid">
-                {(flatMatches || []).map(({ group, item }, i) => (
-                  <ServiceTile
-                    key={item.id}
-                    groupId={group.id}
-                    item={item}
-                    admin={admin && !!draft}
-                    mergeTarget={mergeTargetId === `${group.id}::${item.id}`}
-                    status={item.check ? statusOf(item.name) : undefined}
-                    statusOf={statusOf}
-                    onContext={(e, it) => setCtx({ x: e.clientX, y: e.clientY, groupId: group.id, item: it })}
-                    onEdit={() => setEditing({ groupId: group.id, item })}
-                    onDelete={() => deleteService(group.id, item.id)}
-                    style={{ animationDelay: `${Math.min(i * 25, 300)}ms` }}
-                  />
-                ))}
-                {(!flatMatches || flatMatches.length === 0) && (
-                  <div className="empty" style={{ gridColumn: "1 / -1" }}>未找到匹配「{query}」的导航卡片</div>
-                )}
-              </div>
+              <section className="search-results-wrap" aria-label="站内搜索结果">
+                <div className="search-result-bar">
+                  <div className="srb-left">
+                    <span className="srb-count">
+                      找到 <b>{flatMatches?.length ?? 0}</b> 项站内卡片
+                    </span>
+                    {searchEnterAction.hint && (
+                      <span className="srb-hint">{searchEnterAction.hint}</span>
+                    )}
+                  </div>
+                  <div className="srb-actions">
+                    {resolvedEngine && (
+                      <button
+                        type="button"
+                        className="srb-btn"
+                        onClick={() => triggerWebSearch(query, resolvedEngine)}
+                      >
+                        <IconSearch size={12} /> 用 {resolvedEngine.name} 搜索
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="srb-btn ghost"
+                      onClick={() => setQuery("")}
+                    >
+                      <IconX size={12} /> 清空返回
+                    </button>
+                  </div>
+                </div>
+                <div className="grid wetab-grid">
+                  {(flatMatches || []).map(({ group, item, key, parentFolderId }, i) => (
+                    <ServiceTile
+                      key={key}
+                      groupId={group.id}
+                      item={item}
+                      admin={admin && !!draft}
+                      sortableDisabled
+                      mergeTarget={false}
+                      status={item.check ? statusOf(item.name) : undefined}
+                      statusOf={statusOf}
+                      onOpenFolder={(f) => setFolderPopId(f.id)}
+                      onContext={(e, it) => setCtx({ x: e.clientX, y: e.clientY, groupId: group.id, item: it, parentFolderId })}
+                      onEdit={() => setEditing({ groupId: group.id, item, parentFolderId })}
+                      onDelete={() => requestDeleteService(group.id, item, parentFolderId)}
+                      cardStyle={{ animationDelay: `${Math.min(i * 22, 240)}ms` }}
+                    />
+                  ))}
+                  {(!flatMatches || flatMatches.length === 0) && (
+                    <div className="empty search-empty" style={{ gridColumn: "1 / -1" }}>
+                      <div>未找到匹配「{query}」的站内卡片</div>
+                      {resolvedEngine && (
+                        <button
+                          type="button"
+                          className="srb-btn primary"
+                          onClick={() => triggerWebSearch(query, resolvedEngine)}
+                        >
+                          <IconSearch size={13} /> 直接用 {resolvedEngine.name} 搜索「{query.trim()}」
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </section>
             ) : activeGroup ? (
               <GroupBlock
                 group={activeGroup}
                 admin={admin && !!draft}
                 statusOf={statusOf}
                 mergeTargetId={mergeTargetId}
+                onOpenFolder={(f) => setFolderPopId(f.id)}
                 onDragOutFromFolder={startDragOutFromFolder}
                 onReorderFolder={reorderFolderChild}
                 onRename={() => renameGroup(activeGroup.id)}
-                onDelete={() => { deleteGroup(activeGroup.id); setActiveTab("home"); }}
+                onDelete={() => deleteGroup(activeGroup.id)}
                 onAdd={() => setEditing({ groupId: activeGroup.id, item: null })}
                 onEditItem={(item) => setEditing({ groupId: activeGroup.id, item })}
-                onDeleteItem={(id) => deleteService(activeGroup.id, id)}
+                onDeleteItem={(item) => requestDeleteService(activeGroup.id, item)}
                 onContext={(e, item) => setCtx({ x: e.clientX, y: e.clientY, groupId: activeGroup.id, item })}
               />
             ) : (
@@ -664,6 +839,17 @@ function AppInner() {
                   }}
                   onAdd={addWidget}
                   onRemove={removeWidget}
+                  onCycleSize={(id, nextSize) => {
+                    const wh = nextSize === "1x1" ? { w: 2, h: 2 } : nextSize === "2x1" ? { w: 4, h: 2 } : nextSize === "2x2" ? { w: 4, h: 4 } : { w: 8, h: 4 };
+                    updateWidgets((ws) =>
+                      ws.map((w) => (w.id === id ? { ...w, size: nextSize, w: wh.w, h: wh.h, span: wh.w >= 6 ? 2 : 1 } : w)),
+                    );
+                  }}
+                  onUpdateWidgetData={(id, nextData) => {
+                    updateWidgets((ws) =>
+                      ws.map((w) => (w.id === id ? { ...w, data: nextData } : w)),
+                    );
+                  }}
                   onOpenStore={openWidgetStore}
                 />
                 {homeGroup && (
@@ -673,22 +859,41 @@ function AppInner() {
                     admin={admin && !!draft}
                     statusOf={statusOf}
                     mergeTargetId={mergeTargetId}
+                    onOpenFolder={(f) => setFolderPopId(f.id)}
                     onDragOutFromFolder={startDragOutFromFolder}
                     onReorderFolder={reorderFolderChild}
                     onRename={() => renameGroup(homeGroup.id)}
                     onDelete={() => deleteGroup(homeGroup.id)}
                     onAdd={() => setEditing({ groupId: homeGroup.id, item: null })}
                     onEditItem={(item) => setEditing({ groupId: homeGroup.id, item })}
-                    onDeleteItem={(id) => deleteService(homeGroup.id, id)}
+                    onDeleteItem={(item) => requestDeleteService(homeGroup.id, item)}
                     onContext={(e, item) => setCtx({ x: e.clientX, y: e.clientY, groupId: homeGroup.id, item })}
                   />
                 )}
               </>
             )}
-          </main>
+          </div>
+        </main>
 
-        {folderPop && (
-          <FolderPopup item={folderPop} statusOf={statusOf} onClose={() => setFolderPop(null)} onContext={(e, item) => setCtx({ x: e.clientX, y: e.clientY, groupId: cfg.groups.find((g) => g.services.some((s) => s.id === item.id))?.id || "", item })} />
+        {activeFolder && (
+          <FolderPopup
+            item={activeFolder}
+            admin={admin && !!draft}
+            statusOf={statusOf}
+            onClose={() => setFolderPopId(null)}
+            onDragOut={startDragOutFromFolder}
+            onReorder={reorderFolderChild}
+            onRenameFolder={admin && draft ? renameFolder : undefined}
+            onContext={(e, item) =>
+              setCtx({
+                x: e.clientX,
+                y: e.clientY,
+                groupId: cfg.groups.find((g) => g.services.some((s) => s.id === activeFolder.id))?.id || "",
+                item,
+                parentFolderId: activeFolder.id,
+              })
+            }
+          />
         )}
 
         {ctx && (
@@ -696,7 +901,7 @@ function AppInner() {
             x={ctx.x}
             y={ctx.y}
             onClose={() => setCtx(null)}
-            items={ctxItems(ctx.item, ctx.groupId)}
+            items={ctxItems(ctx.item, ctx.groupId, ctx.parentFolderId)}
           />
         )}
       </div>
@@ -740,7 +945,7 @@ function AppInner() {
             top: folderDragOut.y,
             transform: "translate(-50%, -50%) scale(1.06)",
             pointerEvents: "none",
-            zIndex: 60,
+            zIndex: 160,
             filter: "drop-shadow(0 18px 34px rgba(0, 0, 0, 0.45))",
             cursor: "grabbing",
           }}
@@ -753,11 +958,11 @@ function AppInner() {
         </div>
       )}
 
-      {(settingsTab !== null || !!editing || !!groupDialog || loginOpen || !!trendDevice || alertsOpen || aiOpen) && (
+      {(settingsTab !== null || !!editing || !!groupDialog || loginOpen || !!trendDevice || alertsEverOpened || aiOpen) && (
         <Suspense fallback={null}>
           <LazyAntdShell>
             {trendDevice && <LazyTrendModal deviceId={trendDevice} onClose={() => setTrendDevice(null)} />}
-            {alertsOpen && <LazyAlertsDrawer open={alertsOpen} onClose={() => setAlertsOpen(false)} />}
+            {alertsEverOpened && <LazyAlertsDrawer open={alertsOpen} onClose={() => setAlertsOpen(false)} />}
             {aiOpen && <LazyAiDiagnoseModal open={aiOpen} onClose={() => setAiOpen(false)} />}
             {settingsTab !== null && (
               <LazySettingsDrawer
@@ -784,10 +989,10 @@ function AppInner() {
                 initial={editing.item}
                 groups={draft.groups}
                 groupId={editing.groupId}
+                lockTypeAndGroup={!!editing.parentFolderId}
                 onClose={() => setEditing(null)}
                 onSave={saveService}
-                onDelete={editing.item ? () => deleteService(editing.groupId, editing.item!.id) : undefined}
-                onManageIcons={() => setSettingsTab("icons")}
+                onDelete={editing.item ? () => deleteService(editing.groupId, editing.item!.id, editing.parentFolderId) : undefined}
               />
             )}
           </LazyAntdShell>
@@ -805,13 +1010,14 @@ function GroupBlock(props: {
   admin: boolean;
   statusOf: (name: string) => StatusInfo | undefined;
   mergeTargetId?: string | null;
+  onOpenFolder?: (folder: ServiceItem) => void;
   onDragOutFromFolder?: (folder: ServiceItem, child: ServiceItem, x: number, y: number) => void;
   onReorderFolder?: (folderId: string, fromIdx: number, toIdx: number) => void;
   onRename: () => void;
   onDelete: () => void;
   onAdd: () => void;
   onEditItem: (item: ServiceItem) => void;
-  onDeleteItem: (id: string) => void;
+  onDeleteItem: (item: ServiceItem) => void;
   onContext: (e: React.MouseEvent, item: ServiceItem) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -839,8 +1045,8 @@ function GroupBlock(props: {
           <span className="title">{props.group.name}</span>
           {props.admin && (
             <span className="grouphead-edit">
-              <button className="iconbtn" title="重命名分组" aria-label={`重命名分组 ${props.group.name}`} onClick={props.onRename}><IconEdit size={12} /></button>
-              <button className="iconbtn" title="删除分组" aria-label={`删除分组 ${props.group.name}`} onClick={props.onDelete}><span style={{ color: "var(--danger)" }}>×</span></button>
+              <button type="button" className="iconbtn" title="重命名分组" aria-label={`重命名分组 ${props.group.name}`} onClick={props.onRename}><IconEdit size={12} /></button>
+              <button type="button" className="iconbtn" title="删除分组" aria-label={`删除分组 ${props.group.name}`} onClick={props.onDelete}><span style={{ color: "var(--danger)" }}>×</span></button>
             </span>
           )}
         </div>
@@ -852,16 +1058,17 @@ function GroupBlock(props: {
               mergeTarget={props.mergeTargetId === `${props.group.id}::${s.id}`}
               status={s.check ? props.statusOf(s.name) : undefined}
               statusOf={props.statusOf}
+              onOpenFolder={props.onOpenFolder}
               onContext={(e, it) => props.onContext(e, it)}
               onEdit={() => props.onEditItem(s)}
-              onDelete={() => props.onDeleteItem(s.id)}
+              onDelete={() => props.onDeleteItem(s)}
               onDragOutFromFolder={props.onDragOutFromFolder}
               onReorderFolder={props.onReorderFolder}
-              style={{ animationDelay: `${Math.min(i * 30 + 40, 400)}ms` }}
+              cardStyle={{ animationDelay: `${Math.min(i * 30 + 40, 400)}ms` }}
             />
           ))}
           {props.admin && (
-            <button className="addcard" onClick={props.onAdd}>
+            <button type="button" className="addcard" onClick={props.onAdd}>
               <IconPlus size={18} />
               添加卡片
             </button>
@@ -877,26 +1084,29 @@ function ServiceTile(props: {
   groupId: string;
   item: ServiceItem;
   admin: boolean;
+  sortableDisabled?: boolean;
   mergeTarget?: boolean;
   status?: StatusInfo;
   statusOf?: (name: string) => StatusInfo | undefined;
+  onOpenFolder?: (folder: ServiceItem) => void;
   onContext: (e: React.MouseEvent, item: ServiceItem) => void;
   onEdit: () => void;
   onDelete: () => void;
   onDragOutFromFolder?: (folder: ServiceItem, child: ServiceItem, x: number, y: number) => void;
   onReorderFolder?: (folderId: string, fromIdx: number, toIdx: number) => void;
-  style?: React.CSSProperties;
+  cardStyle?: React.CSSProperties;
 }) {
   const sortableId = `${props.groupId}::${props.item.id}`;
+  const canDrag = props.admin && !props.sortableDisabled;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: sortableId,
     data: { type: "service", isFolder: Array.isArray(props.item.children) },
-    disabled: !props.admin,
+    disabled: !canDrag,
   });
   return (
     <div
       ref={setNodeRef}
-      data-service-tile={sortableId}
+      data-service-tile={props.sortableDisabled ? undefined : sortableId}
       className={props.mergeTarget ? "merge-target" : undefined}
       style={{
         transform: CSS.Translate.toString(transform),
@@ -904,20 +1114,21 @@ function ServiceTile(props: {
         opacity: isDragging ? 0.28 : 1,
         zIndex: isDragging ? 1 : 0,
         display: "grid",
-        ...(props.style || {}),
       }}
-      {...attributes}
-      {...(props.admin ? listeners : {})}
+      {...(canDrag ? attributes : {})}
+      {...(canDrag ? listeners : {})}
     >
       <ServiceCard
         item={props.item}
         status={props.status}
         statusOf={props.statusOf}
+        onOpenFolder={props.onOpenFolder}
         onContext={props.onContext}
         onEdit={props.onEdit}
         onDelete={props.onDelete}
         onDragOutFromFolder={props.onDragOutFromFolder}
         onReorderFolder={props.onReorderFolder}
+        style={props.cardStyle}
       />
     </div>
   );
@@ -925,12 +1136,23 @@ function ServiceTile(props: {
 
 /* ---------- Toast ---------- */
 function Toasts() {
-  const { toasts } = useStore();
+  const { toasts, dismissToast } = useStore();
   if (toasts.length === 0) return null;
   return (
     <div className="toasts" aria-live="polite">
       {toasts.map((t) => (
-        <div key={t.id} className={`toast${t.err ? " err" : ""}`}>{t.text}</div>
+        <button
+          key={t.id}
+          type="button"
+          className={`toast${t.err ? " err" : ""}${t.leaving ? " leaving" : ""}`}
+          onClick={() => dismissToast(t.id)}
+          title="点击关闭提示"
+        >
+          <span className="toast-ico" aria-hidden="true">
+            {t.err ? <IconWarn size={14} /> : <IconCheck size={14} />}
+          </span>
+          <span className="toast-txt">{t.text}</span>
+        </button>
       ))}
     </div>
   );

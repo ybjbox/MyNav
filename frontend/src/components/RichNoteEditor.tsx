@@ -181,7 +181,11 @@ export function RichNoteEditor(props: {
       )}
 
       {mode === "compact" && (
-        <BubbleMenu editor={editor} options={{ placement: "top", offset: 6 }}>
+        <BubbleMenu
+          editor={editor}
+          appendTo={() => document.body}
+          options={{ placement: "top", offset: 6, strategy: "fixed" }}
+        >
           <div className="tiptap-bubble" role="toolbar" aria-label="快捷格式">
             <button
               type="button"

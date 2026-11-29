@@ -1,4 +1,4 @@
-/* 设备监控 WeTab 风格卡片：浅色磨砂白底 + 清晰 KPI 进度条 + 速率 + 迷你曲线 + 趋势弹层 */
+/* 设备监控 WeTab 风格卡片：全尺寸自适应（1×1 精简指标 / 2×1 双栏横排 / 2×2 完整曲线 / 4×2 多卡并排） */
 import { IconDown, IconUp, IconRouter, IconNas, IconChevron, IconLink } from "./icons";
 import { Sparkline } from "./primitives";
 import { fmtBps, fmtUptime } from "../lib/format";
@@ -42,118 +42,79 @@ function DeviceCard({
   const kindLabel = isService ? "服务" : dev.kind === "router" ? "路由器" : dev.kind === "nas" ? "NAS" : "设备";
 
   return (
-    <div
-      className={`dev enter${offline ? " offline" : ""}`}
-      style={{
-        background: "rgba(248, 250, 252, 0.92)",
-        border: "1px solid rgba(15, 23, 42, 0.06)",
-        borderRadius: 14,
-        padding: "12px 14px",
-        color: "#0f172a",
-        opacity: offline ? 0.72 : 1,
-      }}
-    >
-      <div className="dev-head" style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
-        <span
-          className="devico"
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 8,
-            background: "rgba(37, 99, 235, 0.1)",
-            color: "#2563eb",
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
+    <div className={`dev wm-dev enter${offline ? " offline" : ""}`}>
+      <div className="dev-head">
+        <span className="devico">
           {isService ? <IconLink size={15} /> : dev.kind === "router" ? <IconRouter size={15} /> : <IconNas size={15} />}
         </span>
-        <span className="dname" style={{ fontWeight: 600, fontSize: 13.5, color: "#0f172a" }}>{dev.name}</span>
+        <span className="dname">{dev.name}</span>
         {dev.internet === false && (
-          <span className="tag" style={{ fontSize: 10.5, padding: "1px 6px", borderRadius: 999, color: "#ef4444", border: "1px solid rgba(239,68,68,0.4)" }}>断网</span>
+          <span className="tag is-danger">断网</span>
         )}
         {dev.stale && (
-          <span className="tag" style={{ fontSize: 10.5, padding: "1px 6px", borderRadius: 999, color: "#d97706", border: "1px solid rgba(245,158,11,0.4)" }}>数据滞后</span>
+          <span className="tag is-warn">数据滞后</span>
         )}
-        <span className="tag" style={{ fontSize: 10.5, padding: "1px 6px", borderRadius: 999, background: "rgba(15,23,42,0.06)", color: "#475569", border: "none" }}>
-          {kindLabel}
-        </span>
+        <span className="tag is-kind">{kindLabel}</span>
         {dev.version && (
-          <span className="tag" title={dev.version} style={{ fontSize: 10.5, padding: "1px 6px", borderRadius: 999, background: "rgba(15,23,42,0.05)", color: "#64748b", border: "none" }}>
-            {dev.version}
-          </span>
+          <span className="tag is-ver" title={dev.version}>{dev.version}</span>
         )}
-        <span className="up" style={{ marginLeft: "auto", fontSize: 11.5, color: offline ? "#ef4444" : "#10b981", fontWeight: 500 }}>
+        <span className={`up${offline ? " is-off" : ""}`}>
           {offline ? "离线" : isService ? "运行中" : fmtUptime(dev.uptime_s)}
         </span>
       </div>
 
-      {dev.traffic && rx && tx && (
-        <div className="rates" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
-          <div className="rate" style={{ background: "#fff", borderRadius: 12, padding: "6px 8px", border: "1px solid rgba(15,23,42,0.06)" }}>
-            <span className="rlbl" style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "#64748b" }}>
-              <IconDown size={12} />{dev.traffic.iface} 下行
-            </span>
-            <span className="rv" style={{ fontSize: 14, fontWeight: 700, color: "#0f172a", fontVariantNumeric: "tabular-nums" }}>
-              {rx.val}<small style={{ fontSize: 10.5, fontWeight: 500, color: "#64748b", marginLeft: 2 }}>{rx.unit}</small>
-            </span>
-          </div>
-          <div className="rate" style={{ background: "#fff", borderRadius: 12, padding: "6px 8px", border: "1px solid rgba(15,23,42,0.06)" }}>
-            <span className="rlbl" style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "#64748b" }}>
-              <IconUp size={12} />{dev.traffic.iface} 上行
-            </span>
-            <span className="rv" style={{ fontSize: 14, fontWeight: 700, color: "#0f172a", fontVariantNumeric: "tabular-nums" }}>
-              {tx.val}<small style={{ fontSize: 10.5, fontWeight: 500, color: "#64748b", marginLeft: 2 }}>{tx.unit}</small>
-            </span>
-          </div>
-        </div>
-      )}
-
-      {kpis.length > 0 && (
-        <div className="kpis" style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(kpis.length, 3)}, minmax(0, 1fr))`, gap: 8, marginBottom: 8 }}>
-          {kpis.map((r) => (
-            <div className="kpi" key={r.k} style={{ background: "#fff", borderRadius: 12, padding: "6px 8px", border: "1px solid rgba(15,23,42,0.06)" }}>
-              <span className="k" style={{ display: "block", fontSize: 10.5, color: "#64748b" }}>{r.k}</span>
-              <span className="v" style={{ display: "block", fontSize: 14, fontWeight: 700, color: "#0f172a", margin: "2px 0 4px", fontVariantNumeric: "tabular-nums" }}>
-                {r.v}{r.unit && <small style={{ fontSize: 10.5, color: "#64748b" }}>{r.unit}</small>}
+      <div className="wm-dev-body">
+        {dev.traffic && rx && tx && (
+          <div className="rates">
+            <div className="rate">
+              <span className="rlbl">
+                <IconDown size={12} />{dev.traffic.iface} 下行
               </span>
-              <span className="bar" style={{ display: "block", height: 4, borderRadius: 999, background: "rgba(15,23,42,0.08)", overflow: "hidden" }}>
-                <i style={{ display: "block", height: "100%", borderRadius: 999, width: `${Math.max(2, Math.min(100, r.pct ?? 0))}%`, background: r.color }} />
+              <span className="rv">
+                {rx.val}<small>{rx.unit}</small>
               </span>
             </div>
-          ))}
-        </div>
-      )}
+            <div className="rate">
+              <span className="rlbl">
+                <IconUp size={12} />{dev.traffic.iface} 上行
+              </span>
+              <span className="rv">
+                {tx.val}<small>{tx.unit}</small>
+              </span>
+            </div>
+          </div>
+        )}
+
+        {kpis.length > 0 && (
+          <div className="kpis" style={{ gridTemplateColumns: `repeat(${Math.min(kpis.length, 3)}, minmax(0, 1fr))` }}>
+            {kpis.map((r) => (
+              <div className="kpi" key={r.k}>
+                <span className="k">{r.k}</span>
+                <span className="v">
+                  {r.v}{r.unit && <small>{r.unit}</small>}
+                </span>
+                <span className="bar">
+                  <i style={{ width: `${Math.max(2, Math.min(100, r.pct ?? 0))}%`, background: r.color }} />
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {dev.spark && dev.spark.length > 1 && (
-        <div className="spark" aria-hidden="true" style={{ marginBottom: 6 }}>
-          <Sparkline data={dev.spark} color={dev.status === "degraded" ? "#f59e0b" : "#2563eb"} />
+        <div className="spark" aria-hidden="true">
+          <Sparkline data={dev.spark} color={dev.status === "degraded" ? "#f59e0b" : "var(--accent)"} />
         </div>
       )}
 
-      <div className="dev-foot" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 11.5, color: "#64748b", paddingTop: 4 }}>
+      <div className="dev-foot">
         <span className="temp">
           {dev.connections !== undefined && dev.connections > 0 && `连接 ${dev.connections} · `}
           {dev.temp !== undefined && !isService && `${Math.round(dev.temp)}°C · `}
           {offline ? "等待恢复" : dev.traffic ? (isService ? "代理速率" : dev.kind === "router" ? "WAN 口速率" : "主网卡速率") : isService ? "等待流量数据" : "指标监控中"}
         </span>
-        <button
-          className="trend"
-          onClick={onTrend}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 2,
-            border: "none",
-            background: "transparent",
-            color: "#2563eb",
-            fontWeight: 500,
-            fontSize: 11.5,
-            cursor: "pointer",
-            padding: 0,
-          }}
-        >
+        <button type="button" className="trend" onClick={onTrend}>
           查看趋势 <IconChevron size={13} />
         </button>
       </div>
@@ -165,27 +126,30 @@ function DeviceCard({
 export function WidgetMonitor(props: { admin: boolean; onTrend?: (deviceId: string) => void; kind?: "router" | "nas" | "service" }) {
   const { snapshot, config, authed } = useStore();
   const kindTitle = props.kind === "router" ? "路由器" : props.kind === "nas" ? "NAS" : props.kind === "service" ? "OpenClash" : "设备";
-
-  const wrapStyle: React.CSSProperties = {
-    height: "100%",
-    padding: "16px 18px",
-    boxSizing: "border-box",
-    background: "rgba(255, 255, 255, 0.92)",
-    color: "#0f172a",
-    overflowY: "auto",
-  };
+  const KindIcon = props.kind === "nas" ? IconNas : props.kind === "service" ? IconLink : IconRouter;
 
   if (!authed) {
     return (
-      <div style={{ ...wrapStyle, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", color: "#64748b", fontSize: 13 }}>
-        登录后可见{kindTitle}监控与历史趋势
+      <div className="widget-monitor is-guest">
+        <span className="wm-guest-ico">
+          <KindIcon size={18} />
+        </span>
+        <span className="wm-guest-title">{kindTitle}监控</span>
+        <span className="wm-guest-sub">登录后可见{kindTitle}实时指标与历史趋势</span>
+        <button
+          type="button"
+          className="btn small primary wm-login-btn"
+          onClick={() => window.dispatchEvent(new CustomEvent("nav:open-login"))}
+        >
+          登录查看
+        </button>
       </div>
     );
   }
   if (!snapshot) {
     return (
-      <div className="devgrid" style={wrapStyle}>
-        <div className="skel" style={{ height: 140, borderRadius: 12, background: "rgba(15,23,42,0.06)" }} />
+      <div className="devgrid widget-monitor is-single">
+        <div className="skel wm-skel" />
       </div>
     );
   }
@@ -198,22 +162,17 @@ export function WidgetMonitor(props: { admin: boolean; onTrend?: (deviceId: stri
 
   if (devices.length === 0) {
     return (
-      <div style={{ ...wrapStyle, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", color: "#475569", fontSize: 13 }}>
-        尚未发现{kindTitle}设备
-        <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 4 }}>在设备上部署采集器并配置推送后，{kindTitle}状态会出现在这里</div>
+      <div className="widget-monitor is-guest">
+        <span className="wm-guest-ico">
+          <KindIcon size={18} />
+        </span>
+        <span className="wm-guest-title">尚未发现{kindTitle}设备</span>
+        <span className="wm-guest-sub">在设备上部署采集器并配置推送后，{kindTitle}状态会出现在这里</span>
       </div>
     );
   }
   return (
-    <div
-      className="devgrid"
-      style={{
-        ...wrapStyle,
-        display: "grid",
-        gridTemplateColumns: devices.length === 1 ? "1fr" : "repeat(auto-fit, minmax(240px, 1fr))",
-        gap: 10,
-      }}
-    >
+    <div className={`devgrid widget-monitor${devices.length === 1 ? " is-single" : " is-multi"}`}>
       {devices.map((d) => (
         <DeviceCard
           key={d.id}

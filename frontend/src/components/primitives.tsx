@@ -62,15 +62,16 @@ export function TrendChart({ points, height = 220 }: TrendProps) {
 
   if (!geo) return <div className="empty">暂无趋势数据，采集器需要先运行一段时间</div>;
 
-  const onMove = (e: React.MouseEvent) => {
+  const updateHoverFromClientX = (clientX: number) => {
     const rect = ref.current?.getBoundingClientRect();
-    if (!rect) return;
-    const rel = ((e.clientX - rect.left) / rect.width) * W;
+    if (!rect || rect.width <= 0) return;
+    const rel = ((clientX - rect.left) / rect.width) * W;
     const i = Math.max(0, Math.min(points.length - 1, Math.round((rel / W) * (points.length - 1))));
     setHover({ x: geo.x(i), i });
   };
 
   const hp = hover ? points[hover.i] : null;
+  const pctX = hover ? (hover.x / W) * 100 : 0;
 
   return (
     <div style={{ position: "relative" }}>
@@ -79,8 +80,10 @@ export function TrendChart({ points, height = 220 }: TrendProps) {
         className="chart"
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
-        onMouseMove={onMove}
-        onMouseLeave={() => setHover(null)}
+        style={{ touchAction: "pan-y" }}
+        onPointerDown={(e) => updateHoverFromClientX(e.clientX)}
+        onPointerMove={(e) => updateHoverFromClientX(e.clientX)}
+        onPointerLeave={() => setHover(null)}
         aria-hidden="true"
       >
         <defs>
@@ -101,10 +104,12 @@ export function TrendChart({ points, height = 220 }: TrendProps) {
         <div
           style={{
             position: "absolute",
-            left: `min(calc(${(hover!.x / W) * 100}% ), calc(100% - 150px))`,
+            left: `clamp(6px, calc(${pctX.toFixed(1)}% - 72px), calc(100% - 156px))`,
             top: 8,
-            background: "var(--bg-raise)",
-            border: "1px solid var(--border-2)",
+            background: "var(--panel-bg)",
+            color: "var(--panel-fg)",
+            border: "1px solid var(--panel-border)",
+            boxShadow: "var(--shadow-1)",
             borderRadius: 8,
             padding: "6px 10px",
             fontSize: 12,
@@ -113,7 +118,7 @@ export function TrendChart({ points, height = 220 }: TrendProps) {
             whiteSpace: "nowrap",
           }}
         >
-          <div style={{ color: "var(--muted)" }}>{new Date(hp.ts).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</div>
+          <div style={{ color: "var(--panel-muted)" }}>{new Date(hp.ts).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</div>
           <div>↓ {(hp.rx_avg / 1024 / 1024).toFixed(1)} MB/s</div>
           <div>↑ {(hp.tx_avg / 1024 / 1024).toFixed(1)} MB/s</div>
           {hasConn && hp.conn_avg !== undefined && <div>连接 {Math.round(hp.conn_avg)}</div>}

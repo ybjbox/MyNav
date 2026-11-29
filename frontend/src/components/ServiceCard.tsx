@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { IconEdit, IconTrash } from "./icons";
+import { IconCheck, IconEdit, IconTrash, IconX } from "./icons";
 import { IconBlock } from "./IconBlock";
 import { useStore } from "../state/store";
 import { recordVisit } from "../lib/storage";
+import { resolveFolderGridColumns } from "../lib/navInteraction";
 import type { ServiceItem, ServiceStatus } from "../types";
 
 type StatusInfo = Omit<ServiceStatus, "name">;
@@ -48,10 +49,20 @@ export function ServiceCard(props: {
 
   const visit = () => { if (!folder) recordVisit(item.id); };
 
+  const openFolder = () => {
+    if (props.onOpenFolder) props.onOpenFolder(item);
+    else setPopupOpen(true);
+  };
+
   const onClick = (e: React.MouseEvent) => {
-    if (admin) { e.preventDefault(); return; } // 管理模式下单击不跳转，交给编辑/拖拽
+    if (admin) {
+      e.preventDefault();
+      // 管理模式下单击普通卡片直接打开编辑弹窗（拖拽时由 dnd-kit 拦截不会触发 click）
+      if (!folder) props.onEdit?.();
+      return;
+    }
     visit();
-    if (folder) { e.preventDefault(); setPopupOpen(true); props.onOpenFolder?.(item); }
+    if (folder) { e.preventDefault(); openFolder(); }
   };
 
   const folderWorstCls = folder ? folderWorst(item.children, (n) => props.statusOf?.(n)) : "";
@@ -66,8 +77,8 @@ export function ServiceCard(props: {
           className={`card wetab-icon folder-card enter${folderOffline ? " bad" : ""}`}
           style={props.style}
           href="#"
-          onClick={(e) => { e.preventDefault(); setPopupOpen(true); }}
-          onContextMenu={(e) => { e.preventDefault(); props.onContext?.(e, item); }}
+          onClick={(e) => { e.preventDefault(); openFolder(); }}
+          onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); props.onContext?.(e, item); }}
           aria-label={`文件夹 ${item.name}，${(item.children || []).length} 个卡片`}
           title={`${item.name} (${(item.children || []).length})`}
         >
@@ -82,19 +93,19 @@ export function ServiceCard(props: {
               <span className={`badge-dot dot ${folderWorstCls === "ok" ? "" : folderWorstCls}`} aria-hidden="true" />
             )}
             {admin && props.onEdit && (
-              <span className="editfloat" onClick={(e) => e.preventDefault()}>
-                <button className="iconbtn" title="编辑" aria-label={`编辑文件夹 ${item.name}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); props.onEdit!(); }}>
+              <span className="editfloat" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.preventDefault()}>
+                <button type="button" className="iconbtn" title="编辑" aria-label={`编辑文件夹 ${item.name}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); props.onEdit!(); }}>
                   <IconEdit size={13} />
                 </button>
-                <button className="iconbtn" title="删除" aria-label={`删除文件夹 ${item.name}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); props.onDelete!(); }}>
-                  <IconTrash size={13} />
+                <button type="button" className="iconbtn del" title="删除" aria-label={`删除文件夹 ${item.name}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); props.onDelete!(); }}>
+                  <IconTrash size={12} />
                 </button>
               </span>
             )}
           </span>
           <span className="name">{item.name}</span>
         </a>
-        {popupOpen && (
+        {!props.onOpenFolder && popupOpen && (
           <FolderPopup
             item={item}
             admin={admin}
@@ -137,7 +148,7 @@ export function ServiceCard(props: {
       target="_blank"
       rel="noopener noreferrer"
       onClick={onClick}
-      onContextMenu={(e) => { e.preventDefault(); props.onContext?.(e, item); }}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); props.onContext?.(e, item); }}
       aria-label={`${item.name}${item.desc ? "，" + item.desc : ""}`}
       title={[item.name, item.desc, statTxt].filter(Boolean).join(" · ")}
     >
@@ -147,12 +158,12 @@ export function ServiceCard(props: {
           <span className={`badge-dot dot ${dotCls}`} title={statTxt} aria-hidden="true" />
         )}
         {admin && props.onEdit && (
-          <span className="editfloat" onClick={(e) => e.preventDefault()}>
-            <button className="iconbtn" title="编辑" aria-label={`编辑 ${item.name}`} onClick={(e) => { e.preventDefault(); props.onEdit!(); }}>
+          <span className="editfloat" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.preventDefault()}>
+            <button type="button" className="iconbtn" title="编辑" aria-label={`编辑 ${item.name}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); props.onEdit!(); }}>
               <IconEdit size={13} />
             </button>
-            <button className="iconbtn" title="删除" aria-label={`删除 ${item.name}`} onClick={(e) => { e.preventDefault(); props.onDelete!(); }}>
-              <IconTrash size={13} />
+            <button type="button" className="iconbtn del" title="删除" aria-label={`删除 ${item.name}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); props.onDelete!(); }}>
+              <IconTrash size={12} />
             </button>
           </span>
         )}
@@ -162,7 +173,7 @@ export function ServiceCard(props: {
   );
 }
 
-/** 文件夹弹层：WeTab / iOS / HyperOS 磨砂居中文件夹弹层 */
+/** 文件夹弹层：WeTab / iOS / HyperOS 磨砂居中文件夹弹层（自适应列数居中、显式关闭、内联重命名、排序目标高亮） */
 export function FolderPopup(props: {
   item: ServiceItem;
   admin?: boolean;
@@ -171,20 +182,76 @@ export function FolderPopup(props: {
   onContext?: (e: React.MouseEvent, item: ServiceItem) => void;
   onDragOut?: (folder: ServiceItem, child: ServiceItem, clientX: number, clientY: number) => void;
   onReorder?: (folderId: string, fromIdx: number, toIdx: number) => void;
+  onRenameFolder?: (folderId: string, nextName: string) => void;
 }) {
   const kids = props.item.children || [];
   const boxRef = useRef<HTMLDivElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [nameDraft, setNameDraft] = useState(props.item.name);
+  const [isNarrow, setIsNarrow] = useState(() => (typeof window !== "undefined" ? window.innerWidth <= 480 : false));
   const suppressClickRef = useRef(false);
+
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+
+  useEffect(() => {
+    setNameDraft(props.item.name);
+  }, [props.item.name]);
+
+  useEffect(() => {
+    const onResize = () => setIsNarrow(window.innerWidth <= 480);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") props.onClose();
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        if (renaming) {
+          setRenaming(false);
+          setNameDraft(props.item.name);
+          return;
+        }
+        onCloseRef.current();
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [props]);
+  }, [renaming, props.item.name]);
+
+  useEffect(() => {
+    if (renaming) {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    }
+  }, [renaming]);
+
+  const commitRename = () => {
+    const trimmed = nameDraft.trim();
+    setRenaming(false);
+    if (trimmed && trimmed !== props.item.name) {
+      props.onRenameFolder?.(props.item.id, trimmed);
+    } else {
+      setNameDraft(props.item.name);
+    }
+  };
+
+  const hitFolderIdx = (clientX: number, clientY: number): number | null => {
+    const els = boxRef.current?.querySelectorAll<HTMLElement>("[data-folder-idx]");
+    if (!els) return null;
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
+      if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+        const idx = Number(el.dataset.folderIdx);
+        return Number.isFinite(idx) ? idx : null;
+      }
+    }
+    return null;
+  };
 
   const startChildPointer = (e: React.PointerEvent, child: ServiceItem, idx: number) => {
     if (!props.admin || e.button !== 0) return;
@@ -205,32 +272,28 @@ export function FolderPopup(props: {
       if (box && (ev.clientX < box.left || ev.clientX > box.right || ev.clientY < box.top || ev.clientY > box.bottom)) {
         cleanup();
         setDraggingIdx(null);
+        setHoverIdx(null);
         setDragPos(null);
         props.onDragOut?.(props.item, child, ev.clientX, ev.clientY);
         props.onClose();
+        return;
       }
+
+      const targetIdx = hitFolderIdx(ev.clientX, ev.clientY);
+      setHoverIdx(targetIdx !== null && targetIdx !== idx ? targetIdx : null);
     };
 
     const onUp = (ev: PointerEvent) => {
       cleanup();
       if (active) {
-        // 仍在弹窗内松手：检查是否落到其他子图标上以排序
-        const els = boxRef.current?.querySelectorAll<HTMLElement>("[data-folder-idx]");
-        if (els) {
-          for (const el of els) {
-            const r = el.getBoundingClientRect();
-            if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) {
-              const toIdx = Number(el.dataset.folderIdx);
-              if (Number.isFinite(toIdx) && toIdx !== idx) {
-                props.onReorder?.(props.item.id, idx, toIdx);
-              }
-              break;
-            }
-          }
+        const toIdx = hitFolderIdx(ev.clientX, ev.clientY);
+        if (toIdx !== null && toIdx !== idx) {
+          props.onReorder?.(props.item.id, idx, toIdx);
         }
         window.setTimeout(() => { suppressClickRef.current = false; }, 50);
       }
       setDraggingIdx(null);
+      setHoverIdx(null);
       setDragPos(null);
     };
 
@@ -245,55 +308,120 @@ export function FolderPopup(props: {
     window.addEventListener("pointercancel", onUp);
   };
 
+  const gridCols = resolveFolderGridColumns(kids.length, isNarrow);
+
   return (
     <div
-      className="overlay folder-pop"
+      className="overlay show folder-pop"
       role="dialog"
       aria-modal="true"
       aria-label={props.item.name}
       onClick={(e) => { if (e.target === e.currentTarget && !suppressClickRef.current) props.onClose(); }}
     >
       <div className="folder-wrap" onClick={(e) => { if (e.target === e.currentTarget && !suppressClickRef.current) props.onClose(); }}>
-        <div className="folder-title">
-          {props.item.name}
-          {props.admin && <span style={{ display: "block", fontSize: 11.5, fontWeight: 400, opacity: 0.75, marginTop: 4 }}>拖动图标到框外即可移出到桌面</span>}
-        </div>
-        <div className="folder-box" ref={boxRef}>
-          <div className="folder-grid">
-            {kids.map((k, idx) => {
-              const st = k.check ? props.statusOf?.(k.name) : undefined;
-              const dotCls = !st ? "unknown" : st.status === "online" ? "" : st.status === "slow" ? "warn" : "off";
-              const off = st?.status === "offline";
-              const isDrag = draggingIdx === idx;
-              return (
-                <a
-                  key={k.id}
-                  data-folder-idx={idx}
-                  className={`folder-item${off ? " bad" : ""}`}
-                  href={k.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onPointerDown={(e) => startChildPointer(e, k, idx)}
-                  onClick={(e) => {
-                    if (props.admin || suppressClickRef.current) { e.preventDefault(); return; }
-                    recordVisit(k.id);
-                  }}
-                  onContextMenu={(e) => { e.preventDefault(); props.onContext?.(e, k); }}
-                  style={{
-                    opacity: isDrag ? 0.28 : 1,
-                    cursor: props.admin ? (isDrag ? "grabbing" : "grab") : undefined,
-                    touchAction: props.admin ? "none" : undefined,
-                  }}
+        <div className="folder-head">
+          <div className="folder-title">
+            {props.admin && renaming ? (
+              <form
+                className="folder-rename-form"
+                onSubmit={(e) => { e.preventDefault(); commitRename(); }}
+              >
+                <input
+                  ref={renameInputRef}
+                  className="folder-rename-input"
+                  value={nameDraft}
+                  maxLength={24}
+                  aria-label="重命名文件夹"
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  onBlur={commitRename}
+                />
+                <button type="submit" className="folder-head-btn" aria-label="确认重命名" title="确认">
+                  <IconCheck size={14} />
+                </button>
+              </form>
+            ) : (
+              <div className="folder-title-row">
+                <span
+                  onDoubleClick={() => { if (props.admin && props.onRenameFolder) setRenaming(true); }}
+                  title={props.admin && props.onRenameFolder ? "双击或点击右侧图标重命名" : undefined}
                 >
-                  <span className="folder-ico-wrap">
-                    <IconBlock className={`folder-ico${off ? " off" : ""}`} url={k.url} name={k.name} icon={k.icon} size={26} />
-                    {k.check && <span className={`badge-dot dot ${dotCls}`} aria-hidden="true" />}
-                  </span>
-                  <span className="name">{k.name}</span>
-                </a>
-              );
-            })}
+                  {props.item.name}
+                </span>
+                {props.admin && props.onRenameFolder && (
+                  <button
+                    type="button"
+                    className="folder-head-btn"
+                    aria-label="重命名文件夹"
+                    title="重命名文件夹"
+                    onClick={() => setRenaming(true)}
+                  >
+                    <IconEdit size={13} />
+                  </button>
+                )}
+              </div>
+            )}
+            {props.admin && (
+              <span className="folder-subtitle">
+                拖动图标可排序，拖出框外即可移回桌面
+              </span>
+            )}
           </div>
+          <button
+            type="button"
+            className="folder-close"
+            aria-label="关闭文件夹"
+            title="关闭 (Esc)"
+            onClick={props.onClose}
+          >
+            <IconX size={15} />
+          </button>
+        </div>
+
+        <div
+          className={`folder-box${kids.length < 4 ? " is-compact" : ""}`}
+          ref={boxRef}
+          style={{ ["--folder-cols" as string]: String(gridCols) }}
+        >
+          {kids.length === 0 ? (
+            <div className="folder-empty">文件夹暂无卡片</div>
+          ) : (
+            <div className="folder-grid">
+              {kids.map((k, idx) => {
+                const st = k.check ? props.statusOf?.(k.name) : undefined;
+                const dotCls = !st ? "unknown" : st.status === "online" ? "" : st.status === "slow" ? "warn" : "off";
+                const off = st?.status === "offline";
+                const isDrag = draggingIdx === idx;
+                const isDropTarget = hoverIdx === idx;
+                return (
+                  <a
+                    key={k.id}
+                    data-folder-idx={idx}
+                    className={`folder-item${off ? " bad" : ""}${isDropTarget ? " drop-target" : ""}`}
+                    href={k.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onPointerDown={(e) => startChildPointer(e, k, idx)}
+                    onClick={(e) => {
+                      if (props.admin || suppressClickRef.current) { e.preventDefault(); return; }
+                      recordVisit(k.id);
+                    }}
+                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); props.onContext?.(e, k); }}
+                    style={{
+                      opacity: isDrag ? 0.28 : 1,
+                      cursor: props.admin ? (isDrag ? "grabbing" : "grab") : undefined,
+                      touchAction: props.admin ? "none" : undefined,
+                    }}
+                  >
+                    <span className="folder-ico-wrap">
+                      <IconBlock className={`folder-ico${off ? " off" : ""}`} url={k.url} name={k.name} icon={k.icon} size={26} />
+                      {k.check && <span className={`badge-dot dot ${dotCls}`} aria-hidden="true" />}
+                    </span>
+                    <span className="name">{k.name}</span>
+                  </a>
+                );
+              })}
+            </div>
+          )}
         </div>
         {draggingIdx !== null && dragPos && kids[draggingIdx] && (
           <div
@@ -303,7 +431,7 @@ export function FolderPopup(props: {
               top: dragPos.y,
               transform: "translate(-50%, -50%) scale(1.08)",
               pointerEvents: "none",
-              zIndex: 60,
+              zIndex: 160,
               filter: "drop-shadow(0 16px 32px rgba(0, 0, 0, 0.45))",
             }}
           >

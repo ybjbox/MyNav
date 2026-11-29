@@ -74,6 +74,8 @@ export const IconFlame = make(<><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5
 export const IconChevronDown = make(<path d="m6 9 6 6 6-6" />);
 export const IconMore = make(<><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" /></>);
 export const IconSparkles = make(<><path d="m12 3-1.8 4.6L5.5 9.5l4.7 1.9L12 16l1.8-4.6 4.7-1.9-4.7-1.9Z" /><path d="M5 17l-.8 2L2 19.8l2.2.8L5 23l.8-2.4L8 19.8 5.8 19Z" /><path d="M19 3l-.6 1.5L17 5l1.4.5L19 7l.6-1.5L21 5l-1.4-.5Z" /></>);
+export const IconGrid = make(<><rect x="3.5" y="3.5" width="7" height="7" rx="1.8" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.8" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.8" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.8" /></>);
+export const IconStar = make(<path d="m12 3.4 2.65 5.37 5.93.86-4.29 4.18 1.01 5.9L12 16.92l-5.3 2.79 1.01-5.9-4.29-4.18 5.93-.86Z" />);
 
 const MAP: Record<string, (p: IconProps) => React.JSX.Element> = {
   activity: IconActivity,
@@ -98,6 +100,8 @@ const MAP: Record<string, (p: IconProps) => React.JSX.Element> = {
   cloud: IconCloud,
   box: IconBox,
   home: IconHome,
+  grid: IconGrid,
+  star: IconStar,
   folder: IconFolder,
   key: IconKey,
   terminal: IconTerminal,

@@ -1,14 +1,23 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { devApiPlugin } from "./dev-api";
 
-// 开发时 /api 代理到 wrangler pages dev（8788）；构建产物为纯静态
+const useWranglerProxy = process.env.WRANGLER_PROXY === "1";
+
+// 本地开发默认启用内存 /api 模拟（端口 3000）；设 WRANGLER_PROXY=1 可代理到 wrangler dev（8788）
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), ...(useWranglerProxy ? [] : [devApiPlugin()])],
   server: {
-    port: 5173,
-    proxy: {
-      "/api": { target: "http://127.0.0.1:8788", changeOrigin: true },
-    },
+    host: "0.0.0.0",
+    port: 3000,
+    allowedHosts: true,
+    ...(useWranglerProxy
+      ? {
+          proxy: {
+            "/api": { target: "http://127.0.0.1:8788", changeOrigin: true },
+          },
+        }
+      : {}),
   },
   build: {
     outDir: "dist",

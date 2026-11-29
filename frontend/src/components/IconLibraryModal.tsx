@@ -48,29 +48,56 @@ export function IconLibraryModal(props: {
   const [cropSrc, setCropSrc] = useState<string | null>(null);
   const [legacyCount, setLegacyCount] = useState<number>(() => peekLegacyLocalCustomIcons().length);
   const fileRef = useRef<HTMLInputElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+
+  const handleRefresh = async (silent = false) => {
+    setLoading(true);
+    try {
+      const list = await refreshIconLibraryFromDb();
+      if (!silent) toast(`图标库已刷新（共 ${list.length} 个）`);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     const sync = () => setEntries(loadIconLibrary());
     window.addEventListener(ICON_LIB_EVENT, sync);
-    setLoading(true);
-    refreshIconLibraryFromDb()
-      .catch((e) => toast((e as Error).message, true))
-      .finally(() => setLoading(false));
+    void handleRefresh(true);
     return () => window.removeEventListener(ICON_LIB_EVENT, sync);
   }, [toast]);
 
   useEffect(() => {
-    if (props.embedded) return;
+    if (editing && editorRef.current) {
+      editorRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [editing?.id, isNew]);
+
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (cropSrc) setCropSrc(null);
-        else if (editing) setEditing(null);
-        else props.onClose();
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (cropSrc) {
+        e.preventDefault();
+        e.stopPropagation();
+        setCropSrc(null);
+      } else if (editing) {
+        e.preventDefault();
+        e.stopPropagation();
+        setEditing(null);
+      } else if (!props.embedded) {
+        e.preventDefault();
+        e.stopPropagation();
+        onCloseRef.current();
       }
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [props, editing, cropSrc]);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [props.embedded, editing, cropSrc]);
 
   const openNew = () => {
     setIsNew(true);
@@ -233,7 +260,7 @@ export function IconLibraryModal(props: {
           placeholder="搜索图标名称、来源、分类或网站…"
           style={{ flex: 1, minWidth: 160 }}
         />
-        <Button size="small" icon={<IconRefresh size={13} />} loading={loading} onClick={() => void refreshIconLibraryFromDb()} title="刷新数据库图标">
+        <Button size="small" icon={<IconRefresh size={13} />} loading={loading} onClick={() => void handleRefresh(false)} title="刷新数据库图标">
           刷新
         </Button>
         {authed && (
@@ -268,7 +295,7 @@ export function IconLibraryModal(props: {
 
       {/* 内联编辑面板 */}
       {editing && (
-        <div className="iconlib-editor">
+        <div ref={editorRef} className="iconlib-editor">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <IconBlock
@@ -410,12 +437,25 @@ export function IconLibraryModal(props: {
             <div
               key={entry.id}
               className="iconlib-card"
-              title={`${entry.name} · ${entry.category}${entry.source ? `\n来源：${entry.source}` : ""}${entry.site_url ? `\n站点：${entry.site_url}` : ""}`}
+              role={props.onPick || authed ? "button" : undefined}
+              tabIndex={props.onPick || authed ? 0 : undefined}
+              title={`${entry.name} · ${entry.category}${entry.source ? `\n来源：${entry.source}` : ""}${entry.site_url ? `\n站点：${entry.site_url}` : ""}${!props.onPick && !authed ? "\n（登录后可编辑图标）" : ""}`}
               onClick={() => {
                 if (props.onPick) {
                   props.onPick(entry);
                   props.onClose();
                 } else if (authed) {
+                  openEdit(entry);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" && e.key !== " ") return;
+                if (props.onPick) {
+                  e.preventDefault();
+                  props.onPick(entry);
+                  props.onClose();
+                } else if (authed) {
+                  e.preventDefault();
                   openEdit(entry);
                 }
               }}
@@ -435,16 +475,23 @@ export function IconLibraryModal(props: {
                     style={{ width: 22, height: 22, padding: 0 }}
                     onClick={() => openEdit(entry)}
                   />
-                  <Button
-                    size="small"
-                    type="text"
-                    danger
-                    title="删除"
-                    aria-label={`删除 ${entry.name}`}
-                    icon={<IconTrash size={11} />}
-                    style={{ width: 22, height: 22, padding: 0 }}
-                    onClick={() => void removeEntry(entry.id)}
-                  />
+                  <Popconfirm
+                    title={`确定删除图标「${entry.name}」？`}
+                    okText="删除"
+                    cancelText="取消"
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => void removeEntry(entry.id)}
+                  >
+                    <Button
+                      size="small"
+                      type="text"
+                      danger
+                      title="删除"
+                      aria-label={`删除 ${entry.name}`}
+                      icon={<IconTrash size={11} />}
+                      style={{ width: 22, height: 22, padding: 0 }}
+                    />
+                  </Popconfirm>
                 </div>
               )}
             </div>
@@ -474,7 +521,7 @@ export function IconLibraryModal(props: {
 
   return (
     <div
-      className="overlay show"
+      className={`overlay${props.onPick ? " overlay-sub" : ""} show`}
       role="dialog"
       aria-modal="true"
       aria-label="图标库管理"
@@ -483,7 +530,7 @@ export function IconLibraryModal(props: {
       <div className="modal" style={{ maxWidth: 760, width: "94vw", maxHeight: "88vh", display: "flex", flexDirection: "column" }}>
         <div className="modal-head">
           <span className="t">图标库管理（{entries.length}）</span>
-          <button className="iconbtn close" aria-label="关闭" onClick={props.onClose}>
+          <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}>
             <IconX size={15} />
           </button>
         </div>

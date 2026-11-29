@@ -1,8 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IconChevronDown, IconSearch, IconTrash, IconX } from "./icons";
 import { useStore } from "../state/store";
-import { addSearchHistory, clearSearchHistory, loadSearchHistory, removeSearchHistory } from "../lib/storage";
-import type { Group, ServiceItem } from "../types";
+import {
+  addSearchHistory,
+  clearSearchHistory,
+  loadPreferredEngine,
+  loadSearchHistory,
+  removeSearchHistory,
+  savePreferredEngine,
+} from "../lib/storage";
+import { nextFocusIndex, resolveSearchAction } from "../lib/navInteraction";
+import type { Group, SearchEngine, ServiceItem } from "../types";
 
 const ENGINE_BADGE: Record<string, { letter: string; bg: string }> = {
   google: { letter: "G", bg: "#4285f4" },
@@ -16,158 +24,356 @@ const ENGINE_BADGE: Record<string, { letter: string; bg: string }> = {
   metaso: { letter: "秘", bg: "#6366f1" },
 };
 
-/** Hero：WeTab 1:1 顶部居中磨砂奶白药丸搜索 */
+/** Hero：WeTab 1:1 顶部居中磨砂奶白药丸搜索（支持引擎记忆、键盘导航与统一回车语义） */
 export function Hero(props: {
+  query: string;
   onFilter: (q: string) => void;
   filtered?: { group: Group; item: ServiceItem }[] | null;
+  onEngineChange?: (engine: SearchEngine | null) => void;
+  onWebSearch?: (query: string, engine: SearchEngine) => void;
 }) {
   const { config } = useStore();
-  const [q, setQ] = useState("");
-  const [engine, setEngine] = useState(config.search.default);
+  const q = props.query;
+  const engines = useMemo(() => config.search.engines, [config.search.engines]);
+
+  const [engine, setEngine] = useState<string>(() => {
+    const saved = loadPreferredEngine();
+    if (saved && config.search.engines.some((e) => e.id === saved)) return saved;
+    return config.search.default;
+  });
   const [engineOpen, setEngineOpen] = useState(false);
+  const [engineFocusIdx, setEngineFocusIdx] = useState(-1);
   const [history, setHistory] = useState(() => loadSearchHistory());
   const [showHistory, setShowHistory] = useState(false);
+  const [historyFocusIdx, setHistoryFocusIdx] = useState(-1);
+  const [inputFocused, setInputFocused] = useState(false);
+
+  const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const engineRef = useRef<HTMLDivElement>(null);
+  const engineOptRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const searchStyle = config.search.style;
 
+  // 若云端配置变动导致当前选中的引擎被移除，安全回退到默认引擎
   useEffect(() => {
-    setEngine(config.search.default);
-  }, [config.search.default]);
+    setEngine((prev) => {
+      if (engines.some((e) => e.id === prev)) return prev;
+      const saved = loadPreferredEngine();
+      if (saved && engines.some((e) => e.id === saved)) return saved;
+      return config.search.default;
+    });
+  }, [config.search.default, engines]);
 
+  const activeEngine = useMemo(
+    () => engines.find((e) => e.id === engine) || engines[0] || null,
+    [engines, engine],
+  );
+
+  useEffect(() => {
+    props.onEngineChange?.(activeEngine);
+  }, [activeEngine, props.onEngineChange]);
+
+  // 全局 / 快捷键聚焦搜索框
   useEffect(() => {
     if (searchStyle === "hidden") return;
     const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-      if (e.key === "/" && !typing) { e.preventDefault(); inputRef.current?.focus(); }
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        !!target?.isContentEditable ||
+        !!target?.closest?.('[contenteditable="true"], [role="textbox"]');
+      if (!typing) {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [searchStyle]);
 
-  // 点击外部关闭引擎下拉
+  // 点击外部关闭引擎下拉与搜索历史（避免移动端 onBlur 定时器竞态）
   useEffect(() => {
-    if (!engineOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (engineRef.current && !engineRef.current.contains(e.target as Node)) {
+    if (!engineOpen && !showHistory) return;
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (engineOpen && engineRef.current && !engineRef.current.contains(target)) {
         setEngineOpen(false);
       }
+      if (showHistory && wrapRef.current && !wrapRef.current.contains(target)) {
+        setShowHistory(false);
+        setHistoryFocusIdx(-1);
+      }
     };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [engineOpen]);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && engineOpen) {
+        e.preventDefault();
+        setEngineOpen(false);
+        inputRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [engineOpen, showHistory]);
 
-  const engines = useMemo(() => config.search.engines, [config.search.engines]);
-  const activeEngine = engines.find((e) => e.id === engine) || engines[0];
+  // 打开引擎下拉时自动聚焦当前选中项
+  useEffect(() => {
+    if (!engineOpen) {
+      setEngineFocusIdx(-1);
+      return;
+    }
+    const curIdx = Math.max(0, engines.findIndex((e) => e.id === activeEngine?.id));
+    setEngineFocusIdx(curIdx);
+    const raf = window.requestAnimationFrame(() => {
+      engineOptRefs.current[curIdx]?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [engineOpen, engines, activeEngine?.id]);
+
   const badge = activeEngine
     ? ENGINE_BADGE[activeEngine.id] || { letter: activeEngine.name.slice(0, 1).toUpperCase(), bg: "var(--accent)" }
     : { letter: "S", bg: "var(--accent)" };
 
+  const selectEngine = (id: string) => {
+    setEngine(id);
+    savePreferredEngine(id);
+    setEngineOpen(false);
+    inputRef.current?.focus();
+  };
+
   const search = (query: string, engineId: string) => {
     const eng = engines.find((e) => e.id === engineId) || engines[0];
     if (!eng || !query.trim()) return;
-    window.open(eng.url.replace("%s", encodeURIComponent(query.trim())), "_blank", "noopener");
+    if (props.onWebSearch) {
+      props.onWebSearch(query.trim(), eng);
+    } else {
+      window.open(eng.url.replace("%s", encodeURIComponent(query.trim())), "_blank", "noopener");
+    }
     setHistory(addSearchHistory(query.trim(), eng.id));
   };
 
+  const enterAction = useMemo(
+    () => resolveSearchAction(q, props.filtered, activeEngine?.name || ""),
+    [q, props.filtered, activeEngine?.name],
+  );
+
   const submitSearch = () => {
-    if (props.filtered && props.filtered.length === 1 && props.filtered[0].item.url) {
-      window.open(props.filtered[0].item.url, "_blank", "noopener");
+    if (enterAction.kind === "open-item") {
+      window.open(enterAction.url, "_blank", "noopener");
       return;
     }
-    search(q, engine);
+    if (enterAction.kind === "web-search") {
+      search(enterAction.query, engine);
+    }
   };
 
   if (searchStyle === "hidden") {
     return null;
   }
 
+  const historyVisible = showHistory && !engineOpen && !q && history.length > 0 && config.search.history;
+
+  const handleEnginePopKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      const next = nextFocusIndex(engineFocusIdx, engines.length, e.key);
+      if (next >= 0) {
+        setEngineFocusIdx(next);
+        engineOptRefs.current[next]?.focus({ preventScroll: true });
+      }
+    } else if (e.key === "Tab") {
+      setEngineOpen(false);
+    }
+  };
+
   return (
     <div className="hero">
       <div className={`hero-search${searchStyle === "compact" ? " compact" : ""}`}>
-          <div className="search-wrap">
-            <div className={`search pill${showHistory && history.length > 0 && !q ? " with-history" : ""}`}>
-              <div className="engine-pick" ref={engineRef}>
-                <button
-                  type="button"
-                  className="engine-btn"
-                  title={`切换搜索引擎（当前：${activeEngine?.name || ""}）`}
-                  aria-label="切换搜索引擎"
-                  aria-expanded={engineOpen}
-                  onClick={() => setEngineOpen((v) => !v)}
-                >
-                  <span className="engine-dot" style={{ background: badge.bg }}>{badge.letter}</span>
-                  <IconChevronDown size={12} />
-                </button>
-                {engineOpen && (
-                  <div className="engine-pop" role="listbox" aria-label="搜索引擎列表">
-                    {engines.map((e) => {
-                      const eb = ENGINE_BADGE[e.id] || { letter: e.name.slice(0, 1).toUpperCase(), bg: "var(--accent)" };
-                      return (
-                        <button
-                          key={e.id}
-                          type="button"
-                          className={`engine-opt${e.id === activeEngine?.id ? " on" : ""}`}
-                          onClick={() => {
-                            setEngine(e.id);
-                            setEngineOpen(false);
-                            inputRef.current?.focus();
-                          }}
-                        >
-                          <span className="engine-dot" style={{ background: eb.bg }}>{eb.letter}</span>
-                          <span>{e.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <input
-                ref={inputRef}
-                type="search"
-                placeholder="输入搜索内容"
-                aria-label="输入搜索内容"
-                value={q}
-                onChange={(e) => { setQ(e.target.value); props.onFilter(e.target.value); }}
-                onFocus={() => setShowHistory(true)}
-                onBlur={() => window.setTimeout(() => setShowHistory(false), 160)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") submitSearch();
+        <div
+          className="search-wrap"
+          ref={wrapRef}
+          onBlur={(e) => {
+            if (!wrapRef.current?.contains(e.relatedTarget as Node | null)) {
+              setShowHistory(false);
+              setHistoryFocusIdx(-1);
+              setInputFocused(false);
+            }
+          }}
+        >
+          <div className={`search pill${historyVisible ? " with-history" : ""}`}>
+            <div className="engine-pick" ref={engineRef}>
+              <button
+                type="button"
+                className={`engine-btn${engineOpen ? " open" : ""}`}
+                title={`切换搜索引擎（当前：${activeEngine?.name || ""}）`}
+                aria-label={`切换搜索引擎，当前为 ${activeEngine?.name || ""}`}
+                aria-haspopup="listbox"
+                aria-expanded={engineOpen}
+                onClick={() => {
+                  setEngineOpen((v) => {
+                    const next = !v;
+                    if (next) {
+                      setShowHistory(false);
+                      setHistoryFocusIdx(-1);
+                    }
+                    return next;
+                  });
                 }}
-              />
-
-              {q && (
-                <>
-                  <button
-                    type="button"
-                    className="search-clear"
-                    aria-label="清空"
-                    onClick={() => { setQ(""); props.onFilter(""); inputRef.current?.focus(); }}
-                  >
-                    <IconX size={14} />
-                  </button>
-                  <button type="button" className="go" aria-label="搜索" onClick={submitSearch}>
-                    <IconSearch size={16} />
-                  </button>
-                </>
+              >
+                <span className="engine-dot" style={{ background: badge.bg }}>{badge.letter}</span>
+                <IconChevronDown size={12} className="engine-chev" />
+              </button>
+              {engineOpen && (
+                <div
+                  className="engine-pop"
+                  role="listbox"
+                  aria-label="搜索引擎列表"
+                  onKeyDown={handleEnginePopKeyDown}
+                >
+                  {engines.map((e, idx) => {
+                    const eb = ENGINE_BADGE[e.id] || { letter: e.name.slice(0, 1).toUpperCase(), bg: "var(--accent)" };
+                    const isSelected = e.id === activeEngine?.id;
+                    return (
+                      <button
+                        key={e.id}
+                        ref={(el) => { engineOptRefs.current[idx] = el; }}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        className={`engine-opt${isSelected ? " on" : ""}${engineFocusIdx === idx ? " active" : ""}`}
+                        onMouseEnter={() => setEngineFocusIdx(idx)}
+                        onClick={() => selectEngine(e.id)}
+                      >
+                        <span className="engine-dot" style={{ background: eb.bg }}>{eb.letter}</span>
+                        <span>{e.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               )}
             </div>
 
-            {showHistory && !q && history.length > 0 && config.search.history && (
-              <div className="history-pop">
-                <div className="history-head">
-                  <span>搜索历史</span>
-                  <button type="button" onClick={() => setHistory(clearSearchHistory())} title="清空历史">
-                    <IconTrash size={12} /> 清空
-                  </button>
-                </div>
-                {history.map((h) => (
+            <input
+              ref={inputRef}
+              type="search"
+              placeholder={`输入搜索内容，或按回车用 ${activeEngine?.name || "默认引擎"} 搜索`}
+              aria-label="输入搜索内容"
+              aria-autocomplete="list"
+              aria-expanded={historyVisible}
+              value={q}
+              onChange={(e) => {
+                props.onFilter(e.target.value);
+                setHistoryFocusIdx(-1);
+              }}
+              onFocus={() => {
+                setEngineOpen(false);
+                setShowHistory(true);
+                setInputFocused(true);
+              }}
+              onKeyDown={(e) => {
+                if (historyVisible && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End")) {
+                  e.preventDefault();
+                  setHistoryFocusIdx((cur) => nextFocusIndex(cur, history.length, e.key as "ArrowDown" | "ArrowUp" | "Home" | "End"));
+                  return;
+                }
+                if (e.key === "Enter") {
+                  if (historyVisible && historyFocusIdx >= 0 && history[historyFocusIdx]) {
+                    e.preventDefault();
+                    const picked = history[historyFocusIdx];
+                    props.onFilter(picked.q);
+                    search(picked.q, picked.engine);
+                    setShowHistory(false);
+                    setHistoryFocusIdx(-1);
+                    return;
+                  }
+                  submitSearch();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  if (q) {
+                    props.onFilter("");
+                  } else {
+                    setShowHistory(false);
+                    setHistoryFocusIdx(-1);
+                    inputRef.current?.blur();
+                  }
+                }
+              }}
+            />
+
+            {q ? (
+              <>
+                <button
+                  type="button"
+                  className="search-clear"
+                  aria-label="清空"
+                  title="清空搜索 (Esc)"
+                  onClick={() => { props.onFilter(""); inputRef.current?.focus(); }}
+                >
+                  <IconX size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="go"
+                  aria-label={enterAction.hint || "搜索"}
+                  title={enterAction.hint || "搜索"}
+                  onClick={submitSearch}
+                >
+                  <IconSearch size={16} />
+                </button>
+              </>
+            ) : !inputFocused ? (
+              <button
+                type="button"
+                className="search-kbd hide-m"
+                title="按 / 快速聚焦搜索"
+                aria-label="聚焦搜索框"
+                onClick={() => inputRef.current?.focus()}
+              >
+                <kbd>/</kbd>
+              </button>
+            ) : (
+              <span className="search-focus-hint hide-m" aria-hidden="true">Esc</span>
+            )}
+          </div>
+
+          {historyVisible && (
+            <div className="history-pop" role="listbox" aria-label="搜索历史">
+              <div className="history-head">
+                <span>搜索历史</span>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setHistory(clearSearchHistory());
+                    setHistoryFocusIdx(-1);
+                  }}
+                  title="清空历史"
+                >
+                  <IconTrash size={12} /> 清空
+                </button>
+              </div>
+              {history.map((h, idx) => {
+                const isActive = historyFocusIdx === idx;
+                return (
                   <div
                     key={h.engine + h.ts}
-                    className="history-row"
+                    role="option"
+                    aria-selected={isActive}
+                    className={`history-row${isActive ? " active" : ""}`}
+                    onMouseEnter={() => setHistoryFocusIdx(idx)}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => { setQ(h.q); search(h.q, h.engine); setShowHistory(false); }}
+                    onClick={() => {
+                      props.onFilter(h.q);
+                      search(h.q, h.engine);
+                      setShowHistory(false);
+                      setHistoryFocusIdx(-1);
+                    }}
                   >
                     <IconSearch size={12} />
                     <span className="hq">{h.q}</span>
@@ -175,16 +381,23 @@ export function Hero(props: {
                       type="button"
                       className="hdel"
                       title="删除该条"
-                      onClick={(e) => { e.stopPropagation(); setHistory(removeSearchHistory(h.q, h.engine)); }}
+                      aria-label={`删除搜索历史 ${h.q}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setHistory(removeSearchHistory(h.q, h.engine));
+                        setHistoryFocusIdx(-1);
+                      }}
                     >
                       <IconX size={11} />
                     </button>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
+      </div>
     </div>
   );
 }

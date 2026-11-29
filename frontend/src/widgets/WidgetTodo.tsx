@@ -65,7 +65,6 @@ export function WidgetTodo(_props: WidgetProps) {
     try {
       const res = await api.getTodos();
       if (res.todos.length === 0) {
-        // 若云端首次为空而本机有旧待办，自动迁上云端避免数据消失
         const cached = loadTodos();
         if (cached.length > 0) {
           const migrated: CloudTodo[] = cached.map((t) => ({ ...t, starred: false }));
@@ -107,7 +106,6 @@ export function WidgetTodo(_props: WidgetProps) {
     return () => { cancelled = true; };
   }, [authed, loadMsTodo, loadCloudTodo]);
 
-  // 同步模式判定：mstodo > cloud (Cloudflare KV) > local (localStorage)
   const syncMode: "mstodo" | "cloud" | "local" = !authed ? "local" : msConnected ? "mstodo" : "cloud";
 
   const mutateLocal = (next: TodoItem[]) => {
@@ -242,89 +240,59 @@ export function WidgetTodo(_props: WidgetProps) {
         : localTodos.map((t) => ({ id: t.id, text: t.text, done: t.done, starred: false }));
 
   const doneCount = viewItems.filter((t) => t.done).length;
+  const openCount = viewItems.length - doneCount;
   const syncing = syncMode === "mstodo" ? msLoading : syncMode === "cloud" ? cloudLoading : false;
 
   return (
-    <div
-      className="todowrap widget-todo"
-      style={{
-        height: "100%",
-        minHeight: 0,
-        padding: "16px 18px",
-        boxSizing: "border-box",
-        background: "rgba(255, 255, 255, 0.94)",
-        color: "#1e2430",
-        display: "flex",
-        flexDirection: "column",
-        gap: 8,
-      }}
-    >
-      {syncMode !== "local" && (
-        <div className="todo-syncbar" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, fontSize: 11.5 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-            <span
-              style={{
-                padding: "1px 6px",
-                borderRadius: 6,
-                background: "var(--accent-dim)",
-                color: "var(--accent)",
-                fontWeight: 600,
-                fontSize: 10.5,
-                flexShrink: 0,
-              }}
-            >
+    <div className="todowrap widget-todo">
+      {syncMode !== "local" ? (
+        <div className="todo-syncbar">
+          <div className="todo-sync-left">
+            <span className="todo-sync-tag">
               {syncMode === "mstodo" ? "MS To Do" : "云端同步"}
             </span>
             {syncMode === "mstodo" ? (
               msLists.length > 0 ? (
                 <select
+                  className="todo-ms-select"
                   aria-label="选择微软待办清单"
                   value={msListId || ""}
                   onChange={(e) => void switchList(e.target.value)}
-                  style={{
-                    border: "none",
-                    background: "transparent",
-                    color: "#334155",
-                    fontWeight: 600,
-                    fontSize: 12,
-                    cursor: "pointer",
-                    outline: "none",
-                    maxWidth: 140,
-                  }}
                 >
                   {msLists.map((l) => (
                     <option key={l.id} value={l.id}>{l.displayName}</option>
                   ))}
                 </select>
               ) : (
-                <span style={{ fontWeight: 600, color: "#334155", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {msListName}
-                </span>
+                <span className="todo-head-title">{msListName}</span>
               )
             ) : (
-              <span style={{ fontWeight: 600, color: "#334155" }}>待办清单</span>
+              <span className="todo-head-title">待办清单</span>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => (syncMode === "mstodo" ? void loadMsTodo(msListId || undefined) : void loadCloudTodo())}
-            disabled={syncing}
-            title="立即同步"
-            style={{
-              border: "none",
-              background: "transparent",
-              color: "#64748b",
-              cursor: syncing ? "default" : "pointer",
-              fontSize: 11,
-              padding: "2px 4px",
-            }}
-          >
-            {syncing ? "同步中…" : "↻ 同步"}
-          </button>
+          <div className="todo-sync-right">
+            <span className="todo-count-text">{openCount} 项待办</span>
+            <button
+              type="button"
+              className="todo-sync-btn"
+              onClick={() => (syncMode === "mstodo" ? void loadMsTodo(msListId || undefined) : void loadCloudTodo())}
+              disabled={syncing}
+              title="立即同步"
+            >
+              {syncing ? "同步中…" : "↻ 同步"}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="todo-localhead">
+          <span className="todo-head-title">待办事项</span>
+          <span className="todo-count-text">
+            {viewItems.length === 0 ? "本机存储" : `${openCount} 待办 · ${doneCount} 完成`}
+          </span>
         </div>
       )}
 
-      <div className="todo-inputrow" style={{ display: "flex", gap: 6 }}>
+      <div className="todo-inputrow">
         <input
           className="todo-input"
           value={text}
@@ -340,107 +308,52 @@ export function WidgetTodo(_props: WidgetProps) {
           aria-label="添加待办"
           maxLength={200}
           disabled={msBusy}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            padding: "7px 11px",
-            borderRadius: 10,
-            border: "1px solid rgba(15, 23, 42, 0.12)",
-            background: "#f8fafc",
-            color: "#0f172a",
-            fontSize: 12.5,
-          }}
         />
         <button
-          className="todo-addbtn"
+          type="button"
+          className={`todo-addbtn${text.trim() ? " active" : ""}`}
           onClick={() => void add()}
           disabled={!text.trim() || msBusy}
           aria-label="添加"
-          style={{
-            padding: "6px 12px",
-            borderRadius: 10,
-            border: "none",
-            background: text.trim() ? "var(--accent)" : "rgba(15, 23, 42, 0.08)",
-            color: text.trim() ? "var(--accent-ink, #fff)" : "#94a3b8",
-            fontSize: 12,
-            fontWeight: 500,
-            cursor: text.trim() && !msBusy ? "pointer" : "default",
-          }}
         >
           添加
         </button>
       </div>
 
       {viewItems.length === 0 ? (
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "#64748b", fontSize: 12.5, padding: "12px 0" }}>
-          {syncing ? "正在从云端同步待办…" : "暂无待办"}
-          <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>
+        <div className="todo-empty-box">
+          <div className="todo-empty-title">{syncing ? "正在从云端同步待办…" : "暂无待办"}</div>
+          <div className="todo-empty-sub">
             {syncMode === "mstodo"
               ? "已连接微软待办，多端实时同步"
               : syncMode === "cloud"
                 ? "保存于 Cloudflare KV，登录后多端同步"
-                : "数据保存在本机，不上传"}
+                : "输入内容回车即添加，数据保存在本机"}
           </div>
         </div>
       ) : (
-        <ul
-          className="todo-list"
-          style={{
-            listStyle: "none",
-            margin: 0,
-            padding: 0,
-            flex: 1,
-            overflowY: "auto",
-            display: "flex",
-            flexDirection: "column",
-            gap: 5,
-          }}
-        >
+        <ul className="todo-list">
           {viewItems.map((t) => (
-            <li
-              key={t.id}
-              className={`todo-item${t.done ? " done" : ""}`}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 7,
-                padding: "6px 10px",
-                borderRadius: 12,
-                background: "rgba(15, 23, 42, 0.03)",
-                fontSize: 12.5,
-                color: t.done ? "#94a3b8" : "#1e293b",
-                textDecoration: t.done ? "line-through" : "none",
-              }}
-            >
+            <li key={t.id} className={`todo-item${t.done ? " done" : ""}`}>
               <input type="checkbox" checked={t.done} onChange={() => void toggle(t.id)} aria-label={`完成 ${t.text}`} />
-              <span className="t" style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {t.text}
-              </span>
+              <span className="t">{t.text}</span>
               {syncMode !== "local" && (
                 <button
                   type="button"
+                  className={`todo-star${t.starred ? " on" : ""}`}
                   onClick={() => void toggleStar(t.id)}
                   title={t.starred ? "取消重要" : "标为重要"}
                   aria-label={`标星 ${t.text}`}
-                  style={{
-                    border: "none",
-                    background: "transparent",
-                    color: t.starred ? "#f59e0b" : "#cbd5e1",
-                    cursor: "pointer",
-                    fontSize: 13,
-                    padding: "0 2px",
-                    lineHeight: 1,
-                  }}
                 >
                   ★
                 </button>
               )}
               <button
+                type="button"
                 className="del"
                 onClick={() => void remove(t.id)}
                 title="删除"
                 aria-label={`删除 ${t.text}`}
-                style={{ border: "none", background: "transparent", color: "#94a3b8", cursor: "pointer", fontSize: 14, padding: "0 4px" }}
               >
                 ×
               </button>
@@ -450,24 +363,10 @@ export function WidgetTodo(_props: WidgetProps) {
       )}
 
       {doneCount > 0 && (
-        <div
-          className="todo-foot"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            fontSize: 11.5,
-            color: "#64748b",
-            paddingTop: 4,
-            borderTop: "1px solid rgba(15, 23, 42, 0.06)",
-          }}
-        >
+        <div className="todo-foot">
           <span>{viewItems.length} 项 · 完成 {doneCount}</span>
           {syncMode !== "mstodo" && (
-            <button
-              onClick={clearDone}
-              style={{ border: "none", background: "transparent", color: "var(--accent)", cursor: "pointer", fontSize: 11.5, padding: 0 }}
-            >
+            <button type="button" className="todo-clear-btn" onClick={clearDone}>
               清除已完成
             </button>
           )}

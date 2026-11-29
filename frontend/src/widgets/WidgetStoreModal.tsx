@@ -1,8 +1,10 @@
 /* 组件库弹窗（Widget Store）：分类筛选 + 实时组件预览 + 尺寸选择 + 一键添加/移除 */
-import { useEffect, useState } from "react";
-import { Button, Segmented } from "antd";
-import { IconX, IconPlus, IconTrash, IconRouter, IconNas } from "../components/icons";
+import { useEffect, useRef, useState } from "react";
+import { Button, Input, Segmented } from "antd";
+import { IconX, IconPlus, IconTrash, IconRouter, IconNas, IconSearch } from "../components/icons";
 import { widgetRegistry, type WidgetCategory, type WidgetManifest } from "./registry";
+import { previewCanvasForSize } from "../lib/widgetLayout";
+import { fitPreviewScale } from "../lib/modalHelpers";
 import { useStore } from "../state/store";
 import type { WidgetInstance, WidgetSize, WidgetType } from "../types";
 
@@ -68,35 +70,55 @@ function MonitorDemoPreview({ kind }: { kind?: "router" | "nas" | "service" }) {
   );
 }
 
-function WidgetPreviewBox({ m, authed }: { m: WidgetManifest; authed: boolean }) {
+function WidgetPreviewBox({ m, size, authed }: { m: WidgetManifest; size: WidgetSize; authed: boolean }) {
   const Comp = m.Component;
+  const canvas = previewCanvasForSize(size);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [boxSize, setBoxSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = Math.max(0, el.clientWidth - 16);
+      const h = Math.max(0, el.clientHeight - 16);
+      setBoxSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, []);
+
+  const scale = fitPreviewScale(canvas.width, canvas.height, boxSize.w, boxSize.h, canvas.scale);
   const fakeInst: WidgetInstance = {
     id: `preview-${m.type}`,
     type: m.type,
-    span: m.defaultSpan,
-    size: m.defaultSize,
+    span: size === "4x2" ? 2 : m.defaultSpan,
+    size,
   };
 
   return (
-    <div className="wstore-preview" aria-hidden="true">
+    <div ref={boxRef} className="wstore-preview" aria-hidden="true">
       <div
+        className="wstore-preview-stage"
         style={{
-          width: "128%",
-          height: "128%",
-          transform: "scale(0.76)",
+          width: canvas.width,
+          height: canvas.height,
+          transform: `scale(${scale})`,
           transformOrigin: "center center",
-          display: "flex",
-          alignItems: "stretch",
-          justifyContent: "stretch",
+          borderRadius: 22,
+          overflow: "hidden",
+          boxShadow: "0 10px 26px rgba(15, 23, 42, 0.16)",
+          containerType: "size",
+          containerName: "wcard",
         }}
       >
-        <div style={{ width: "100%", height: "100%", borderRadius: 18, overflow: "hidden", boxShadow: "0 6px 18px rgba(0,0,0,0.12)" }}>
-          {(m.type === "monitor" || m.type === "monitor-router" || m.type === "monitor-nas" || m.type === "monitor-openclash") && !authed ? (
-            <MonitorDemoPreview kind={m.type === "monitor-router" ? "router" : m.type === "monitor-nas" ? "nas" : m.type === "monitor-openclash" ? "service" : undefined} />
-          ) : (
-            <Comp admin={false} inst={fakeInst} />
-          )}
-        </div>
+        {(m.type === "monitor" || m.type === "monitor-router" || m.type === "monitor-nas" || m.type === "monitor-openclash") && !authed ? (
+          <MonitorDemoPreview kind={m.type === "monitor-router" ? "router" : m.type === "monitor-nas" ? "nas" : m.type === "monitor-openclash" ? "service" : undefined} />
+        ) : (
+          <Comp admin={false} inst={fakeInst} />
+        )}
       </div>
     </div>
   );
@@ -104,63 +126,119 @@ function WidgetPreviewBox({ m, authed }: { m: WidgetManifest; authed: boolean })
 
 export function WidgetStoreModal(props: {
   widgets: WidgetInstance[];
-  onAdd: (type: WidgetType, size?: WidgetSize) => void;
-  onRemove: (id: string) => void;
+  onAdd?: (type: WidgetType, size?: WidgetSize) => void;
+  onRemove?: (id: string) => void;
   onClose: () => void;
+  onRequireLogin?: () => void;
   embedded?: boolean;
 }) {
-  const { authed } = useStore();
+  const { authed, toast } = useStore();
   const [cat, setCat] = useState<"全部" | WidgetCategory>("全部");
+  const [query, setQuery] = useState("");
   const [selectedSizes, setSelectedSizes] = useState<Partial<Record<WidgetType, WidgetSize>>>({});
+
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
 
   useEffect(() => {
     if (props.embedded) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") props.onClose();
+      if (e.key === "Escape" && !e.defaultPrevented) onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [props]);
+  }, [props.embedded]);
 
-  const list = cat === "全部" ? widgetRegistry : widgetRegistry.filter((m) => m.category === cat);
+  const kw = query.trim().toLowerCase();
+  const list = widgetRegistry.filter((m) => {
+    if (cat !== "全部" && m.category !== cat) return false;
+    if (!kw) return true;
+    return (
+      m.name.toLowerCase().includes(kw)
+      || m.desc.toLowerCase().includes(kw)
+      || m.category.toLowerCase().includes(kw)
+      || m.type.toLowerCase().includes(kw)
+    );
+  });
+  const canMutate = authed && Boolean(props.onAdd && props.onRemove);
 
   const body = (
     <>
-      <div style={{ marginTop: props.embedded ? 0 : 14, marginBottom: 14 }}>
-        <Segmented
-          value={cat}
-          onChange={(v) => setCat(v as "全部" | WidgetCategory)}
-          options={CATEGORIES}
+      {!canMutate && (
+        <div className="settings-banner" style={{ marginBottom: 12 }}>
+          <span>当前为访客浏览模式：可预览全部组件与不同尺寸效果，登录后可添加或移除桌面组件。</span>
+          {props.onRequireLogin && (
+            <Button size="small" type="primary" onClick={props.onRequireLogin}>
+              去登录
+            </Button>
+          )}
+        </div>
+      )}
+
+      <div className="wstore-toolbar" style={{ marginTop: props.embedded ? 0 : 14 }}>
+        <div className="wstore-cats">
+          <Segmented
+            value={cat}
+            onChange={(v) => setCat(v as "全部" | WidgetCategory)}
+            options={CATEGORIES}
+          />
+        </div>
+        <Input
+          allowClear
+          size="small"
+          className="wstore-search"
+          prefix={<IconSearch size={13} />}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="搜索组件名称或用途…"
+          aria-label="搜索组件"
         />
       </div>
 
       <div className="wstore-grid">
+        {list.length === 0 && (
+          <div className="wstore-empty">
+            <span>未找到匹配「{query.trim()}」的组件</span>
+            <Button size="small" onClick={() => { setQuery(""); setCat("全部"); }}>
+              重置筛选
+            </Button>
+          </div>
+        )}
         {list.map((m) => {
-          const existing = props.widgets.find((w) => w.type === m.type);
+          const matched = props.widgets.filter((w) => w.type === m.type);
+          const existing = matched[0];
           const curSize = selectedSizes[m.type] || m.defaultSize;
           return (
             <div key={m.type} className="wstore-card">
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <span style={{ fontWeight: 600, fontSize: 14.5 }}>{m.name}</span>
-                <span
-                  style={{
-                    fontSize: 11,
-                    padding: "2px 8px",
-                    borderRadius: 999,
-                    background: "var(--accent-dim)",
-                    color: "var(--accent)",
-                    fontWeight: 500,
-                  }}
-                >
-                  {m.category}
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minWidth: 0 }}>
+                <span style={{ fontWeight: 600, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {m.name}
                 </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                  {matched.length > 0 && (
+                    <span className="wstore-count-badge">已添加 {matched.length}</span>
+                  )}
+                  <span
+                    style={{
+                      fontSize: 11,
+                      padding: "2px 8px",
+                      borderRadius: 999,
+                      background: "var(--accent-dim)",
+                      color: "var(--accent)",
+                      fontWeight: 500,
+                    }}
+                  >
+                    {m.category}
+                  </span>
+                </div>
               </div>
 
-              <WidgetPreviewBox m={m} authed={authed} />
+              <WidgetPreviewBox m={m} size={curSize} authed={authed} />
 
               <div style={{ fontSize: 12.5, color: "#64748b", lineHeight: 1.45 }}>{m.desc}</div>
 
               <Segmented
+                block
                 size="small"
                 value={curSize}
                 onChange={(sz) => setSelectedSizes((prev) => ({ ...prev, [m.type]: sz as WidgetSize }))}
@@ -173,28 +251,41 @@ export function WidgetStoreModal(props: {
                     <Button
                       danger
                       size="small"
+                      disabled={!canMutate}
                       icon={<IconTrash size={13} />}
                       style={{ flex: 1 }}
-                      onClick={() => props.onRemove(existing.id)}
+                      onClick={() => {
+                        props.onRemove?.(existing.id);
+                        toast(`已移除「${m.name}」组件`);
+                      }}
                     >
-                      移除
+                      {matched.length > 1 ? `移除一个（剩 ${matched.length - 1}）` : "移除"}
                     </Button>
                     <Button
                       size="small"
+                      disabled={!canMutate}
                       title="再添加一个"
+                      aria-label={`再添加一个 ${m.name}`}
                       icon={<IconPlus size={13} />}
-                      onClick={() => props.onAdd(m.type, curSize)}
+                      onClick={() => {
+                        props.onAdd?.(m.type, curSize);
+                        toast(`已添加「${m.name}」(${curSize.replace("x", "×")})`);
+                      }}
                     />
                   </>
                 ) : (
                   <Button
                     type="primary"
                     size="small"
+                    disabled={!canMutate}
                     icon={<IconPlus size={13} />}
                     style={{ flex: 1 }}
-                    onClick={() => props.onAdd(m.type, curSize)}
+                    onClick={() => {
+                      props.onAdd?.(m.type, curSize);
+                      toast(`已添加「${m.name}」(${curSize.replace("x", "×")})`);
+                    }}
                   >
-                    添加
+                    {canMutate ? "添加" : "登录后可添加"}
                   </Button>
                 )}
               </div>
@@ -218,7 +309,7 @@ export function WidgetStoreModal(props: {
       <div className="modal" style={{ maxWidth: 740, width: "94vw" }}>
         <div className="modal-head">
           <span className="t">组件库</span>
-          <button className="iconbtn close" aria-label="关闭" onClick={props.onClose}>
+          <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}>
             <IconX size={15} />
           </button>
         </div>

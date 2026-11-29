@@ -10,18 +10,34 @@ export function IconCropModal(props: { src: string; onClose: () => void; onDone:
   const [scale, setScale] = useState(1); // 相对"cover"基准的倍率
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ x: number; y: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
 
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+
   useEffect(() => {
+    setReady(false);
+    setError("");
     const img = new Image();
     img.onload = () => { imgRef.current = img; setReady(true); };
     img.onerror = () => setError("图片加载失败");
     img.src = props.src;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") props.onClose(); };
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("keydown", onKey); img.onload = null; img.onerror = null; };
-  }, [props]);
+    return () => { img.onload = null; img.onerror = null; };
+  }, [props.src]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onCloseRef.current();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, []);
 
   // cover 基准：铺满输出框的最小缩放
   const baseScale = imgRef.current ? Math.max(OUT / imgRef.current.width, OUT / imgRef.current.height) : 1;
@@ -51,14 +67,14 @@ export function IconCropModal(props: { src: string; onClose: () => void; onDone:
 
   const onPointerDown = (e: React.PointerEvent) => {
     dragRef.current = { x: e.clientX - offset.x, y: e.clientY - offset.y };
+    setDragging(true);
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
   };
   const onPointerMove = (e: React.PointerEvent) => {
     if (!dragRef.current) return;
     setOffset({ x: e.clientX - dragRef.current.x, y: e.clientY - dragRef.current.y });
-    paint();
   };
-  const onPointerUp = () => { dragRef.current = null; };
+  const onPointerUp = () => { dragRef.current = null; setDragging(false); };
 
   const done = () => {
     const canvas = cropCanvasRef.current;
@@ -68,16 +84,22 @@ export function IconCropModal(props: { src: string; onClose: () => void; onDone:
   };
 
   return (
-    <div className="overlay show" onClick={(e) => { if (e.target === e.currentTarget) props.onClose(); }}>
+    <div
+      className="overlay overlay-sub show"
+      role="dialog"
+      aria-modal="true"
+      aria-label="裁剪图标"
+      onClick={(e) => { if (e.target === e.currentTarget) props.onClose(); }}
+    >
       <div className="modal narrow crop-modal">
         <div className="modal-head">
           <span className="t">裁剪图标</span>
-          <button className="iconbtn close" aria-label="关闭" onClick={props.onClose}><IconX size={15} /></button>
+          <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}><IconX size={15} /></button>
         </div>
         {error ? <div className="formerr" style={{ marginTop: 12 }}>{error}</div> : (
           <>
             <div className="crop-stage" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={onPointerUp}>
-              <canvas ref={canvasRef} width={OUT} height={OUT} style={{ touchAction: "none", cursor: dragRef.current ? "grabbing" : "grab", borderRadius: 8 }} />
+              <canvas ref={canvasRef} width={OUT} height={OUT} style={{ touchAction: "none", cursor: dragging ? "grabbing" : "grab", borderRadius: 8 }} />
             </div>
             <div className="field" style={{ marginTop: 12 }}>
               <label>缩放 {scale.toFixed(2)}×</label>
@@ -86,11 +108,18 @@ export function IconCropModal(props: { src: string; onClose: () => void; onDone:
                 max={4}
                 step={0.05}
                 value={scale}
-                onChange={(v) => { setScale(v); setTimeout(paint, 0); }}
+                onChange={(v) => setScale(v)}
               />
             </div>
             <div className="formhint">拖动画面调整位置；输出 96×96</div>
             <div className="formfoot">
+              <Button
+                style={{ marginRight: "auto" }}
+                disabled={scale === 1 && offset.x === 0 && offset.y === 0}
+                onClick={() => { setScale(1); setOffset({ x: 0, y: 0 }); }}
+              >
+                重置
+              </Button>
               <Button onClick={props.onClose}>取消</Button>
               <Button type="primary" disabled={!ready} onClick={done}>使用此图标</Button>
             </div>

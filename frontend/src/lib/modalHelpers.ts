@@ -1,0 +1,134 @@
+/* 弹窗与次级组件纯逻辑辅助函数：TCP 探活校验、组件库预览缩放、番茄钟状态恢复、便签纯文本提取 */
+import type { ServiceItem } from "../types";
+
+export type ServiceCheck = NonNullable<ServiceItem["check"]>;
+
+/** 根据卡片 URL 初始化 TCP 探活参数；URL 为空或暂未完整时仍返回可编辑默认值 */
+export function initTcpCheckFromUrl(rawUrl: string, existing?: ServiceCheck): ServiceCheck {
+  if (existing && (existing.host.trim() || existing.port > 0)) {
+    return {
+      type: "tcp",
+      host: existing.host,
+      port: existing.port,
+    };
+  }
+  const trimmed = rawUrl.trim();
+  if (trimmed) {
+    try {
+      const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+      const u = new URL(normalized);
+      if (u.hostname) {
+        const port = u.port ? Number(u.port) : u.protocol === "https:" ? 443 : 80;
+        return {
+          type: "tcp",
+          host: u.hostname,
+          port: Number.isInteger(port) && port >= 1 && port <= 65535 ? port : 80,
+        };
+      }
+    } catch {
+      /* URL 尚未输入完整时回退空主机与 80 端口 */
+    }
+  }
+  return { type: "tcp", host: "", port: 80 };
+}
+
+/** 校验 TCP 探活参数，合法返回 null，不合法返回中文提示 */
+export function validateTcpCheck(check: ServiceCheck | undefined): string | null {
+  if (!check || !check.host.trim()) {
+    return "开启在线检测时请填写主机或 IP";
+  }
+  if (!Number.isInteger(check.port) || check.port < 1 || check.port > 65535) {
+    return "在线检测端口需为 1–65535 之间的整数";
+  }
+  return null;
+}
+
+/** 根据预览容器可用宽高自适应钳制缩放比例，防止窄屏组件预览溢出 */
+export function fitPreviewScale(
+  canvasWidth: number,
+  canvasHeight: number,
+  boxWidth: number,
+  boxHeight: number,
+  baseScale: number,
+): number {
+  if (canvasWidth <= 0 || canvasHeight <= 0 || boxWidth <= 0 || boxHeight <= 0) {
+    return baseScale;
+  }
+  const maxByW = boxWidth / canvasWidth;
+  const maxByH = boxHeight / canvasHeight;
+  const fitted = Math.min(baseScale, maxByW, maxByH);
+  return Math.max(0.2, Math.round(fitted * 1000) / 1000);
+}
+
+export type PomodoroMode = "focus" | "break";
+
+export interface PersistedPomodoro {
+  mode: PomodoroMode;
+  running: boolean;
+  endAt: number | null;
+  left: number;
+}
+
+export interface RestoredPomodoro {
+  mode: PomodoroMode;
+  running: boolean;
+  endAt: number | null;
+  left: number;
+  expiredWhileAway: boolean;
+}
+
+/** 从持久化记录恢复番茄钟状态（切页或刷新后无缝续跑） */
+export function restorePomodoroState(
+  raw: Partial<PersistedPomodoro> | null | undefined,
+  durations: Record<PomodoroMode, number>,
+  now = Date.now(),
+): RestoredPomodoro {
+  const mode: PomodoroMode = raw?.mode === "break" ? "break" : "focus";
+  const maxDur = durations[mode];
+  if (raw?.running && typeof raw.endAt === "number" && Number.isFinite(raw.endAt)) {
+    const remain = Math.ceil((raw.endAt - now) / 1000);
+    if (remain <= 0) {
+      return {
+        mode,
+        running: false,
+        endAt: null,
+        left: 0,
+        expiredWhileAway: true,
+      };
+    }
+    return {
+      mode,
+      running: true,
+      endAt: raw.endAt,
+      left: Math.min(maxDur, remain),
+      expiredWhileAway: false,
+    };
+  }
+  const fallbackLeft = typeof raw?.left === "number" && Number.isFinite(raw.left)
+    ? Math.max(0, Math.min(maxDur, Math.round(raw.left)))
+    : maxDur;
+  return {
+    mode,
+    running: false,
+    endAt: null,
+    left: fallbackLeft,
+    expiredWhileAway: false,
+  };
+}
+
+/** 将富文本便签 HTML 提取为纯文本（用于字数统计与一键复制） */
+export function stripHtmlToPlainText(html: string): string {
+  if (!html) return "";
+  return html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|h[1-6]|blockquote)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}

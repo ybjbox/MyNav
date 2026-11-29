@@ -1,8 +1,10 @@
 /* 快捷便签 WeTab 风格组件（Tiptap v3 双态混合模式）：localStorage (nav:notes) 自动保存 */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { RichNoteEditor } from "../components/RichNoteEditor";
-import { IconX } from "../components/icons";
+import { IconCopy, IconX } from "../components/icons";
+import { stripHtmlToPlainText } from "../lib/modalHelpers";
+import { useStore } from "../state/store";
 import type { WidgetProps } from "./registry";
 
 const NOTES_KEY = "nav:notes";
@@ -16,11 +18,28 @@ function loadNotes(): string {
 }
 
 export function WidgetNotes(_props: WidgetProps) {
+  const { toast } = useStore();
   const [content, setContent] = useState(() => loadNotes());
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const mountedRef = useRef(false);
+  const plainText = useMemo(() => stripHtmlToPlainText(content), [content]);
+
+  const copyPlainText = async () => {
+    if (!plainText) return;
+    try {
+      await navigator.clipboard.writeText(plainText);
+      toast("便签内容已复制");
+    } catch {
+      toast("复制失败", true);
+    }
+  };
 
   useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      return;
+    }
     try {
       localStorage.setItem(NOTES_KEY, content);
       setSavedAt("已保存");
@@ -30,9 +49,23 @@ export function WidgetNotes(_props: WidgetProps) {
   }, [content]);
 
   useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === NOTES_KEY) {
+        setContent(e.newValue || "");
+        setSavedAt("已同步");
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  useEffect(() => {
     if (!expanded) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setExpanded(false);
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
+        setExpanded(false);
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -40,24 +73,11 @@ export function WidgetNotes(_props: WidgetProps) {
 
   return (
     <>
-      <div
-        className="widget-notes"
-        style={{
-          height: "100%",
-          minHeight: 0,
-          padding: "16px 18px",
-          boxSizing: "border-box",
-          background: "rgba(255, 255, 255, 0.94)",
-          color: "#0f172a",
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
-        <div className="notes-head" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 12, gap: 6 }}>
-          <span style={{ fontWeight: 600, color: "#334155" }}>随手便签</span>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span className="notes-saved" style={{ fontSize: 11, color: "#94a3b8" }}>{savedAt || "本机存储"}</span>
+      <div className="widget-notes">
+        <div className="notes-head">
+          <span className="notes-title">随手便签</span>
+          <div className="notes-head-right">
+            <span className="notes-saved">{savedAt || "本机存储"}</span>
             <button
               type="button"
               className="notes-expand-btn"
@@ -74,7 +94,7 @@ export function WidgetNotes(_props: WidgetProps) {
             </button>
           </div>
         </div>
-        <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+        <div className="notes-editor-slot">
           <RichNoteEditor value={content} onChange={setContent} mode="compact" />
         </div>
       </div>
@@ -95,17 +115,29 @@ export function WidgetNotes(_props: WidgetProps) {
                 <span className="t" style={{ fontSize: 15, fontWeight: 600 }}>
                   随手便签
                   <span style={{ marginLeft: 10, fontSize: 12, fontWeight: 400, color: "#64748b" }}>
-                    {savedAt || "自动保存"}
+                    {savedAt || "自动保存"} · {plainText.length} 字
                   </span>
                 </span>
-                <button
-                  type="button"
-                  className="iconbtn close"
-                  aria-label="关闭"
-                  onClick={() => setExpanded(false)}
-                >
-                  <IconX size={15} />
-                </button>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>
+                  <button
+                    type="button"
+                    className="notes-copy-btn"
+                    disabled={!plainText}
+                    onClick={() => void copyPlainText()}
+                    title="复制纯文本"
+                  >
+                    <IconCopy size={12} /> 复制
+                  </button>
+                  <button
+                    type="button"
+                    className="iconbtn close"
+                    aria-label="关闭"
+                    style={{ marginLeft: 0 }}
+                    onClick={() => setExpanded(false)}
+                  >
+                    <IconX size={15} />
+                  </button>
+                </div>
               </div>
               <div className="notes-modal-body">
                 <RichNoteEditor value={content} onChange={setContent} mode="full" />

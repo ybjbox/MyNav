@@ -1,8 +1,7 @@
 /* 组件区：react-grid-layout v2 声明式 8 列自由拖拽 + 自由缩放 Bento 网格 */
-import { useMemo, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Responsive,
-  useContainerWidth,
   verticalCompactor,
   type Layout,
   type LayoutItem,
@@ -11,6 +10,8 @@ import "react-grid-layout/css/styles.css";
 
 import { manifestOf } from "./registry";
 import { IconGrip, IconPlus } from "../components/icons";
+import { widgetSizeToWH } from "../lib/widgetLayout";
+import { formatWidgetSizeBadge } from "../lib/navInteraction";
 import type { WidgetInstance, WidgetSize, WidgetType } from "../types";
 
 /** 将旧版预设 size/span 映射为 8 列网格初始宽高 */
@@ -19,13 +20,7 @@ function defaultWH(w: WidgetInstance): { w: number; h: number } {
     return { w: w.w, h: w.h };
   }
   const sz = w.size || (w.span === 2 ? "4x2" : manifestOf(w.type)?.defaultSize) || "2x1";
-  switch (sz) {
-    case "1x1": return { w: 2, h: 2 };
-    case "2x1": return { w: 4, h: 2 };
-    case "2x2": return { w: 4, h: 4 };
-    case "4x2": return { w: 8, h: 4 };
-    default: return { w: 4, h: 2 };
-  }
+  return widgetSizeToWH(sz);
 }
 
 export function WidgetDragPreview({ inst }: { inst: WidgetInstance }) {
@@ -49,9 +44,39 @@ export function WidgetsSection(props: {
   onRemove: (id: string) => void;
   onToggleSpan?: (id: string) => void;
   onCycleSize?: (id: string, nextSize: WidgetSize) => void;
+  onUpdateWidgetData?: (id: string, nextData: Record<string, unknown>) => void;
   onOpenStore?: () => void;
 }) {
-  const { width, containerRef, mounted } = useContainerWidth();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(0);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const sync = () => {
+      const next = Math.floor(el.clientWidth);
+      if (next > 0) setWidth((prev) => (prev === next ? prev : next));
+    };
+    sync();
+    const raf = window.requestAnimationFrame(sync);
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    window.addEventListener("resize", sync);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener("resize", sync);
+    };
+  }, []);
+
+  const mounted = width > 0;
+  const activeCols = width >= 820 ? 8 : width >= 520 ? 4 : 2;
+  const inferredBp = activeCols === 8 ? "lg" : activeCols === 4 ? "md" : "sm";
+  const [breakpoint, setBreakpoint] = useState<string>(inferredBp);
+
+  useEffect(() => {
+    if (width > 0) setBreakpoint(inferredBp);
+  }, [width, inferredBp]);
 
   const lgLayout: LayoutItem[] = useMemo(() => {
     let autoX = 0;
@@ -83,10 +108,44 @@ export function WidgetsSection(props: {
     });
   }, [props.widgets]);
 
-  const layouts = useMemo(() => ({ lg: lgLayout }), [lgLayout]);
+  // 基于桌面 8 列布局安全派生平板（4 列）与移动端（2 列）布局，避免压缩坐标反向覆写桌面配置
+  const layouts = useMemo(() => {
+    const derive = (cols: number): LayoutItem[] => {
+      let curX = 0;
+      let curY = 0;
+      let rowH = 0;
+      const ordered = [...lgLayout].sort((a, b) => a.y - b.y || a.x - b.x);
+      return ordered.map((it) => {
+        const w = cols === 4
+          ? Math.max(1, Math.min(4, Math.round(it.w / 2)))
+          : it.w >= 4 ? 2 : 1;
+        const h = cols === 2 ? Math.min(it.h, 3) : it.h;
+        if (curX + w > cols) {
+          curX = 0;
+          curY += rowH || 2;
+          rowH = 0;
+        }
+        const item: LayoutItem = {
+          i: it.i,
+          x: curX,
+          y: curY,
+          w,
+          h,
+          minW: 1,
+          minH: 1,
+          maxW: cols,
+        };
+        curX += w;
+        rowH = Math.max(rowH, h);
+        return item;
+      });
+    };
+    return { lg: lgLayout, md: derive(4), sm: derive(2) };
+  }, [lgLayout]);
 
   const handleLayoutChange = (current: Layout) => {
-    if (!props.admin || !props.onLayoutChange) return;
+    // 仅在桌面 8 列断点（lg）持久化坐标与尺寸，防止平板/手机窄屏布局覆写桌面配置
+    if (!props.admin || !props.onLayoutChange || breakpoint !== "lg" || activeCols !== 8) return;
     // 仅在有实际坐标或尺寸变化时同步，避免初次挂载无谓触发 dirty
     let changed = false;
     const updates = current.map((it) => {
@@ -102,15 +161,21 @@ export function WidgetsSection(props: {
     }
   };
 
-  const activeCols = width >= 820 ? 8 : width >= 520 ? 4 : 2;
   const colWidth = width > 0 ? (width - 14 * (activeCols - 1)) / activeCols : 116;
-  const rowHeight = Math.max(92, Math.round(colWidth + 16));
+  const rowHeight = activeCols === 8
+    ? Math.max(76, Math.min(96, Math.round(colWidth * 0.78)))
+    : activeCols === 4
+      ? Math.max(80, Math.min(104, Math.round(colWidth * 0.66)))
+      : Math.max(78, Math.min(96, Math.round(colWidth * 0.54)));
+
+  const canArrange = props.admin && activeCols === 8;
 
   return (
     <section className="block" aria-label="组件">
-      <div ref={containerRef as RefObject<HTMLDivElement>} className={`wetab-rgl${props.admin ? " is-admin" : ""}`}>
+      <div ref={containerRef} className={`wetab-rgl${props.admin ? " is-admin" : ""}`} style={{ marginBottom: 18 }}>
         {mounted && (
           <Responsive
+            key={inferredBp}
             width={width}
             layouts={layouts}
             breakpoints={{ lg: 820, md: 520, sm: 0 }}
@@ -119,15 +184,16 @@ export function WidgetsSection(props: {
             margin={[14, 14]}
             containerPadding={[0, 0]}
             dragConfig={{
-              enabled: props.admin,
+              enabled: canArrange,
               handle: ".wetab-wcard",
               cancel: "input, textarea, button, select, a, .no-drag",
             }}
             resizeConfig={{
-              enabled: props.admin,
+              enabled: canArrange,
               handles: ["e", "se", "s", "sw", "w"],
             }}
             compactor={verticalCompactor}
+            onBreakpointChange={(bp) => setBreakpoint(bp)}
             onLayoutChange={handleLayoutChange}
           >
             {props.widgets.map((inst) => {
@@ -135,6 +201,7 @@ export function WidgetsSection(props: {
               if (!m) return null;
               const Comp = m.Component;
               const dim = defaultWH(inst);
+              const sizeBadge = formatWidgetSizeBadge(dim.w, dim.h);
 
               return (
                 <div key={inst.id} className="wetab-rgl-item">
@@ -151,8 +218,51 @@ export function WidgetsSection(props: {
                     }}
                     aria-label={`组件 ${m.name}`}
                   >
+                    {props.admin && (
+                      <div className="wetab-wtools no-drag">
+                        {canArrange && (
+                          <span
+                            className="drag-handle"
+                            title="拖拽卡片调整位置，拖动右下角/边缘自由调整大小"
+                            style={{ display: "inline-flex", padding: 2 }}
+                          >
+                            <IconGrip size={12} />
+                          </span>
+                        )}
+                        {canArrange && props.onCycleSize ? (
+                          <button
+                            type="button"
+                            className="wetab-size-btn"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={() => props.onCycleSize?.(inst.id, sizeBadge.nextPreset)}
+                            title={`当前 ${sizeBadge.label}${sizeBadge.isStandard ? "" : "（自由缩放）"}，点击切换预设尺寸（1×1 / 2×1 / 2×2 / 4×2）`}
+                            aria-label={`切换 ${m.name} 尺寸，当前 ${sizeBadge.label}`}
+                          >
+                            {sizeBadge.label}
+                          </button>
+                        ) : (
+                          <span
+                            className="wetab-size-readonly"
+                            title={canArrange ? "当前网格尺寸（可拖动边缘自由缩放）" : "桌面宽屏下可拖动调整尺寸与排版"}
+                          >
+                            {sizeBadge.label}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          className="wetab-wtools-del"
+                          title="移除组件"
+                          aria-label={`移除组件 ${m.name}`}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() => props.onRemove(inst.id)}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    )}
+
                     <div
-                      className={`wetab-wcard${props.admin ? " is-admin" : ""}`}
+                      className={`wetab-wcard${canArrange ? " is-admin" : ""}`}
                       style={{
                         flex: 1,
                         minHeight: 0,
@@ -161,93 +271,26 @@ export function WidgetsSection(props: {
                         position: "relative",
                         containerType: "size",
                         containerName: "wcard",
-                        cursor: props.admin ? "grab" : undefined,
+                        cursor: canArrange ? "grab" : undefined,
                         boxShadow: "0 12px 32px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.65)",
                       }}
                     >
-                      {props.admin && (
-                        <div
-                          className="wetab-wtools no-drag"
-                          style={{
-                            position: "absolute",
-                            top: 8,
-                            right: 8,
-                            zIndex: 10,
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 4,
-                            background: "rgba(18, 22, 28, 0.72)",
-                            backdropFilter: "blur(8px)",
-                            padding: "3px 6px",
-                            borderRadius: 999,
-                            border: "1px solid rgba(255, 255, 255, 0.16)",
-                            color: "#fff",
-                          }}
-                        >
-                          <span
-                            className="drag-handle"
-                            title="拖拽调整位置，拖动右下角/边缘自由调整大小"
-                            style={{ display: "inline-flex", padding: 2 }}
-                          >
-                            <IconGrip size={12} />
-                          </span>
-                          <span
-                            style={{
-                              fontSize: 10.5,
-                              padding: "0 5px",
-                              color: "rgba(255,255,255,0.82)",
-                              fontVariantNumeric: "tabular-nums",
-                            }}
-                            title="当前网格尺寸（可拖动边缘自由缩放）"
-                          >
-                            {dim.w}×{dim.h}
-                          </span>
-                          <button
-                            className="iconbtn"
-                            title="移除组件"
-                            onPointerDown={(e) => e.stopPropagation()}
-                            onClick={() => props.onRemove(inst.id)}
-                            style={{
-                              width: 20,
-                              height: 20,
-                              borderRadius: 999,
-                              border: "none",
-                              background: "rgba(239, 68, 68, 0.25)",
-                              color: "#fca5a5",
-                              cursor: "pointer",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              fontSize: 13,
-                              lineHeight: 1,
-                            }}
-                          >
-                            ×
-                          </button>
-                        </div>
-                      )}
                       <div className="wbody" style={{ height: "100%", padding: 0 }}>
-                        <Comp admin={props.admin} inst={inst} data={inst.data} onTrend={props.onTrend} />
+                        <Comp
+                          admin={props.admin}
+                          inst={inst}
+                          data={inst.data}
+                          onTrend={props.onTrend}
+                          onUpdateData={
+                            props.admin && props.onUpdateWidgetData
+                              ? (nextData) => props.onUpdateWidgetData?.(inst.id, nextData)
+                              : undefined
+                          }
+                        />
                       </div>
                     </div>
 
-                    <div
-                      className="wetab-wlabel"
-                      style={{
-                        marginTop: 6,
-                        fontSize: 12.5,
-                        fontWeight: 500,
-                        color: "#ffffff",
-                        textAlign: "center",
-                        textShadow: "0 1px 4px rgba(0, 0, 0, 0.65)",
-                        letterSpacing: "0.01em",
-                        userSelect: "none",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        flexShrink: 0,
-                      }}
-                    >
+                    <div className="wetab-wlabel">
                       {m.name}
                     </div>
                   </div>
@@ -261,12 +304,13 @@ export function WidgetsSection(props: {
       {props.admin && (
         <div style={{ marginTop: 12 }}>
           <button
+            type="button"
             className="addwidget"
             style={{ width: "100%" }}
             onClick={() => props.onOpenStore?.()}
           >
             <IconPlus size={18} />
-            添加组件（管理模式下可拖动小组件边缘或角标自由缩放）
+            {canArrange ? "添加组件（管理模式下可拖动小组件边缘或角标自由缩放）" : "添加组件（窄屏自动适配排版，桌面宽屏可自由拖拽缩放）"}
           </button>
         </div>
       )}

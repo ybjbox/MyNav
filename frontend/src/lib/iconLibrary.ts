@@ -116,10 +116,17 @@ export function matchIconEntry(url?: string, name?: string): IconLibraryEntry | 
       const byAlias = dbEntries.find((e) => e.slug === aliasSlug);
       if (byAlias) return byAlias;
     }
-    const byName = dbEntries.find(
-      (e) => e.name.toLowerCase() === n || e.slug.toLowerCase() === n || n.includes(e.slug.toLowerCase()),
+    const byExactName = dbEntries.find(
+      (e) => e.name.toLowerCase() === n || e.slug.toLowerCase() === n,
     );
-    if (byName) return byName;
+    if (byExactName) return byExactName;
+    const byToken = dbEntries.find((e) => {
+      const slug = e.slug.toLowerCase();
+      if (slug.length < 3) return false;
+      const escaped = slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(n);
+    });
+    if (byToken) return byToken;
   }
   return undefined;
 }

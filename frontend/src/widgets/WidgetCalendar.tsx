@@ -1,8 +1,10 @@
-/* 日历 WeTab 风格组件：纯白卡片 + 红色日期星期 + 右侧年月与纯前端农历 */
-import { useEffect, useState } from "react";
+/* 日历 WeTab 风格组件：全尺寸自适应（1×1 经典红顶日历卡 / 2×1 本周进度条 / 2×2 & 4×2 完整月历网格） */
+import { useEffect, useMemo, useState } from "react";
+import { buildMonthCalendar, buildWeekStrip } from "../lib/widgetLayout";
 import type { WidgetProps } from "./registry";
 
 const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+const WEEK_HEADERS = ["一", "二", "三", "四", "五", "六", "日"];
 const LUNAR_DAYS = [
   "", "初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十",
   "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十",
@@ -38,75 +40,65 @@ export function WidgetCalendar(_props: WidgetProps) {
   const month = now.getMonth() + 1;
   const day = now.getDate();
   const weekday = WEEKDAYS[now.getDay()];
-  const lunar = getLunarDate(now);
+  const dayKey = `${year}-${month}-${day}`;
+
+  const lunar = useMemo(() => getLunarDate(now), [dayKey]);
+  const weekStrip = useMemo(() => buildWeekStrip(now), [dayKey]);
+  const monthCells = useMemo(() => buildMonthCalendar(now), [dayKey]);
 
   return (
-    <div
-      className="widget-calendar"
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 14,
-        height: "100%",
-        minHeight: 0,
-        padding: "18px 20px",
-        boxSizing: "border-box",
-        background: "rgba(255, 255, 255, 0.94)",
-        color: "#1e2430",
-        userSelect: "none",
-      }}
-    >
-      <div className="wc-left" style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
-        <div
-          className="wc-day"
-          style={{
-            fontSize: 34,
-            fontWeight: 700,
-            lineHeight: 1,
-            fontVariantNumeric: "tabular-nums",
-            color: "#ef4444",
-          }}
-        >
-          {day}
+    <div className="widget-calendar">
+      {/* 1×1 经典红色顶栏（默认隐藏，1×1 容器查询下显示） */}
+      <div className="wcal-banner">
+        <span className="wcal-banner-ym">{year}年{month}月</span>
+        <span className="wcal-banner-week">{weekday}</span>
+      </div>
+
+      {/* 主体：今日日期与年月农历 */}
+      <div className="wcal-hero">
+        <div className="wc-left">
+          <div className="wc-day">{day}</div>
+          <div className="wc-week">{weekday}</div>
         </div>
-        <div
-          className="wc-week"
-          style={{
-            marginTop: 4,
-            fontSize: 11.5,
-            fontWeight: 600,
-            color: "#ef4444",
-          }}
-        >
-          {weekday}
+
+        <div className="wc-meta">
+          <div className="wc-ym">{year}年{month}月</div>
+          {lunar && <div className="wc-lunar">农历 {lunar}</div>}
         </div>
       </div>
 
-      <div className="wc-meta" style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-        <div
-          className="wc-ym"
-          style={{
-            fontSize: 13.5,
-            fontWeight: 600,
-            color: "#0f172a",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {year}年{month}月
-        </div>
-        {lunar && (
+      {/* 2×1 宽卡本周 7 天指示条 */}
+      <div className="wcal-weekstrip" aria-label="本周日历">
+        {weekStrip.map((c) => (
           <div
-            className="wc-lunar"
-            style={{
-              fontSize: 12,
-              color: "#64748b",
-              whiteSpace: "nowrap",
-            }}
+            key={c.key}
+            className={`wcal-wcell${c.isToday ? " is-today" : ""}${c.isWeekend ? " is-wknd" : ""}`}
           >
-            {lunar}
+            <span className="wcal-wlbl">{c.label}</span>
+            <span className="wcal-wnum">{c.day}</span>
           </div>
-        )}
+        ))}
+      </div>
+
+      {/* 2×2 / 4×2 完整月历 7 列网格 */}
+      <div className="wcal-month" aria-label={`${year}年${month}月月历`}>
+        <div className="wcal-mhead">
+          {WEEK_HEADERS.map((w, idx) => (
+            <span key={w} className={`wcal-mhd${idx >= 5 ? " is-wknd" : ""}`}>
+              {w}
+            </span>
+          ))}
+        </div>
+        <div className={`wcal-mgrid${monthCells.length > 35 ? " rows-6" : ""}`}>
+          {monthCells.map((c) => (
+            <span
+              key={c.key}
+              className={`wcal-mcell${c.inMonth ? "" : " is-other"}${c.isToday ? " is-today" : ""}${c.isWeekend ? " is-wknd" : ""}`}
+            >
+              {c.day}
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   );

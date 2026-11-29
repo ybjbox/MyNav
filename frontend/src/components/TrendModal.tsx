@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Segmented } from "antd";
 import { TrendChart } from "./primitives";
 import { IconX } from "./icons";
@@ -29,18 +29,21 @@ export function TrendModal(props: { deviceId: string; onClose: () => void }) {
     return () => { alive = false; };
   }, [props.deviceId, range, fetchHistory, toast]);
 
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") props.onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) onCloseRef.current(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [props]);
+  }, []);
 
   return (
     <div className="overlay show" role="dialog" aria-modal="true" aria-label="流量趋势" onClick={(e) => { if (e.target === e.currentTarget) props.onClose(); }}>
       <div className="modal">
         <div className="modal-head">
           <span className="t">{device ? device.name : props.deviceId} · 流量趋势</span>
-          <button className="iconbtn close" aria-label="关闭" onClick={props.onClose}><IconX size={15} /></button>
+          <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}><IconX size={15} /></button>
         </div>
         <div className="range" role="group" aria-label="时间范围">
           <Segmented
@@ -56,21 +59,23 @@ export function TrendModal(props: { deviceId: string; onClose: () => void }) {
         ) : (
           <div className="empty">暂无数据</div>
         )}
-        <div className="legend"><span><i />下行</span><span><i className="alt" />上行</span></div>
-        {data && data.daily.length > 0 && (
-          <div className="daystats">
-            {data.daily.map((d) => (
-              <div className="d" key={d.day}>
-                <div className="k">{d.day}</div>
-                <div className="v">{d.rx_gb} GB</div>
-              </div>
-            ))}
-          </div>
+        {!loading && data && data.points.length >= 2 && (
+          <div className="legend"><span><i />下行</span><span><i className="alt" />上行</span></div>
         )}
-        {data && (
-          <div style={{ marginTop: 10, fontSize: 12, color: "var(--faint)" }}>
-            7 日下行合计 {fmtGB(data.daily.reduce((a, b) => a + b.rx_gb * 1e9, 0))}
-          </div>
+        {!loading && data && data.daily.length > 0 && (
+          <>
+            <div className="daystats">
+              {data.daily.map((d) => (
+                <div className="d" key={d.day}>
+                  <div className="k">{d.day}</div>
+                  <div className="v">{d.rx_gb} GB</div>
+                </div>
+              ))}
+            </div>
+            <div style={{ marginTop: 10, fontSize: 12, color: "var(--panel-muted)" }}>
+              近 {RANGES.find((r) => r.id === range)?.name ?? range} 下行合计 {fmtGB(data.daily.reduce((a, b) => a + b.rx_gb * 1e9, 0))}
+            </div>
+          </>
         )}
       </div>
     </div>

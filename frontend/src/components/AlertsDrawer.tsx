@@ -1,14 +1,29 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconX } from "./icons";
 import { api } from "../api/client";
 import { useStore } from "../state/store";
 import { fmtDur, fmtTime } from "../lib/format";
 import type { AlertItem } from "../types";
 
-/** 告警抽屉：活动告警 + 近期历史 */
+/** 告警抽屉：活动告警 + 近期历史（支持平滑右侧滑入与退场过渡） */
 export function AlertsDrawer(props: { open: boolean; onClose: () => void }) {
   const { snapshot } = useStore();
   const [hist, setHist] = useState<AlertItem[] | null>(null);
+  const [rendered, setRendered] = useState(props.open);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (props.open) {
+      setRendered(true);
+      const raf1 = window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => setVisible(true));
+      });
+      return () => window.cancelAnimationFrame(raf1);
+    }
+    setVisible(false);
+    const timer = window.setTimeout(() => setRendered(false), 240);
+    return () => window.clearTimeout(timer);
+  }, [props.open]);
 
   useEffect(() => {
     if (!props.open) return;
@@ -17,11 +32,19 @@ export function AlertsDrawer(props: { open: boolean; onClose: () => void }) {
       .catch(() => setHist([]));
   }, [props.open]);
 
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") props.onClose(); };
+    if (!props.open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) onCloseRef.current();
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [props]);
+  }, [props.open]);
+
+  if (!rendered) return null;
 
   const active = snapshot?.alerts
     ? snapshot.alerts.filter((a) => !a.resolved_at)
@@ -30,12 +53,22 @@ export function AlertsDrawer(props: { open: boolean; onClose: () => void }) {
 
   return (
     <>
-      {props.open && <div className="drawer-backdrop" onClick={props.onClose} aria-hidden="true" />}
-      <div className={`drawer${props.open ? " open" : ""}`} role="dialog" aria-modal="true" aria-label="告警面板" aria-hidden={!props.open}>
+      <div
+        className={`drawer-backdrop${visible ? " show" : ""}`}
+        onClick={props.onClose}
+        aria-hidden="true"
+      />
+      <div
+        className={`drawer${visible ? " open" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label="告警面板"
+        aria-hidden={!visible}
+      >
         <div className="dhead">
           <span className="t">告警</span>
           {active.length > 0 && <span className="tag">{active.length} 条活动</span>}
-          <button className="iconbtn close" aria-label="关闭" onClick={props.onClose}><IconX size={15} /></button>
+          <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}><IconX size={15} /></button>
         </div>
         <div className="dbody">
           {active.length === 0 ? (

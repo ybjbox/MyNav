@@ -7,7 +7,7 @@ import { wallpaperImage } from "../lib/wallpapers";
 import { refreshIconLibraryFromDb } from "../lib/iconLibrary";
 import type { NavConfig, Snapshot, HistoryResp } from "../types";
 
-export interface Toast { id: number; text: string; err?: boolean }
+export interface Toast { id: number; text: string; err?: boolean; leaving?: boolean }
 
 interface Store {
   ready: boolean;
@@ -31,6 +31,7 @@ interface Store {
   refreshLatest: () => Promise<void>;
   fetchHistory: (device: string, range: string) => Promise<HistoryResp>;
   toast: (text: string, err?: boolean) => void;
+  dismissToast: (id: number) => void;
   toasts: Toast[];
 }
 
@@ -83,39 +84,65 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastSeq = useRef(1);
 
+  const dismissToast = useCallback((id: number) => {
+    setToasts((t) => t.map((x) => (x.id === id ? { ...x, leaving: true } : x)));
+    window.setTimeout(() => {
+      setToasts((t) => t.filter((x) => x.id !== id));
+    }, 220);
+  }, []);
+
   const toast = useCallback((text: string, err?: boolean) => {
     const id = toastSeq.current++;
     setToasts((t) => [...t, { id, text, err }]);
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
-  }, []);
+    window.setTimeout(() => dismissToast(id), 3000);
+  }, [dismissToast]);
 
-  /* 主题与强调色、壁纸（支持设置抽屉实时预览） */
+  /* 同步管理模式类名至 body，确保卡片悬浮操作按钮与拖拽手势生效 */
+  useEffect(() => {
+    document.body.classList.toggle("admin", admin);
+    return () => { document.body.classList.remove("admin"); };
+  }, [admin]);
+
+  /* 主题与强调色、壁纸（支持设置抽屉实时预览 & 跟随系统实时切换） */
   useEffect(() => {
     const site = previewSite ? { ...config.site, ...previewSite } : config.site;
-    const theme = detectTheme(site.theme);
-    const root = document.documentElement;
-    root.setAttribute("data-theme", theme);
-    // 壁纸：html 背景承载图片，body 渐变遮罩保证对比度；玻璃面经 has-wallpaper 加厚
-    const hasWallpaper = !!(site.wallpaper && site.wallpaper !== "none");
-    root.classList.toggle("has-wallpaper", hasWallpaper);
-    document.body.classList.toggle("has-wallpaper-scrim", hasWallpaper);
-    root.style.backgroundImage = wallpaperImage(site.wallpaper);
-    root.style.backgroundSize = "cover";
-    const icoSizes: Record<string, number> = { sm: 40, md: 48, lg: 56 };
-    root.style.setProperty("--ico-size", (icoSizes[site.iconSize || "md"] || 48) + "px");
-    root.style.setProperty("--ico-radius", (site.iconRadius ?? 12) + "px");
-    root.style.backgroundPosition = "center";
-    root.style.backgroundAttachment = "fixed";
-    if (site.accent) {
-      root.style.setProperty("--accent", site.accent);
-      root.style.setProperty("--accent-ink", contrastInk(site.accent));
-      root.style.setProperty("--success", site.accent);
-      root.style.setProperty("--accent-dim", hexToRgba(site.accent, 0.13));
-      root.style.setProperty("--accent-glow", hexToRgba(site.accent, 0.35));
-    } else {
-      ["--accent", "--accent-ink", "--success", "--accent-dim", "--accent-glow"].forEach((k) => root.style.removeProperty(k));
-    }
-    document.title = `${site.title} · 个人导航`;
+    const mql = window.matchMedia("(prefers-color-scheme: light)");
+
+    const applyThemeAndWallpaper = () => {
+      const theme = detectTheme(site.theme);
+      const root = document.documentElement;
+      root.setAttribute("data-theme", theme);
+      // 壁纸：html 背景承载图片，body 渐变遮罩保证对比度；浅色模式下的网格壁纸透出浅底，保持深色文字对比度
+      const hasWallpaper = !!(site.wallpaper && site.wallpaper !== "none");
+      const isGridWp = site.wallpaper === "grid";
+      const isLightSurfaceWp = isGridWp && theme === "light";
+      root.classList.toggle("has-wallpaper", hasWallpaper);
+      root.classList.toggle("wallpaper-light", isLightSurfaceWp);
+      document.body.classList.toggle("has-wallpaper-scrim", hasWallpaper && !isLightSurfaceWp);
+      root.style.backgroundImage = wallpaperImage(site.wallpaper);
+      root.style.backgroundSize = isGridWp ? "28px 28px" : "cover";
+      root.style.backgroundRepeat = isGridWp ? "repeat" : "no-repeat";
+      const icoSizes: Record<string, number> = { sm: 40, md: 48, lg: 56 };
+      root.style.setProperty("--ico-size", (icoSizes[site.iconSize || "md"] || 48) + "px");
+      root.style.setProperty("--ico-radius", (site.iconRadius ?? 12) + "px");
+      root.style.backgroundPosition = "center";
+      root.style.backgroundAttachment = "fixed";
+      if (site.accent) {
+        root.style.setProperty("--accent", site.accent);
+        root.style.setProperty("--accent-ink", contrastInk(site.accent));
+        root.style.setProperty("--accent-dim", hexToRgba(site.accent, 0.13));
+        root.style.setProperty("--accent-glow", hexToRgba(site.accent, 0.35));
+      } else {
+        ["--accent", "--accent-ink", "--accent-dim", "--accent-glow"].forEach((k) => root.style.removeProperty(k));
+      }
+      document.title = `${site.title} · 个人导航`;
+    };
+
+    applyThemeAndWallpaper();
+    if (site.theme !== "auto") return;
+    const onSchemeChange = () => applyThemeAndWallpaper();
+    mql.addEventListener?.("change", onSchemeChange);
+    return () => mql.removeEventListener?.("change", onSchemeChange);
   }, [config.site, previewSite]);
 
   /* 初始化 */
@@ -254,10 +281,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     () => ({
       ready, authed, username, collectorConfigured, config, configIsDefault, previewSite, setPreviewSite, admin, setAdmin,
       snapshot, demoMode, history, login, logout, updateAccount, saveConfig, resetConfig,
-      refreshLatest, fetchHistory, toast, toasts,
+      refreshLatest, fetchHistory, toast, dismissToast, toasts,
     }),
     [ready, authed, username, collectorConfigured, config, configIsDefault, previewSite, admin, snapshot, demoMode, history,
-      login, logout, updateAccount, saveConfig, resetConfig, refreshLatest, fetchHistory, toast, toasts],
+      login, logout, updateAccount, saveConfig, resetConfig, refreshLatest, fetchHistory, toast, dismissToast, toasts],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

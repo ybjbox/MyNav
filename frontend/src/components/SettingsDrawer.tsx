@@ -22,7 +22,17 @@ import {
   IconSparkles,
 } from "./icons";
 import { wallpapers } from "../lib/wallpapers";
-import { cloneConfig, newId } from "../lib/defaultConfig";
+import { cloneConfig, defaultConfig, newId } from "../lib/defaultConfig";
+import {
+  clampInt,
+  computeDirtyTabs,
+  isValidHttpUrl,
+  parseImportConfigJson,
+  validateNewPassword,
+  validateSearchEngineUrl,
+  validateUsername,
+  type SettingsDirtyTab,
+} from "../lib/settingsValidation";
 import { useStore } from "../state/store";
 import { api } from "../api/client";
 import { AI_FALLBACK_MODELS, formatAiModelOption, resolveActiveModelId, type AiModelInfo, type AiUsageInfo } from "../lib/aiModels";
@@ -86,6 +96,7 @@ function SortableEngineRow(props: {
 }) {
   const { eng, isDef, isFirst, isLast, canDelete } = props;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: eng.id });
+  const urlErr = validateSearchEngineUrl(eng.url);
 
   return (
     <div
@@ -103,28 +114,36 @@ function SortableEngineRow(props: {
         <span
           {...attributes}
           {...listeners}
+          className="engine-grip"
           title="拖拽排序"
-          style={{ display: "inline-flex", color: isDragging ? "var(--accent)" : "#94a3b8", cursor: isDragging ? "grabbing" : "grab", flexShrink: 0, touchAction: "none" }}
+          aria-label={`拖拽排序 ${eng.name || "搜索引擎"}`}
+          style={{ color: isDragging ? "var(--accent)" : undefined, cursor: isDragging ? "grabbing" : undefined }}
         >
           <IconGrip size={15} />
         </span>
         <Input
           value={eng.name}
+          status={!eng.name.trim() ? "error" : undefined}
           onChange={(e) => props.onUpdate({ name: e.target.value })}
           placeholder="名称"
+          aria-label="搜索引擎名称"
           style={{ width: 96, flexShrink: 0 }}
         />
-        <Input
-          value={eng.url}
-          onChange={(e) => props.onUpdate({ url: e.target.value })}
-          placeholder="https://example.com/search?q=%s"
-          style={{ flex: 1, minWidth: 160 }}
-        />
+        <div className="engine-url-wrap">
+          <Input
+            value={eng.url}
+            status={urlErr ? "error" : undefined}
+            onChange={(e) => props.onUpdate({ url: e.target.value })}
+            placeholder="https://example.com/search?q=%s"
+            aria-label={`${eng.name || "搜索引擎"} 搜索地址`}
+          />
+          {urlErr && <span className="settings-field-err">{urlErr}</span>}
+        </div>
       </div>
       <div className="engine-actions">
-        <Button size="small" icon={<IconUp size={12} />} disabled={isFirst} title="上移" onClick={props.onMoveUp} />
-        <Button size="small" icon={<IconDown size={12} />} disabled={isLast} title="下移" onClick={props.onMoveDown} />
-        <Button size="small" type={isDef ? "primary" : "default"} onClick={props.onSetDefault}>
+        <Button size="small" icon={<IconUp size={12} />} disabled={isFirst} title="上移" aria-label={`上移 ${eng.name || "搜索引擎"}`} onClick={props.onMoveUp} />
+        <Button size="small" icon={<IconDown size={12} />} disabled={isLast} title="下移" aria-label={`下移 ${eng.name || "搜索引擎"}`} onClick={props.onMoveDown} />
+        <Button size="small" className="engine-default-btn" type={isDef ? "primary" : "default"} onClick={props.onSetDefault}>
           {isDef ? "默认" : "设为默认"}
         </Button>
         <Button
@@ -133,6 +152,7 @@ function SortableEngineRow(props: {
           icon={<IconTrash size={13} />}
           disabled={!canDelete}
           title={!canDelete ? "至少保留一个引擎" : "删除"}
+          aria-label={`删除 ${eng.name || "搜索引擎"}`}
           onClick={props.onRemove}
         />
       </div>
@@ -163,12 +183,16 @@ export function SettingsDrawer(props: {
   const [pwNew, setPwNew] = useState("");
   const [pwNew2, setPwNew2] = useState("");
   const [msStatus, setMsStatus] = useState<{ configured: boolean; connected: boolean; listId: string | null; listName: string | null } | null>(null);
+  const [msLoading, setMsLoading] = useState(false);
+  const [msErr, setMsErr] = useState<string | null>(null);
   const [msLists, setMsLists] = useState<{ id: string; displayName: string }[]>([]);
   const [msBusy, setMsBusy] = useState(false);
   const [aiModels, setAiModels] = useState<AiModelInfo[]>([]);
   const [aiModelsSrc, setAiModelsSrc] = useState<"online" | "builtin" | null>(null);
   const [aiModelsBusy, setAiModelsBusy] = useState(false);
   const [aiUsage, setAiUsage] = useState<AiUsageInfo | null>(null);
+  const [aiUsageLoading, setAiUsageLoading] = useState(false);
+  const [aiUsageErr, setAiUsageErr] = useState<string | null>(null);
   const [aiUsageBusy, setAiUsageBusy] = useState(false);
 
   const [newEngineName, setNewEngineName] = useState("");
@@ -176,14 +200,32 @@ export function SettingsDrawer(props: {
   const [activeEngineId, setActiveEngineId] = useState<string | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
   const [accBusy, setAccBusy] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const importFileRef = useRef<HTMLInputElement>(null);
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
+  const navBtnRefs = useRef<Partial<Record<SettingsTab, HTMLButtonElement | null>>>({});
   const engineSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 3 } }));
+
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
     if (props.open && props.initialTab) setTab(props.initialTab);
   }, [props.open, props.initialTab]);
 
-  useEffect(() => setDraft(config), [config]);
+  useEffect(() => {
+    if (props.open && !wasOpenRef.current) {
+      setDraft(cloneConfig(config));
+      setConfirmDiscard(false);
+    }
+    wasOpenRef.current = props.open;
+  }, [props.open, config]);
+
+  // 切换标签页时自动重置正文滚动位置，并将激活标签滚入移动端横向导航可视区
+  useEffect(() => {
+    if (!props.open) return;
+    if (scrollBodyRef.current) scrollBodyRef.current.scrollTop = 0;
+    navBtnRefs.current[tab]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [props.open, tab]);
 
   // 实时预览外观设置（强调色、主题、壁纸、图标尺寸/圆角），关闭抽屉时清除未保存预览
   useEffect(() => {
@@ -195,23 +237,54 @@ export function SettingsDrawer(props: {
     return () => setPreviewSite(null);
   }, [props.open, draft.site, setPreviewSite]);
 
+  const loadMsStatus = async (isCancelled?: () => boolean) => {
+    setMsLoading(true);
+    setMsErr(null);
+    try {
+      const s = await api.msTodoStatus();
+      if (isCancelled?.()) return;
+      setMsStatus(s);
+      if (s.connected) {
+        const r = await api.msTodoLists().catch(() => null);
+        if (!isCancelled?.() && r?.lists) setMsLists(r.lists);
+      }
+    } catch (e) {
+      if (!isCancelled?.()) {
+        setMsStatus(null);
+        setMsErr((e as Error).message || "检查连接状态失败");
+      }
+    } finally {
+      if (!isCancelled?.()) setMsLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (!props.open || !authed || tab !== "account") return;
     let cancelled = false;
-    api.msTodoStatus()
-      .then(async (s) => {
-        if (cancelled) return;
-        setMsStatus(s);
-        if (s.connected) {
-          const r = await api.msTodoLists().catch(() => null);
-          if (!cancelled && r?.lists) setMsLists(r.lists);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setMsStatus(null);
-      });
+    void loadMsStatus(() => cancelled);
     return () => { cancelled = true; };
   }, [props.open, authed, tab]);
+
+  const loadAiUsage = async (forceRefresh = false, isCancelled?: () => boolean) => {
+    if (forceRefresh) setAiUsageBusy(true);
+    else setAiUsageLoading(true);
+    setAiUsageErr(null);
+    try {
+      const u = await api.aiUsage(forceRefresh);
+      if (!isCancelled?.()) setAiUsage(u);
+    } catch (e) {
+      const msg = (e as Error).message || "获取用量失败";
+      if (!isCancelled?.()) {
+        setAiUsageErr(msg);
+        if (forceRefresh) toast(`刷新额度失败：${msg}`, true);
+      }
+    } finally {
+      if (!isCancelled?.()) {
+        setAiUsageLoading(false);
+        setAiUsageBusy(false);
+      }
+    }
+  };
 
   useEffect(() => {
     if (!props.open || !authed || tab !== "ai") return;
@@ -226,20 +299,37 @@ export function SettingsDrawer(props: {
         })
         .catch(() => {});
     }
-    api.aiUsage(false)
-      .then((u) => {
-        if (!cancelled) setAiUsage(u);
-      })
-      .catch(() => {});
+    void loadAiUsage(false, () => cancelled);
     return () => { cancelled = true; };
   }, [props.open, authed, tab, aiModels.length]);
 
+  const dirtyTabs = useMemo(() => computeDirtyTabs(draft, config), [draft, config]);
+  const isDirty = dirtyTabs.size > 0;
+
+  useEffect(() => {
+    if (!isDirty && confirmDiscard) setConfirmDiscard(false);
+  }, [isDirty, confirmDiscard]);
+
+  const requestCloseRef = useRef<() => void>(() => {});
+  requestCloseRef.current = () => {
+    if (authed && isDirty && !confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
+    setConfirmDiscard(false);
+    props.onClose();
+  };
+
   useEffect(() => {
     if (!props.open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") props.onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".overlay-sub")) {
+        requestCloseRef.current();
+      }
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [props]);
+  }, [props.open]);
 
   // 锁定 body 滚动，防止弹窗打开时底层页面跟随滚动
   useEffect(() => {
@@ -273,18 +363,29 @@ export function SettingsDrawer(props: {
       };
     });
 
-  const doSave = async () => {
+  const doSave = async (): Promise<boolean> => {
     const engines = draft.search.engines
       .map((e) => ({ id: e.id.trim(), name: e.name.trim(), url: e.url.trim() }))
       .filter((e) => e.name && e.url);
     if (engines.length === 0) {
       toast("至少保留一个搜索引擎", true);
-      return;
+      return false;
     }
-    const invalid = engines.find((e) => !/^https?:\/\//i.test(e.url) || !e.url.includes("%s"));
+    const invalid = engines.find((e) => Boolean(validateSearchEngineUrl(e.url)));
     if (invalid) {
       toast(`搜索引擎「${invalid.name}」的 URL 需以 http(s):// 开头并包含 %s 占位符`, true);
-      return;
+      return false;
+    }
+    const stale = draft.monitor.staleAlert;
+    if (stale?.enabled) {
+      if (stale.bark?.key?.trim() && stale.bark?.url?.trim() && !isValidHttpUrl(stale.bark.url)) {
+        toast("失联告警的 Bark 服务器地址需以 http(s):// 开头", true);
+        return false;
+      }
+      if (stale.webhook?.url?.trim() && !isValidHttpUrl(stale.webhook.url)) {
+        toast("失联告警的通用 Webhook 地址需以 http(s):// 开头", true);
+        return false;
+      }
     }
     const defaultId = engines.some((e) => e.id === draft.search.default) ? draft.search.default : engines[0].id;
     const base = props.activeConfig || config;
@@ -298,9 +399,13 @@ export function SettingsDrawer(props: {
     setSavingConfig(true);
     try {
       await saveConfig(nextDraft);
+      setDraft(cloneConfig(nextDraft));
+      setConfirmDiscard(false);
       props.onSaved?.(nextDraft);
+      return true;
     } catch (e) {
       toast(`保存失败：${(e as Error).message}`, true);
+      return false;
     } finally {
       setSavingConfig(false);
     }
@@ -369,12 +474,20 @@ export function SettingsDrawer(props: {
     if (oldIdx >= 0 && newIdx >= 0) reorderEngine(oldIdx, newIdx);
   };
 
+  const importPreview = importText.trim() ? parseImportConfigJson(importText) : null;
+
   const doImport = async () => {
+    const res = parseImportConfigJson(importText);
+    if (!res.ok) {
+      toast(`导入失败：${res.error}`, true);
+      return;
+    }
     try {
-      const parsed = JSON.parse(importText) as NavConfig;
-      if (!parsed.groups || !parsed.site) throw new Error("格式不符");
-      await saveConfig(parsed);
+      await saveConfig(res.config);
+      setDraft(cloneConfig(res.config));
+      setConfirmDiscard(false);
       setImportText("");
+      toast(`已导入配置（${res.groupCount} 个分组 · ${res.serviceCount} 个服务）`);
     } catch (e) {
       toast(`导入失败：${(e as Error).message}`, true);
     }
@@ -393,13 +506,20 @@ export function SettingsDrawer(props: {
     if (props.open && username) setNewAccUser(username);
   }, [props.open, username]);
 
+  const userNameErr = newAccUser.trim() && newAccUser.trim() !== (username || "") ? validateUsername(newAccUser) : null;
+  const { pwError: pwNewErr, confirmError: pwConfirmErr } = validateNewPassword(pwNew, pwNew2);
+
   const doChangeAccount = async () => {
     const trimmedUser = newAccUser.trim();
     const userChanged = !!trimmedUser && trimmedUser !== (username || "");
     if (!pwOld) { toast("请输入当前密码", true); return; }
     if (!userChanged && !pwNew) { toast("请填写新账号或新密码", true); return; }
+    if (userChanged) {
+      const uErr = validateUsername(trimmedUser);
+      if (uErr) { toast(uErr, true); return; }
+    }
+    if (pwNewErr) { toast(pwNewErr, true); return; }
     if (pwNew && pwNew !== pwNew2) { toast("两次输入的新密码不一致", true); return; }
-    if (pwNew && pwNew.length < 6) { toast("新密码至少 6 位", true); return; }
     setAccBusy(true);
     try {
       const nextName = await updateAccount({
@@ -418,12 +538,7 @@ export function SettingsDrawer(props: {
   };
 
   const isConfigTab = tab === "appearance" || tab === "search" || tab === "monitor" || tab === "ai";
-  const isDirty = useMemo(
-    () =>
-      JSON.stringify({ site: draft.site, privacy: draft.privacy, search: draft.search, monitor: draft.monitor }) !==
-      JSON.stringify({ site: config.site, privacy: config.privacy, search: config.search, monitor: config.monitor }),
-    [draft.site, draft.privacy, draft.search, draft.monitor, config.site, config.privacy, config.search, config.monitor],
-  );
+  const visibleNavItems = NAV_ITEMS.filter((n) => !n.authOnly || authed);
 
   const th = draft.monitor.thresholds;
   const sa: NonNullable<NavConfig["monitor"]["staleAlert"]> = {
@@ -435,6 +550,13 @@ export function SettingsDrawer(props: {
   };
 
   const activeNav = NAV_ITEMS.find((n) => n.id === tab);
+  const customWallpaperVal = /^https?:|^\S+\.\S+/.test(draft.site.wallpaper || "") && !wallpapers.some((w) => w.id === draft.site.wallpaper)
+    ? (draft.site.wallpaper || "")
+    : "";
+  const customWallpaperErr = customWallpaperVal && !isValidHttpUrl(customWallpaperVal) ? "请输入以 http:// 或 https:// 开头的有效图片地址" : null;
+  const newEngineUrlErr = newEngineUrl.trim() ? validateSearchEngineUrl(newEngineUrl) : null;
+  const barkUrlErr = sa.enabled && sa.bark.key.trim() && sa.bark.url.trim() && !isValidHttpUrl(sa.bark.url) ? "Bark 地址需以 http(s):// 开头" : null;
+  const webhookUrlErr = sa.enabled && sa.webhook.url.trim() && !isValidHttpUrl(sa.webhook.url) ? "Webhook 地址需以 http(s):// 开头" : null;
 
   return (
     <div
@@ -442,25 +564,49 @@ export function SettingsDrawer(props: {
       role="dialog"
       aria-modal="true"
       aria-label="设置"
-      onClick={(e) => { if (e.target === e.currentTarget) props.onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) requestCloseRef.current(); }}
     >
       <div className="modal settings-modal">
         <div className="settings-shell">
           <aside className="settings-nav" aria-label="设置分类">
             <div className="settings-nav-title">设置</div>
-            <div className="settings-nav-list">
-              {NAV_ITEMS.filter((n) => !n.authOnly || authed).map((n) => {
+            <div
+              className="settings-nav-list"
+              role="tablist"
+              aria-label="设置分类标签"
+              onKeyDown={(e) => {
+                const idx = visibleNavItems.findIndex((x) => x.id === tab);
+                if (idx < 0) return;
+                if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  const next = visibleNavItems[(idx + 1) % visibleNavItems.length];
+                  setTab(next.id);
+                  navBtnRefs.current[next.id]?.focus();
+                } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  const prev = visibleNavItems[(idx - 1 + visibleNavItems.length) % visibleNavItems.length];
+                  setTab(prev.id);
+                  navBtnRefs.current[prev.id]?.focus();
+                }
+              }}
+            >
+              {visibleNavItems.map((n) => {
                 const Icon = n.icon;
+                const hasUnsaved = dirtyTabs.has(n.id as SettingsDirtyTab);
                 return (
                   <button
                     key={n.id}
+                    ref={(el) => { navBtnRefs.current[n.id] = el; }}
                     type="button"
+                    role="tab"
+                    aria-selected={tab === n.id}
+                    tabIndex={tab === n.id ? 0 : -1}
                     className={`settings-nav-item${tab === n.id ? " on" : ""}`}
-                    aria-current={tab === n.id ? "page" : undefined}
                     onClick={() => setTab(n.id)}
                   >
                     <Icon size={15} />
                     <span>{n.label}</span>
+                    {hasUnsaved && <span className="settings-nav-dot" title="此分类有未保存修改" aria-label="有未保存修改" />}
                   </button>
                 );
               })}
@@ -470,15 +616,19 @@ export function SettingsDrawer(props: {
           <div className="settings-body">
             <div className="settings-head">
               <span className="t">{activeNav?.label || "设置"}</span>
-              <button className="iconbtn close" aria-label="关闭" onClick={props.onClose}>
+              <button type="button" className="iconbtn close" aria-label="关闭" onClick={() => requestCloseRef.current()}>
                 <IconX size={16} />
               </button>
             </div>
 
-            <div className="settings-body-scroll">
+            <div ref={scrollBodyRef} className="settings-body-scroll" role="tabpanel" aria-label={activeNav?.label || "设置"}>
               {isConfigTab && !authed && (
                 <div className="settings-banner">
-                  <span>当前为访客预览模式：调整外观可实时预览，登录后才能保存同步到云端。</span>
+                  <span>
+                    {tab === "appearance"
+                      ? "当前为访客预览模式：调整外观可实时预览，登录后才能保存同步到云端。"
+                      : "当前为访客只读模式：可查看当前配置，登录后才能保存修改到云端。"}
+                  </span>
                   <Button size="small" type="primary" onClick={() => setTab("account")}>去登录</Button>
                 </div>
               )}
@@ -487,8 +637,9 @@ export function SettingsDrawer(props: {
                 <>
                   <div className="settings-card">
                     <div className="settings-row">
-                      <label>站点标题</label>
+                      <label htmlFor="settings-site-title">站点标题</label>
                       <Input
+                        id="settings-site-title"
                         value={draft.site.title}
                         onChange={(e) => patchSite({ title: e.target.value })}
                         style={{ maxWidth: 240 }}
@@ -555,16 +706,20 @@ export function SettingsDrawer(props: {
                         ))}
                       </div>
                       <Input
-                        value={/^https?:/.test(draft.site.wallpaper || "") ? draft.site.wallpaper! : ""}
-                        onChange={(e) => patchSite({ wallpaper: e.target.value || null })}
-                        placeholder="或粘贴自定义壁纸图片 URL（可选）"
+                        allowClear
+                        value={customWallpaperVal}
+                        status={customWallpaperErr ? "error" : undefined}
+                        onChange={(e) => patchSite({ wallpaper: e.target.value.trim() || null })}
+                        placeholder="或粘贴自定义壁纸图片 URL（https://…）"
+                        aria-label="自定义壁纸图片 URL"
                         style={{ marginTop: 10 }}
                       />
+                      {customWallpaperErr && <div className="settings-field-err" style={{ marginTop: 4 }}>{customWallpaperErr}</div>}
                     </div>
                     <div className="settings-row">
                       <div>
-                        <label>卡片图标尺寸与圆角</label>
-                        <div className="sr-desc">实时预览桌面导航图标大小与圆角半径</div>
+                        <label htmlFor="settings-icon-radius">卡片图标尺寸与圆角</label>
+                        <div className="sr-desc">实时预览桌面导航图标大小与圆角半径（4–20 px）</div>
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                         <Segmented
@@ -577,11 +732,15 @@ export function SettingsDrawer(props: {
                           ]}
                         />
                         <InputNumber
+                          id="settings-icon-radius"
                           min={4}
                           max={20}
-                          addonAfter="px"
+                          suffix="px"
                           value={draft.site.iconRadius}
-                          onChange={(v) => patchSite({ iconRadius: Number(v) || 12 })}
+                          onChange={(v) => {
+                            if (v === null) return;
+                            patchSite({ iconRadius: clampInt(v, 4, 20, draft.site.iconRadius) });
+                          }}
                           title="图标块圆角 px"
                           style={{ width: 96 }}
                         />
@@ -590,13 +749,15 @@ export function SettingsDrawer(props: {
                   </div>
 
                   <div className="settings-card">
-                    <div className="settings-block" style={{ padding: "14px 18px", borderBottom: "1px solid rgba(16,26,36,0.06)" }}>
+                    <div className="settings-card-title">天气与访问控制</div>
+                    <div className="settings-block" style={{ padding: "12px 18px 14px", borderBottom: "1px solid rgba(16,26,36,0.06)" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
                         <div>
                           <label style={{ fontSize: 14, fontWeight: 500, color: "#1e293b" }}>天气小组件</label>
-                          <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>在首页时钟区显示城市实时天气与预报</div>
+                          <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>在首页组件区显示城市实时天气与高低温预报</div>
                         </div>
                         <Switch
+                          aria-label="开关天气小组件"
                           checked={draft.site.weather.enabled}
                           onChange={(checked) => patchSite({ weather: { ...draft.site.weather, enabled: checked } })}
                         />
@@ -655,11 +816,12 @@ export function SettingsDrawer(props: {
                 <>
                   <div className="settings-card">
                     <div className="settings-row">
-                      <label>默认搜索引擎</label>
+                      <label htmlFor="settings-default-engine">默认搜索引擎</label>
                       <Select
+                        id="settings-default-engine"
                         value={draft.search.default}
                         onChange={(v) => setDraft((d) => ({ ...d, search: { ...d.search, default: v } }))}
-                        options={draft.search.engines.map((e) => ({ label: e.name || e.id, value: e.id }))}
+                        options={draft.search.engines.map((e) => ({ label: e.name.trim() || "(未命名引擎)", value: e.id }))}
                         style={{ width: 180 }}
                       />
                     </div>
@@ -750,25 +912,30 @@ export function SettingsDrawer(props: {
 
                     <div className="settings-block" style={{ borderTop: "1px solid rgba(16,26,36,0.06)" }}>
                       <div style={{ fontSize: 12.5, fontWeight: 600, color: "#475569" }}>添加自定义引擎</div>
-                      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                      <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
                         <Input
                           value={newEngineName}
                           onChange={(e) => setNewEngineName(e.target.value)}
-                          placeholder="名称（如：小红书）"
-                          style={{ width: 130 }}
+                          placeholder="名称（如小红书）"
+                          aria-label="自定义引擎名称"
+                          style={{ width: 148 }}
                         />
-                        <Input
-                          value={newEngineUrl}
-                          onChange={(e) => setNewEngineUrl(e.target.value)}
-                          placeholder="搜索地址（需包含 %s，如 https://www.google.com/search?q=%s）"
-                          style={{ flex: 1, minWidth: 220 }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              addEngine(newEngineName, newEngineUrl);
-                            }
-                          }}
-                        />
+                        <div className="engine-url-wrap" style={{ minWidth: 220 }}>
+                          <Input
+                            value={newEngineUrl}
+                            status={newEngineUrlErr ? "error" : undefined}
+                            onChange={(e) => setNewEngineUrl(e.target.value)}
+                            placeholder="搜索地址（含 %s，如 https://…/?q=%s）"
+                            aria-label="自定义引擎搜索地址"
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                addEngine(newEngineName, newEngineUrl);
+                              }
+                            }}
+                          />
+                          {newEngineUrlErr && <span className="settings-field-err">{newEngineUrlErr}</span>}
+                        </div>
                         <Button
                           type="primary"
                           icon={<IconPlus size={14} />}
@@ -799,23 +966,14 @@ export function SettingsDrawer(props: {
               )}
 
               {tab === "widgets" && (
-                authed && props.onAddWidget && props.onRemoveWidget ? (
-                  <WidgetStoreModal
-                    embedded
-                    widgets={props.widgets ?? config.widgets ?? []}
-                    onAdd={props.onAddWidget}
-                    onRemove={props.onRemoveWidget}
-                    onClose={props.onClose}
-                  />
-                ) : (
-                  <div className="settings-card">
-                    <div className="settings-block" style={{ textAlign: "center", padding: "32px 18px" }}>
-                      <div style={{ fontSize: 14.5, fontWeight: 600, marginBottom: 6 }}>登录后可添加或移除桌面组件</div>
-                      <div className="formhint" style={{ marginBottom: 14 }}>请先在「账户安全」中登录管理员账户，组件布局将自动同步到云端。</div>
-                      <Button type="primary" onClick={() => setTab("account")}>前往登录</Button>
-                    </div>
-                  </div>
-                )
+                <WidgetStoreModal
+                  embedded
+                  widgets={props.widgets ?? config.widgets ?? []}
+                  onAdd={props.onAddWidget}
+                  onRemove={props.onRemoveWidget}
+                  onClose={props.onClose}
+                  onRequireLogin={() => setTab("account")}
+                />
               )}
 
               {tab === "icons" && (
@@ -826,84 +984,87 @@ export function SettingsDrawer(props: {
                 <>
                   <div className="settings-card">
                     <div className="settings-card-title">告警阈值与趋势采样（同时下发至路由器采集器）</div>
-                    <div className="settings-row">
+                    <div className="settings-row settings-row-compact">
                       <div>
-                        <label>CPU 告警阈值</label>
+                        <label htmlFor="mon-cpu">CPU 告警阈值</label>
                         <div className="sr-desc">持续高负载达到采样次数时触发警告</div>
                       </div>
-                      <InputNumber min={1} max={100} addonAfter="%" value={th.cpu} onChange={(v) => patchMon({ cpu: Number(v) || 0 })} style={{ width: 124 }} />
+                      <InputNumber id="mon-cpu" className="settings-num-input" min={1} max={100} suffix="%" value={th.cpu} onChange={(v) => { if (v !== null) patchMon({ cpu: clampInt(v, 1, 100, th.cpu) }); }} />
                     </div>
-                    <div className="settings-row">
+                    <div className="settings-row settings-row-compact">
                       <div>
-                        <label>内存告警阈值</label>
+                        <label htmlFor="mon-mem">内存告警阈值</label>
                         <div className="sr-desc">路由器与 NAS 内存占用告警线</div>
                       </div>
-                      <InputNumber min={1} max={100} addonAfter="%" value={th.mem} onChange={(v) => patchMon({ mem: Number(v) || 0 })} style={{ width: 124 }} />
+                      <InputNumber id="mon-mem" className="settings-num-input" min={1} max={100} suffix="%" value={th.mem} onChange={(v) => { if (v !== null) patchMon({ mem: clampInt(v, 1, 100, th.mem) }); }} />
                     </div>
-                    <div className="settings-row">
+                    <div className="settings-row settings-row-compact">
                       <div>
-                        <label>磁盘告警阈值</label>
+                        <label htmlFor="mon-disk">磁盘告警阈值</label>
                         <div className="sr-desc">按挂载盘中最高占用率判定</div>
                       </div>
-                      <InputNumber min={1} max={100} addonAfter="%" value={th.disk} onChange={(v) => patchMon({ disk: Number(v) || 0 })} style={{ width: 124 }} />
+                      <InputNumber id="mon-disk" className="settings-num-input" min={1} max={100} suffix="%" value={th.disk} onChange={(v) => { if (v !== null) patchMon({ disk: clampInt(v, 1, 100, th.disk) }); }} />
                     </div>
-                    <div className="settings-row">
+                    <div className="settings-row settings-row-compact">
                       <div>
-                        <label>离线判定阈值</label>
+                        <label htmlFor="mon-down">离线判定阈值</label>
                         <div className="sr-desc">服务或设备连续探活失败多少次后标记离线</div>
                       </div>
-                      <InputNumber min={1} max={60} addonAfter="次" value={th.downMinutes} onChange={(v) => patchMon({ downMinutes: Number(v) || 1 })} style={{ width: 124 }} />
+                      <InputNumber id="mon-down" className="settings-num-input" min={1} max={60} suffix="次" value={th.downMinutes} onChange={(v) => { if (v !== null) patchMon({ downMinutes: clampInt(v, 1, 60, th.downMinutes) }); }} />
                     </div>
-                    <div className="settings-row">
+                    <div className="settings-row settings-row-compact">
                       <div>
-                        <label>温度告警阈值</label>
+                        <label htmlFor="mon-temp">温度告警阈值</label>
                         <div className="sr-desc">CPU / 主板传感器过热告警上限</div>
                       </div>
-                      <InputNumber min={20} max={120} addonAfter="°C" value={th.temp} onChange={(v) => patchMon({ temp: Number(v) || 0 })} style={{ width: 124 }} />
+                      <InputNumber id="mon-temp" className="settings-num-input" min={20} max={120} suffix="°C" value={th.temp} onChange={(v) => { if (v !== null) patchMon({ temp: clampInt(v, 20, 120, th.temp) }); }} />
                     </div>
-                    <div className="settings-row">
+                    <div className="settings-row settings-row-compact">
                       <div>
-                        <label>连接数告警阈值</label>
+                        <label htmlFor="mon-conn">连接数告警阈值</label>
                         <div className="sr-desc">conntrack 活动连接或 Clash 连接数上限</div>
                       </div>
-                      <InputNumber min={100} step={1000} addonAfter="条" value={th.conn} onChange={(v) => patchMon({ conn: Number(v) || 0 })} style={{ width: 148 }} />
+                      <InputNumber id="mon-conn" className="settings-num-input" min={100} max={500000} step={1000} suffix="条" value={th.conn} onChange={(v) => { if (v !== null) patchMon({ conn: clampInt(v, 100, 500000, th.conn) }); }} />
                     </div>
-                    <div className="settings-row">
+                    <div className="settings-row settings-row-compact">
                       <div>
-                        <label>迷你曲线时间窗口</label>
+                        <label htmlFor="mon-spark">迷你曲线时间窗口</label>
                         <div className="sr-desc">桌面监控卡片底部历史折线图展示范围</div>
                       </div>
                       <InputNumber
+                        id="mon-spark"
+                        className="settings-num-input"
                         min={5}
                         max={120}
-                        addonAfter="分钟"
+                        suffix="分钟"
                         value={draft.monitor.sparkMinutes}
-                        onChange={(v) => setDraft((d) => ({ ...d, monitor: { ...d.monitor, sparkMinutes: Number(v) || 30 } }))}
-                        style={{ width: 132 }}
+                        onChange={(v) => {
+                          if (v === null) return;
+                          setDraft((d) => ({ ...d, monitor: { ...d.monitor, sparkMinutes: clampInt(v, 5, 120, d.monitor.sparkMinutes) } }));
+                        }}
                       />
                     </div>
                   </div>
 
                   <div className="settings-card">
-                    <div className="settings-block" style={{ padding: "14px 18px", borderBottom: sa.enabled ? "1px solid rgba(16,26,36,0.06)" : "none" }}>
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
-                        <div>
-                          <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b" }}>失联告警（云端 Cron）</div>
-                          <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
-                            采集器停止推送超过 10 分钟时，由 Cloudflare Workers 定时任务直接推送通知；恢复时推送“已恢复”
-                          </div>
+                    <div className={`settings-block-head${sa.enabled ? " with-border" : ""}`}>
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b" }}>失联告警（云端 Cron）</div>
+                        <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
+                          采集器停止推送超过 10 分钟时，由 Cloudflare Workers 定时任务直接推送通知；恢复时推送“已恢复”
                         </div>
-                        <Switch checked={sa.enabled} onChange={(checked) => patchStale({ enabled: checked })} />
                       </div>
+                      <Switch aria-label="开启失联告警" checked={sa.enabled} onChange={(checked) => patchStale({ enabled: checked })} />
                     </div>
                     {sa.enabled && (
                       <>
                         <div className="settings-block" style={{ borderBottom: "1px solid rgba(16,26,36,0.06)", gap: 8 }}>
                           <div style={{ fontSize: 13, fontWeight: 600, color: "#1e293b" }}>Bark（iOS 推送）</div>
                           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                            <Input value={sa.bark.url} onChange={(e) => patchStale({ bark: { ...sa.bark, url: e.target.value } })} placeholder="服务器地址（如 https://api.day.app）" style={{ flex: 1, minWidth: 180 }} />
+                            <Input status={barkUrlErr ? "error" : undefined} value={sa.bark.url} onChange={(e) => patchStale({ bark: { ...sa.bark, url: e.target.value } })} placeholder="服务器地址（如 https://api.day.app）" style={{ flex: 1, minWidth: 180 }} />
                             <Input value={sa.bark.key} onChange={(e) => patchStale({ bark: { ...sa.bark, key: e.target.value } })} placeholder="设备 Key" style={{ flex: 1, minWidth: 160 }} />
                           </div>
+                          {barkUrlErr && <div className="settings-field-err">{barkUrlErr}</div>}
                         </div>
                         <div className="settings-block" style={{ borderBottom: "1px solid rgba(16,26,36,0.06)", gap: 8 }}>
                           <div style={{ fontSize: 13, fontWeight: 600, color: "#1e293b" }}>Telegram Bot</div>
@@ -914,7 +1075,18 @@ export function SettingsDrawer(props: {
                         </div>
                         <div className="settings-block" style={{ gap: 8 }}>
                           <div style={{ fontSize: 13, fontWeight: 600, color: "#1e293b" }}>通用 Webhook</div>
-                          <Input value={sa.webhook.url} onChange={(e) => patchStale({ webhook: { ...sa.webhook, url: e.target.value } })} placeholder="https://example.com/webhook（支持飞书 / 企业微信 / 钉钉）" />
+                          <Input status={webhookUrlErr ? "error" : undefined} value={sa.webhook.url} onChange={(e) => patchStale({ webhook: { ...sa.webhook, url: e.target.value } })} placeholder="https://example.com/webhook（支持飞书 / 企业微信 / 钉钉）" />
+                          {webhookUrlErr && <div className="settings-field-err">{webhookUrlErr}</div>}
+                          <Input.TextArea
+                            rows={2}
+                            value={sa.webhook.template}
+                            onChange={(e) => patchStale({ webhook: { ...sa.webhook, template: e.target.value } })}
+                            placeholder={DEFAULT_STALE_ALERT.webhook.template}
+                            aria-label="Webhook JSON 模板"
+                          />
+                          <div className="formhint" style={{ margin: 0 }}>
+                            请求体 JSON 模板，支持占位符：{"{{title}}"}、{"{{message}}"}、{"{{source}}"}
+                          </div>
                         </div>
                       </>
                     )}
@@ -938,34 +1110,28 @@ export function SettingsDrawer(props: {
                   return (
                     <>
                       <div className="settings-card">
-                        <div className="settings-block" style={{ padding: "14px 18px", borderBottom: "1px solid rgba(16,26,36,0.06)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+                        <div className={`settings-block-head${aiUsage?.available ? " with-border" : ""}`}>
                           <div>
                             <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b" }}>今日 Workers AI 额度（UTC）</div>
-                            <div className="formhint" style={{ marginTop: 2 }}>
-                              {aiUsage?.available
-                                ? `统计日期 UTC ${aiUsage.dateUtc} · 免费额度每日 ${limit.toLocaleString()} Neurons`
-                                : aiUsage?.reason
-                                  ? `暂无法读取账号用量：${aiUsage.reason}`
-                                  : "正在读取 Cloudflare Workers AI 今日用量…"}
+                            <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
+                              {aiUsageLoading && !aiUsage
+                                ? "正在读取 Cloudflare Workers AI 今日用量…"
+                                : aiUsageErr
+                                  ? `读取失败：${aiUsageErr}`
+                                  : aiUsage?.available
+                                    ? `统计日期 UTC ${aiUsage.dateUtc} · 免费额度每日 ${limit.toLocaleString()} Neurons`
+                                    : aiUsage?.reason
+                                      ? `暂无法读取账号用量：${aiUsage.reason}`
+                                      : "暂无今日用量数据"}
                             </div>
                           </div>
-                          <div style={{ display: "flex", gap: 8 }}>
+                          <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
                             <Button
                               size="small"
-                              loading={aiUsageBusy}
-                              onClick={async () => {
-                                setAiUsageBusy(true);
-                                try {
-                                  const u = await api.aiUsage(true);
-                                  setAiUsage(u);
-                                } catch (e) {
-                                  toast(`刷新额度失败：${(e as Error).message}`, true);
-                                } finally {
-                                  setAiUsageBusy(false);
-                                }
-                              }}
+                              loading={aiUsageBusy || aiUsageLoading}
+                              onClick={() => void loadAiUsage(true)}
                             >
-                              刷新额度
+                              {aiUsageErr ? "重试" : "刷新额度"}
                             </Button>
                             <Button
                               size="small"
@@ -982,7 +1148,7 @@ export function SettingsDrawer(props: {
 
                         {aiUsage?.available && (
                           <div className="settings-block" style={{ padding: "14px 18px", gap: 10 }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: 13 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 6, fontSize: 13 }}>
                               <span>
                                 已用 <strong style={{ color: "#0f172a", fontSize: 15 }}>{used}</strong> / {limit.toLocaleString()} Neurons
                                 <span style={{ color: "#64748b", marginLeft: 8 }}>({pct}%)</span>
@@ -1018,7 +1184,7 @@ export function SettingsDrawer(props: {
                       </div>
 
                       <div className="settings-card">
-                        <div className="settings-block" style={{ padding: "14px 18px", borderBottom: "1px solid rgba(16,26,36,0.06)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+                        <div className="settings-block-head with-border">
                           <div>
                             <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b", display: "flex", alignItems: "center", gap: 8 }}>
                               诊断模型配置
@@ -1035,7 +1201,7 @@ export function SettingsDrawer(props: {
                                 {aiModelsSrc === "online" ? `在线目录 (${catalog.length})` : "内置精选"}
                               </span>
                             </div>
-                            <div className="formhint" style={{ marginTop: 2 }}>
+                            <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
                               主界面小组件与「一键 AI 诊断」将默认使用这里选定的模型（基准 1.0x = 输出 $0.40/M）
                             </div>
                           </div>
@@ -1062,14 +1228,15 @@ export function SettingsDrawer(props: {
 
                         <div className="settings-row">
                           <div>
-                            <label>默认诊断模型</label>
+                            <label htmlFor="settings-ai-model">默认诊断模型</label>
                             <div className="sr-desc">{activeId}</div>
                           </div>
                           <Select
+                            id="settings-ai-model"
                             showSearch
                             optionFilterProp="label"
                             value={activeId}
-                            style={{ width: "100%", maxWidth: 340 }}
+                            style={{ width: "100%", maxWidth: 380 }}
                             options={catalog.map(formatAiModelOption)}
                             onChange={(v) => setDraft((d) => ({ ...d, monitor: { ...d.monitor, aiModel: v } }))}
                           />
@@ -1124,26 +1291,21 @@ export function SettingsDrawer(props: {
                         {compareList.length > 0 && (
                           <div className="settings-block" style={{ padding: "12px 18px", gap: 8 }}>
                             <div style={{ fontSize: 12, fontWeight: 600, color: "#475569" }}>免费可用模型快速切换与消耗对比</div>
-                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))", gap: 8 }}>
+                            <div className="ai-model-grid">
                               {compareList.map((m) => {
                                 const on = m.id === activeId;
                                 return (
                                   <button
                                     key={m.id}
                                     type="button"
+                                    aria-pressed={on}
+                                    className={`ai-model-card${on ? " on" : ""}`}
                                     onClick={() => setDraft((d) => ({ ...d, monitor: { ...d.monitor, aiModel: m.id } }))}
-                                    style={{
-                                      textAlign: "left",
-                                      padding: "8px 10px",
-                                      borderRadius: 10,
-                                      cursor: "pointer",
-                                      background: on ? "var(--accent-dim)" : "#fff",
-                                      border: on ? "1px solid var(--accent)" : "1px solid rgba(15, 23, 42, 0.09)",
-                                      color: "#0f172a",
-                                    }}
                                   >
                                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600 }}>
-                                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.name}</span>
+                                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                        {on ? "✓ " : ""}{m.name}
+                                      </span>
                                       <span style={{ fontSize: 11, color: (m.costMultiplier || 1) <= 1.5 ? "#059669" : "#d97706", flexShrink: 0 }}>
                                         {m.costMultiplier}x
                                       </span>
@@ -1182,7 +1344,7 @@ export function SettingsDrawer(props: {
                     <div className="settings-block" style={{ padding: "14px 18px" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
                         <div>
-                          <label style={{ display: "block", fontSize: 14, fontWeight: 500, color: "#1e293b" }}>导入配置</label>
+                          <label htmlFor="settings-import-json" style={{ display: "block", fontSize: 14, fontWeight: 500, color: "#1e293b" }}>导入配置</label>
                           <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>可直接选择导出的 JSON 文件，或粘贴 JSON 文本后保存覆盖云端配置</div>
                         </div>
                         <input
@@ -1193,9 +1355,14 @@ export function SettingsDrawer(props: {
                           onChange={(e) => {
                             const f = e.target.files?.[0];
                             if (f) {
-                              const reader = new FileReader();
-                              reader.onload = () => setImportText(String(reader.result || ""));
-                              reader.readAsText(f);
+                              if (f.size > 5 * 1024 * 1024) {
+                                toast("文件超过 5MB 上限，请确认是否为正确的配置文件", true);
+                              } else {
+                                const reader = new FileReader();
+                                reader.onload = () => setImportText(String(reader.result || ""));
+                                reader.onerror = () => toast("读取文件失败，请重试", true);
+                                reader.readAsText(f);
+                              }
                             }
                             e.target.value = "";
                           }}
@@ -1205,16 +1372,40 @@ export function SettingsDrawer(props: {
                         </Button>
                       </div>
                       <Input.TextArea
+                        id="settings-import-json"
                         rows={4}
                         disabled={!authed}
+                        status={importPreview && !importPreview.ok ? "error" : undefined}
                         value={importText}
                         onChange={(e) => setImportText(e.target.value)}
                         placeholder='{"site": …, "groups": […]}'
                       />
+                      {importPreview && (
+                        importPreview.ok ? (
+                          <div className="settings-import-ok">
+                            ✓ JSON 格式有效：包含 {importPreview.groupCount} 个分组、{importPreview.serviceCount} 个服务、{importPreview.widgetCount} 个桌面组件
+                          </div>
+                        ) : (
+                          <div className="settings-import-err">{importPreview.error}</div>
+                        )
+                      )}
                       <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                        <Button type="primary" icon={<IconUpload size={14} />} disabled={!authed || !importText.trim()} onClick={doImport}>
-                          导入并保存
-                        </Button>
+                        <Popconfirm
+                          title="确定导入并覆盖云端配置？"
+                          description={
+                            importPreview?.ok
+                              ? `将写入 ${importPreview.groupCount} 个分组、${importPreview.serviceCount} 个服务与 ${importPreview.widgetCount} 个组件，并替换当前配置。`
+                              : "当前云端配置将被覆盖。"
+                          }
+                          okText="确定导入"
+                          cancelText="取消"
+                          disabled={!authed || !importPreview?.ok}
+                          onConfirm={() => void doImport()}
+                        >
+                          <Button type="primary" icon={<IconUpload size={14} />} disabled={!authed || !importPreview?.ok}>
+                            导入并保存
+                          </Button>
+                        </Popconfirm>
                       </div>
                     </div>
                   </div>
@@ -1234,6 +1425,8 @@ export function SettingsDrawer(props: {
                         disabled={!authed}
                         onConfirm={async () => {
                           await resetConfig();
+                          setDraft(cloneConfig(defaultConfig));
+                          setConfirmDiscard(false);
                           toast("已恢复默认配置");
                         }}
                       >
@@ -1307,65 +1500,81 @@ export function SettingsDrawer(props: {
               {tab === "account" && authed && (
                 <>
                   <div className="settings-card">
-                    <div className="settings-block" style={{ padding: "14px 18px", borderBottom: "1px solid rgba(16,26,36,0.06)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                    <div className={`settings-block-head${msStatus?.connected && msLists.length > 0 ? " with-border" : ""}`}>
                       <div>
                         <div style={{ fontSize: 14, fontWeight: 600, color: "#1e293b" }}>Microsoft To Do 多端同步</div>
                         <div className="formhint" style={{ margin: "2px 0 0" }}>
-                          {msStatus === null
+                          {msLoading && !msStatus
                             ? "正在检查连接状态…"
-                            : !msStatus.configured
-                              ? "需在 Cloudflare Secrets 配置 MS_CLIENT_ID 与 MS_CLIENT_SECRET"
-                              : msStatus.connected
-                                ? `已连接微软账户${msStatus.listName ? `（默认清单：${msStatus.listName}）` : ""}`
-                                : "未连接，连接后桌面待办卡片将与微软 To Do 实时双向同步"}
+                            : msErr
+                              ? `检查失败：${msErr}`
+                              : !msStatus
+                                ? "暂无法获取同步状态"
+                                : !msStatus.configured
+                                  ? "需在 Cloudflare Secrets 配置 MS_CLIENT_ID 与 MS_CLIENT_SECRET"
+                                  : msStatus.connected
+                                    ? `已连接微软账户${msStatus.listName ? `（默认清单：${msStatus.listName}）` : ""}`
+                                    : "未连接，连接后桌面待办卡片将与微软 To Do 实时双向同步"}
                         </div>
                       </div>
-                      {msStatus?.connected ? (
-                        <Button
-                          size="small"
-                          danger
-                          loading={msBusy}
-                          onClick={async () => {
-                            setMsBusy(true);
-                            try {
-                              await api.msTodoDisconnect();
-                              setMsStatus((prev) => (prev ? { ...prev, connected: false, listId: null, listName: null } : prev));
-                              setMsLists([]);
-                              toast("已断开 Microsoft To Do");
-                            } catch (e) {
-                              toast(`断开失败：${(e as Error).message}`, true);
-                            } finally {
-                              setMsBusy(false);
-                            }
-                          }}
-                        >
-                          断开连接
-                        </Button>
-                      ) : (
-                        <Button
-                          size="small"
-                          type="primary"
-                          loading={msBusy}
-                          disabled={!msStatus?.configured}
-                          onClick={async () => {
-                            setMsBusy(true);
-                            try {
-                              const { url } = await api.msTodoAuthUrl();
-                              window.location.href = url;
-                            } catch (e) {
-                              toast(`无法获取授权链接：${(e as Error).message}`, true);
-                              setMsBusy(false);
-                            }
-                          }}
-                        >
-                          连接微软账号
-                        </Button>
-                      )}
+                      <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                        {msErr && (
+                          <Button size="small" loading={msLoading} onClick={() => void loadMsStatus()}>
+                            重试
+                          </Button>
+                        )}
+                        {msStatus?.connected ? (
+                          <Popconfirm
+                            title="确定断开 Microsoft To Do？"
+                            description="断开后桌面待办卡片将切回本机存储。"
+                            okText="断开"
+                            cancelText="取消"
+                            okButtonProps={{ danger: true }}
+                            onConfirm={async () => {
+                              setMsBusy(true);
+                              try {
+                                await api.msTodoDisconnect();
+                                setMsStatus((prev) => (prev ? { ...prev, connected: false, listId: null, listName: null } : prev));
+                                setMsLists([]);
+                                toast("已断开 Microsoft To Do");
+                              } catch (e) {
+                                toast(`断开失败：${(e as Error).message}`, true);
+                              } finally {
+                                setMsBusy(false);
+                              }
+                            }}
+                          >
+                            <Button size="small" danger loading={msBusy}>
+                              断开连接
+                            </Button>
+                          </Popconfirm>
+                        ) : (
+                          <Button
+                            size="small"
+                            type="primary"
+                            loading={msBusy}
+                            disabled={!msStatus?.configured}
+                            onClick={async () => {
+                              setMsBusy(true);
+                              try {
+                                const { url } = await api.msTodoAuthUrl();
+                                window.location.href = url;
+                              } catch (e) {
+                                toast(`无法获取授权链接：${(e as Error).message}`, true);
+                                setMsBusy(false);
+                              }
+                            }}
+                          >
+                            连接微软账号
+                          </Button>
+                        )}
+                      </div>
                     </div>
                     {msStatus?.connected && msLists.length > 0 && (
                       <div className="settings-row">
-                        <label>默认同步清单</label>
+                        <label htmlFor="settings-ms-list">默认同步清单</label>
                         <Select
+                          id="settings-ms-list"
                           value={msStatus.listId || msLists[0]?.id}
                           style={{ minWidth: 200 }}
                           options={msLists.map((l) => ({ label: l.displayName, value: l.id }))}
@@ -1385,72 +1594,129 @@ export function SettingsDrawer(props: {
                     )}
                   </div>
 
-                  <div className="settings-card">
-                    <div className="settings-block" style={{ padding: "12px 18px", borderBottom: "1px solid rgba(16,26,36,0.06)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                  <form
+                    className="settings-card"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void doChangeAccount();
+                    }}
+                  >
+                    <div className="settings-block-head with-border">
                       <div className="formhint" style={{ margin: 0 }}>
                         当前账号：<strong style={{ color: "#0f172a" }}>{username || "admin"}</strong>（采集器亦使用账号密码登录换取短期令牌）
                       </div>
-                      <Button
-                        size="small"
-                        danger
-                        onClick={async () => {
+                      <Popconfirm
+                        title="确定退出当前管理员账号？"
+                        description="退出后将返回访客只读模式。"
+                        okText="退出登录"
+                        cancelText="取消"
+                        okButtonProps={{ danger: true }}
+                        onConfirm={async () => {
                           await logout();
+                          setConfirmDiscard(false);
                           toast("已退出登录");
                         }}
                       >
-                        退出登录
-                      </Button>
+                        <Button size="small" danger>
+                          退出登录
+                        </Button>
+                      </Popconfirm>
                     </div>
                     <div className="settings-row">
-                      <label>当前密码</label>
-                      <Input.Password value={pwOld} onChange={(e) => setPwOld(e.target.value)} placeholder="验证当前密码" style={{ maxWidth: 240 }} />
+                      <label htmlFor="settings-pw-old">当前密码</label>
+                      <Input.Password id="settings-pw-old" autoComplete="current-password" value={pwOld} onChange={(e) => setPwOld(e.target.value)} placeholder="验证当前密码" style={{ maxWidth: 240 }} />
                     </div>
                     <div className="settings-row">
-                      <label>账号名称</label>
-                      <Input value={newAccUser} onChange={(e) => setNewAccUser(e.target.value)} placeholder="2-32 位字母数字或 ._-" style={{ maxWidth: 240 }} />
+                      <label htmlFor="settings-acc-user">账号名称</label>
+                      <div className="settings-pw-confirm">
+                        <Input id="settings-acc-user" autoComplete="username" status={userNameErr ? "error" : undefined} value={newAccUser} onChange={(e) => setNewAccUser(e.target.value)} placeholder="2-32 位字母数字或 ._-" />
+                        {userNameErr && <span className="settings-field-err">{userNameErr}</span>}
+                      </div>
                     </div>
                     <div className="settings-row">
-                      <label>新密码（可选，≥6 位）</label>
-                      <Input.Password value={pwNew} onChange={(e) => setPwNew(e.target.value)} placeholder="不改密码请留空" style={{ maxWidth: 240 }} />
+                      <label htmlFor="settings-pw-new">新密码（可选，≥6 位）</label>
+                      <div className="settings-pw-confirm">
+                        <Input.Password id="settings-pw-new" autoComplete="new-password" status={pwNewErr ? "error" : undefined} value={pwNew} onChange={(e) => setPwNew(e.target.value)} placeholder="不改密码请留空" />
+                        {pwNewErr && <span className="settings-field-err">{pwNewErr}</span>}
+                      </div>
                     </div>
                     <div className="settings-row">
-                      <label>确认新密码</label>
-                      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
-                        <Input.Password value={pwNew2} status={pwNew && pwNew2 && pwNew !== pwNew2 ? "error" : undefined} onChange={(e) => setPwNew2(e.target.value)} placeholder="再次输入新密码" style={{ maxWidth: 240 }} />
-                        {pwNew && pwNew2 && pwNew !== pwNew2 && <span style={{ fontSize: 11.5, color: "#dc2626" }}>两次输入的新密码不一致</span>}
+                      <label htmlFor="settings-pw-new2">确认新密码</label>
+                      <div className="settings-pw-confirm">
+                        <Input.Password id="settings-pw-new2" autoComplete="new-password" status={pwConfirmErr ? "error" : undefined} value={pwNew2} onChange={(e) => setPwNew2(e.target.value)} placeholder="再次输入新密码" />
+                        {pwConfirmErr && <span className="settings-field-err">{pwConfirmErr}</span>}
                       </div>
                     </div>
                     <div className="settings-block" style={{ padding: "14px 18px" }}>
                       <div className="formfoot" style={{ margin: 0 }}>
                         <Button
                           type="primary"
+                          htmlType="submit"
                           loading={accBusy}
-                          disabled={!pwOld || (!!pwNew && pwNew !== pwNew2) || (!pwNew && (!newAccUser.trim() || newAccUser.trim() === (username || "")))}
-                          onClick={doChangeAccount}
+                          disabled={
+                            !pwOld
+                            || Boolean(userNameErr)
+                            || Boolean(pwNewErr)
+                            || Boolean(pwConfirmErr)
+                            || (!!pwNew && pwNew !== pwNew2)
+                            || (!pwNew && (!newAccUser.trim() || newAccUser.trim() === (username || "")))
+                          }
                         >
                           保存账号设置
                         </Button>
                       </div>
-                      <div className="formhint" style={{ marginTop: 10 }}>
+                      <div className="formhint" style={{ marginTop: 10, marginBottom: 0 }}>
                         修改后旧网页会话与采集器旧令牌会自动失效；若路由器采集器使用同一账号密码，请在 LuCI 同步更新后重启采集器。
                       </div>
                     </div>
-                  </div>
+                  </form>
                 </>
               )}
             </div>
 
-            {isConfigTab && (
+            {confirmDiscard && (
+              <div className="settings-unsaved-bar" role="alert">
+                <span>有未保存的配置修改，确定放弃并关闭设置吗？</span>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <Button size="small" onClick={() => setConfirmDiscard(false)}>
+                    继续编辑
+                  </Button>
+                  <Button
+                    size="small"
+                    danger
+                    onClick={() => {
+                      setConfirmDiscard(false);
+                      props.onClose();
+                    }}
+                  >
+                    放弃并关闭
+                  </Button>
+                  <Button
+                    size="small"
+                    type="primary"
+                    loading={savingConfig}
+                    onClick={async () => {
+                      const ok = await doSave();
+                      if (ok) props.onClose();
+                    }}
+                  >
+                    保存并关闭
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {(isConfigTab || (authed && isDirty)) && (
               <div className="settings-foot">
                 <div>
                   {isDirty ? (
-                    <span className="dirty-pill">有未保存修改{!authed ? "（仅预览）" : ""}</span>
+                    <span className="dirty-pill">有未保存修改（{dirtyTabs.size} 项分类）{!authed ? " · 仅预览" : ""}</span>
                   ) : (
                     <span className="clean-hint">所有修改已同步至当前配置</span>
                   )}
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <Button disabled={!isDirty || savingConfig} onClick={() => setDraft(cloneConfig(config))}>
+                  <Button disabled={!isDirty || savingConfig} onClick={() => { setDraft(cloneConfig(config)); setConfirmDiscard(false); }}>
                     还原
                   </Button>
                   <Button type="primary" loading={savingConfig} disabled={!authed || !isDirty} onClick={() => void doSave()}>

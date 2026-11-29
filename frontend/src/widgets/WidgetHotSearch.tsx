@@ -1,6 +1,7 @@
-/* 全网热搜 WeTab 风格组件：纯白卡片 + 顶部 < 平台 > 切换 + Top 5 彩色序号榜单 */
-import { useCallback, useEffect, useState } from "react";
+/* 全网热搜 WeTab 风格组件：纯白卡片 + 平台切换 + 自适应条数与热度值（支持 1×1 / 2×1 / 2×2 / 4×2 双列） */
+import { useCallback, useEffect, useRef, useState } from "react";
 import { IconRefresh } from "../components/icons";
+import { formatHotValue } from "../lib/widgetLayout";
 import type { WidgetProps } from "./registry";
 
 type HotSource = "baidu" | "weibo" | "zhihu" | "bilibili";
@@ -43,25 +44,33 @@ export function WidgetHotSearch({ inst, data }: WidgetProps) {
   const [resp, setResp] = useState<HotResp | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const reqIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async (src: HotSource) => {
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    const reqId = ++reqIdRef.current;
     setLoading(true);
     setError(false);
     try {
-      const r = await fetch(`/api/hotsearch?source=${src}`);
+      const r = await fetch(`/api/hotsearch?source=${src}`, { signal: ac.signal });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const d = (await r.json()) as HotResp;
       if (!Array.isArray(d?.items)) throw new Error("数据格式错误");
-      setResp(d);
-    } catch {
-      setError(true);
+      if (reqId === reqIdRef.current) setResp(d);
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return;
+      if (reqId === reqIdRef.current) setError(true);
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void load(source);
+    return () => { abortRef.current?.abort(); };
   }, [source, load]);
 
   const curIdx = SOURCES.findIndex((s) => s.id === source);
@@ -71,76 +80,35 @@ export function WidgetHotSearch({ inst, data }: WidgetProps) {
     setSource(next.id);
   };
 
-  const items = resp?.items.slice(0, 5) ?? [];
+  // 放宽至最多 10 条，由容器尺寸决定展示密度与单/双列排布，消除 2×2 下方大面积空白
+  const items = resp?.items.slice(0, 10) ?? [];
 
   return (
-    <div
-      className="widget-hotsearch"
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 10,
-        height: "100%",
-        minHeight: 0,
-        padding: "18px 20px",
-        boxSizing: "border-box",
-        background: "rgba(255, 255, 255, 0.94)",
-        color: "#1e2430",
-      }}
-    >
-      {/* 顶部 < 平台 > 切换栏 */}
-      <div
-        className="whs-head"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 6,
-          paddingBottom: 6,
-          borderBottom: "1px solid rgba(15, 23, 42, 0.06)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+    <div className="widget-hotsearch">
+      <div className="whs-head">
+        <div className="whs-pager">
           <button
             type="button"
+            className="whs-arrow"
             onClick={() => stepSource(-1)}
             title="上一个平台"
             aria-label="上一个热搜平台"
-            style={{
-              border: "none",
-              background: "transparent",
-              color: "#64748b",
-              cursor: "pointer",
-              fontSize: 13,
-              padding: "2px 6px",
-              borderRadius: 6,
-            }}
           >
             ‹
           </button>
-          <span style={{ fontSize: 13.5, fontWeight: 600, color: "#0f172a", minWidth: 32, textAlign: "center" }}>
-            {curLabel}
-          </span>
+          <span className="whs-cur">{curLabel}热搜</span>
           <button
             type="button"
+            className="whs-arrow"
             onClick={() => stepSource(1)}
             title="下一个平台"
             aria-label="下一个热搜平台"
-            style={{
-              border: "none",
-              background: "transparent",
-              color: "#64748b",
-              cursor: "pointer",
-              fontSize: 13,
-              padding: "2px 6px",
-              borderRadius: 6,
-            }}
           >
             ›
           </button>
         </div>
 
-        <div className="whs-tabs" style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        <div className="whs-tabs">
           {SOURCES.map((s) => {
             const active = source === s.id;
             return (
@@ -150,16 +118,6 @@ export function WidgetHotSearch({ inst, data }: WidgetProps) {
                 className={`whs-tab${active ? " on" : ""}`}
                 aria-pressed={active}
                 onClick={() => setSource(s.id)}
-                style={{
-                  fontSize: 11,
-                  fontWeight: active ? 600 : 400,
-                  padding: "3px 8px",
-                  borderRadius: 10,
-                  border: "none",
-                  background: active ? "var(--accent-dim)" : "transparent",
-                  color: active ? "var(--accent)" : "#94a3b8",
-                  cursor: "pointer",
-                }}
               >
                 {s.label}
               </button>
@@ -167,23 +125,11 @@ export function WidgetHotSearch({ inst, data }: WidgetProps) {
           })}
           <button
             type="button"
-            className="whs-refresh"
+            className={`whs-refresh${loading ? " spinning" : ""}`}
             onClick={() => void load(source)}
             disabled={loading}
             title="刷新榜单"
             aria-label="刷新热搜"
-            style={{
-              width: 22,
-              height: 22,
-              border: "none",
-              background: "transparent",
-              color: "#64748b",
-              cursor: "pointer",
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              borderRadius: 6,
-            }}
           >
             <IconRefresh size={12} />
           </button>
@@ -191,92 +137,41 @@ export function WidgetHotSearch({ inst, data }: WidgetProps) {
       </div>
 
       {loading ? (
-        <div className="whs-loading" style={{ display: "flex", flexDirection: "column", gap: 9, padding: "2px 0" }}>
-          {[1, 2, 3, 4, 5].map((i) => (
-            <div key={i} style={{ height: 16, borderRadius: 6, background: "rgba(15, 23, 42, 0.06)" }} />
+        <div className="whs-loading">
+          {[1, 2, 3, 4, 5, 6, 7].map((i) => (
+            <div key={i} className="whs-skel" />
           ))}
         </div>
       ) : error || items.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "20px 8px", fontSize: 12.5, color: "#64748b" }}>
-          热搜加载失败
-          <div style={{ marginTop: 8 }}>
-            <button
-              type="button"
-              onClick={() => void load(source)}
-              style={{
-                padding: "4px 12px",
-                borderRadius: 999,
-                border: "1px solid rgba(15,23,42,0.12)",
-                background: "#fff",
-                color: "#0f172a",
-                fontSize: 12,
-                cursor: "pointer",
-              }}
-            >
-              重试
-            </button>
-          </div>
+        <div className="whs-empty">
+          <span>热搜加载失败</span>
+          <button type="button" className="whs-retry" onClick={() => void load(source)}>
+            重试
+          </button>
         </div>
       ) : (
-        <ol
-          className="whs-list"
-          style={{
-            listStyle: "none",
-            margin: 0,
-            padding: 0,
-            display: "flex",
-            flexDirection: "column",
-            gap: 7,
-          }}
-        >
+        <ol className="whs-list">
           {items.map((item, idx) => {
             const rank = item.rank ?? idx + 1;
+            const hotText = formatHotValue(item.hot);
             return (
-              <li key={`${source}-${rank}`} className="whs-item">
+              <li key={`${source}-${rank}-${idx}`} className="whs-item">
                 <a
                   href={item.url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="whs-link"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    padding: "2px 2px",
-                    borderRadius: 6,
-                    textDecoration: "none",
-                    color: "#1e293b",
-                    fontSize: 12.5,
-                    lineHeight: 1.4,
-                  }}
                 >
                   <span
                     className={`whs-rank${rank <= 3 ? " top" : ""}`}
-                    style={{
-                      width: 14,
-                      textAlign: "center",
-                      fontSize: 12,
-                      fontWeight: 700,
-                      fontVariantNumeric: "tabular-nums",
-                      flexShrink: 0,
-                      color: rankColor(rank),
-                    }}
+                    style={{ color: rankColor(rank) }}
                   >
                     {rank}
                   </span>
-                  <span
-                    className="whs-title"
-                    title={item.title}
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
+                  <span className="whs-title" title={item.title}>
                     {item.title}
                   </span>
+                  {hotText && <span className="whs-hot">{hotText}</span>}
                 </a>
               </li>
             );
