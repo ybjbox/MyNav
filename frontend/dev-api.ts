@@ -175,13 +175,14 @@ export function devApiPlugin(): Plugin {
   let savedConfig: Record<string, unknown> | null = null;
   let configVersion = 1;
   let currentUser = { username: "admin", role: "admin" };
-  let icons: IconEntry[] = loadSeedIcons();
+  let icons: IconEntry[] = [];
   let todos: TodoItem[] = [];
   let todosUpdatedAt: number | null = null;
 
   return {
     name: "mynav-dev-api",
     configureServer(server) {
+      if (icons.length === 0) icons = loadSeedIcons();
       server.middlewares.use(async (req, res, next) => {
         const rawUrl = req.url || "";
         if (!rawUrl.startsWith("/api/")) return next();

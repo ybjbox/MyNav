@@ -5,8 +5,8 @@ import { devApiPlugin } from "./dev-api";
 const useWranglerProxy = process.env.WRANGLER_PROXY === "1";
 
 // 本地开发默认启用内存 /api 模拟（端口 3000）；设 WRANGLER_PROXY=1 可代理到 wrangler dev（8788）
-export default defineConfig({
-  plugins: [react(), ...(useWranglerProxy ? [] : [devApiPlugin()])],
+export default defineConfig(({ command }) => ({
+  plugins: [react(), ...(command === "serve" && !useWranglerProxy ? [devApiPlugin()] : [])],
   server: {
     host: "0.0.0.0",
     port: 3000,
@@ -46,4 +46,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));
