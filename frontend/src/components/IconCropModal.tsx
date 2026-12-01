@@ -1,15 +1,32 @@
-/* 图标裁剪器：上传图片 → 缩放/拖动定位 → 输出 96×96 PNG dataURL */
-import React, { useEffect, useRef, useState } from "react";
-import { Button, Slider } from "antd";
-import { IconX } from "./icons";
+/* WeTab 风格图标裁剪器：支持拖拽定位、缩小留白/放大、左右 90° 旋转、20 色底色填充 → 输出 128×128 PNG dataURL */
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "antd";
+import { IconRefresh, IconX } from "./icons";
+import { WETAB_CROP_BG_PALETTE, normalizeHexColor } from "../lib/iconStyle";
 
-const OUT = 96; // 输出尺寸
+const OUT = 128; // 高清输出尺寸
+const STAGE = 216; // 交互舞台尺寸
+const MIN_SCALE = 0.4;
+const MAX_SCALE = 3.5;
 
-export function IconCropModal(props: { src: string; onClose: () => void; onDone: (dataUrl: string) => void }) {
+function clamp(v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v));
+}
+
+export function IconCropModal(props: {
+  src: string;
+  onClose: () => void;
+  onDone: (dataUrl: string) => void;
+}) {
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const [scale, setScale] = useState(1); // 相对"cover"基准的倍率
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const colorInputRef = useRef<HTMLInputElement | null>(null);
+  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+
+  const [scale, setScale] = useState(1);
+  const [rotation, setRotation] = useState(0); // 0, 90, 180, 270
   const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const dragRef = useRef<{ x: number; y: number } | null>(null);
+  const [bgColor, setBgColor] = useState<string | "transparent">("transparent");
   const [dragging, setDragging] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
@@ -20,11 +37,27 @@ export function IconCropModal(props: { src: string; onClose: () => void; onDone:
   useEffect(() => {
     setReady(false);
     setError("");
+    setScale(1);
+    setRotation(0);
+    setOffset({ x: 0, y: 0 });
+    setBgColor("transparent");
+
     const img = new Image();
-    img.onload = () => { imgRef.current = img; setReady(true); };
-    img.onerror = () => setError("图片加载失败");
+    if (/^https?:\/\//i.test(props.src)) {
+      img.crossOrigin = "anonymous";
+    }
+    img.onload = () => {
+      imgRef.current = img;
+      setReady(true);
+    };
+    img.onerror = () => {
+      setError("图片加载失败或受跨域限制，请改用本地上传");
+    };
     img.src = props.src;
-    return () => { img.onload = null; img.onerror = null; };
+    return () => {
+      img.onload = null;
+      img.onerror = null;
+    };
   }, [props.src]);
 
   useEffect(() => {
@@ -39,90 +72,272 @@ export function IconCropModal(props: { src: string; onClose: () => void; onDone:
     return () => document.removeEventListener("keydown", onKey, true);
   }, []);
 
-  // cover 基准：铺满输出框的最小缩放
-  const baseScale = imgRef.current ? Math.max(OUT / imgRef.current.width, OUT / imgRef.current.height) : 1;
-  const drawScale = baseScale * scale;
+  const renderToCanvas = useCallback(
+    (target: HTMLCanvasElement, size: number) => {
+      const img = imgRef.current;
+      if (!img) return;
+      const ctx = target.getContext("2d");
+      if (!ctx) return;
 
-  const paint = React.useCallback(() => {
-    const canvas = cropCanvasRef.current;
-    const img = imgRef.current;
-    if (!canvas || !img) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, OUT, OUT);
-    const w = img.width * drawScale;
-    const h = img.height * drawScale;
-    // 中心 + 偏移，clamp 保证不露底
-    const maxDx = Math.max(0, (w - OUT) / 2);
-    const maxDy = Math.max(0, (h - OUT) / 2);
-    const dx = Math.min(maxDx, Math.max(-maxDx, offset.x));
-    const dy = Math.min(maxDy, Math.max(-maxDy, offset.y));
-    ctx.drawImage(img, (OUT - w) / 2 + dx, (OUT - h) / 2 + dy, w, h);
-  }, [drawScale, offset]);
+      ctx.clearRect(0, 0, size, size);
+      if (bgColor !== "transparent") {
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, 0, size, size);
+      }
 
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const cropCanvasRef = canvasRef;
+      // 基准缩放：按 contain 铺满（允许 scale < 1 留白配底色，也支持 scale > 1 放大裁切）
+      const baseScale = Math.min(size / Math.max(1, img.width), size / Math.max(1, img.height));
+      const drawW = img.width * baseScale * scale;
+      const drawH = img.height * baseScale * scale;
+      const ratio = size / STAGE;
 
-  useEffect(() => { if (ready) paint(); }, [ready, paint]);
+      ctx.save();
+      ctx.translate(size / 2 + offset.x * ratio, size / 2 + offset.y * ratio);
+      ctx.rotate((rotation * Math.PI) / 180);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+    },
+    [bgColor, offset, rotation, scale],
+  );
+
+  useEffect(() => {
+    if (ready && canvasRef.current) {
+      renderToCanvas(canvasRef.current, STAGE);
+    }
+  }, [ready, renderToCanvas]);
 
   const onPointerDown = (e: React.PointerEvent) => {
-    dragRef.current = { x: e.clientX - offset.x, y: e.clientY - offset.y };
+    if (!ready) return;
+    dragRef.current = { startX: e.clientX, startY: e.clientY, origX: offset.x, origY: offset.y };
     setDragging(true);
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
+
   const onPointerMove = (e: React.PointerEvent) => {
     if (!dragRef.current) return;
-    setOffset({ x: e.clientX - dragRef.current.x, y: e.clientY - dragRef.current.y });
+    const maxShift = STAGE * 0.85;
+    const nx = clamp(dragRef.current.origX + (e.clientX - dragRef.current.startX), -maxShift, maxShift);
+    const ny = clamp(dragRef.current.origY + (e.clientY - dragRef.current.startY), -maxShift, maxShift);
+    setOffset({ x: nx, y: ny });
   };
-  const onPointerUp = () => { dragRef.current = null; setDragging(false); };
 
-  const done = () => {
-    const canvas = cropCanvasRef.current;
-    if (!canvas) return;
-    paint();
-    props.onDone(canvas.toDataURL("image/png"));
+  const onPointerUp = () => {
+    dragRef.current = null;
+    setDragging(false);
   };
+
+  const onWheel = (e: React.WheelEvent) => {
+    if (!ready) return;
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.1 : -0.1;
+    setScale((prev) => Number(clamp(prev + delta, MIN_SCALE, MAX_SCALE).toFixed(2)));
+  };
+
+  const handleReset = () => {
+    setScale(1);
+    setRotation(0);
+    setOffset({ x: 0, y: 0 });
+    setBgColor("transparent");
+  };
+
+  const handleDone = () => {
+    if (!ready || !imgRef.current) return;
+    const outCanvas = document.createElement("canvas");
+    outCanvas.width = OUT;
+    outCanvas.height = OUT;
+    renderToCanvas(outCanvas, OUT);
+    try {
+      const dataUrl = outCanvas.toDataURL("image/png");
+      props.onDone(dataUrl);
+    } catch {
+      setError("该外部图标不允许跨域导出，请改为本地上传或重新抓取");
+    }
+  };
+
+  const isCustomColor =
+    bgColor !== "transparent" &&
+    !WETAB_CROP_BG_PALETTE.includes(normalizeHexColor(bgColor));
 
   return (
     <div
       className="overlay overlay-sub show"
       role="dialog"
       aria-modal="true"
-      aria-label="裁剪图标"
-      onClick={(e) => { if (e.target === e.currentTarget) props.onClose(); }}
+      aria-label="图标裁剪"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) props.onClose();
+      }}
     >
-      <div className="modal narrow crop-modal">
-        <div className="modal-head">
-          <span className="t">裁剪图标</span>
-          <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}><IconX size={15} /></button>
+      <div className="modal wetab-crop-modal">
+        <div className="wetab-crop-head">
+          <span className="wetab-crop-title">图标裁剪</span>
+          <button
+            type="button"
+            className="wetab-crop-close"
+            aria-label="关闭裁剪弹窗"
+            onClick={props.onClose}
+          >
+            <IconX size={15} />
+          </button>
         </div>
-        {error ? <div className="formerr" style={{ marginTop: 12 }}>{error}</div> : (
+
+        {error ? (
+          <div className="formerr" role="alert" style={{ marginTop: 12 }}>
+            {error}
+          </div>
+        ) : (
           <>
-            <div className="crop-stage" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={onPointerUp}>
-              <canvas ref={canvasRef} width={OUT} height={OUT} style={{ touchAction: "none", cursor: dragging ? "grabbing" : "grab", borderRadius: 8 }} />
-            </div>
-            <div className="field" style={{ marginTop: 12 }}>
-              <label>缩放 {scale.toFixed(2)}×</label>
-              <Slider
-                min={1}
-                max={4}
-                step={0.05}
-                value={scale}
-                onChange={(v) => setScale(v)}
+            <div
+              className="wetab-crop-stage"
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerCancel={onPointerUp}
+              onWheel={onWheel}
+              title="拖拽移动画面，滚轮缩放"
+            >
+              <canvas
+                ref={canvasRef}
+                width={STAGE}
+                height={STAGE}
+                className="wetab-crop-canvas"
+                style={{ cursor: dragging ? "grabbing" : "grab" }}
               />
+              {!ready && (
+                <div className="wetab-crop-loading" role="status" aria-live="polite">
+                  正在载入图标…
+                </div>
+              )}
             </div>
-            <div className="formhint">拖动画面调整位置；输出 96×96</div>
-            <div className="formfoot">
-              <Button
-                style={{ marginRight: "auto" }}
-                disabled={scale === 1 && offset.x === 0 && offset.y === 0}
-                onClick={() => { setScale(1); setOffset({ x: 0, y: 0 }); }}
+
+            {/* WeTab 工具条：左旋 / 右旋 / 重置 / 缩小 / 放大 */}
+            <div className="wetab-crop-tools" role="toolbar" aria-label="裁剪控制">
+              <div className="wetab-crop-toolgroup">
+                <button
+                  type="button"
+                  className="wetab-tool-btn"
+                  title="向左旋转 90°"
+                  aria-label="向左旋转 90°"
+                  disabled={!ready}
+                  onClick={() => setRotation((r) => (r - 90 + 360) % 360)}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                    <path d="M3 3v5h5" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="wetab-tool-btn"
+                  title="向右旋转 90°"
+                  aria-label="向右旋转 90°"
+                  disabled={!ready}
+                  onClick={() => setRotation((r) => (r + 90) % 360)}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+                    <path d="M21 3v5h-5" />
+                  </svg>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                className="wetab-tool-btn"
+                title="重置位置与缩放"
+                aria-label="重置"
+                disabled={!ready}
+                onClick={handleReset}
               >
-                重置
-              </Button>
-              <Button onClick={props.onClose}>取消</Button>
-              <Button type="primary" disabled={!ready} onClick={done}>使用此图标</Button>
+                <IconRefresh size={15} />
+              </button>
+
+              <div className="wetab-crop-toolgroup">
+                <button
+                  type="button"
+                  className="wetab-tool-btn"
+                  title="缩小（可增加四周留白）"
+                  aria-label="缩小"
+                  disabled={!ready || scale <= MIN_SCALE}
+                  onClick={() => setScale((s) => Number(clamp(s - 0.12, MIN_SCALE, MAX_SCALE).toFixed(2)))}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7.5" />
+                    <path d="m20.5 20.5-4.3-4.3M8 11h6" />
+                  </svg>
+                </button>
+                <span className="wetab-crop-scale" aria-live="polite">
+                  {Math.round(scale * 100)}%
+                </span>
+                <button
+                  type="button"
+                  className="wetab-tool-btn"
+                  title="放大"
+                  aria-label="放大"
+                  disabled={!ready || scale >= MAX_SCALE}
+                  onClick={() => setScale((s) => Number(clamp(s + 0.12, MIN_SCALE, MAX_SCALE).toFixed(2)))}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7.5" />
+                    <path d="m20.5 20.5-4.3-4.3M11 8v6M8 11h6" />
+                  </svg>
+                </button>
+              </div>
             </div>
+
+            {/* WeTab 2 行 × 10 列背景底色板（含透明底 + 18 色 + 自定义取色轮） */}
+            <div className="wetab-swatch-grid" role="radiogroup" aria-label="背景底色">
+              {WETAB_CROP_BG_PALETTE.map((swatch) => {
+                const isTransparent = swatch === "transparent";
+                const active = isTransparent
+                  ? bgColor === "transparent"
+                  : bgColor !== "transparent" && normalizeHexColor(bgColor) === swatch;
+                const isLight = swatch === "#ffffff";
+                return (
+                  <button
+                    key={swatch}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={isTransparent ? "透明背景" : `背景色 ${swatch}`}
+                    title={isTransparent ? "透明背景" : swatch}
+                    className={`wetab-swatch${isTransparent ? " is-transparent" : ""}${isLight ? " is-light" : ""}${active ? " active" : ""}`}
+                    style={isTransparent ? undefined : { background: swatch }}
+                    onClick={() => setBgColor(swatch)}
+                  />
+                );
+              })}
+              <button
+                type="button"
+                className={`wetab-swatch is-rainbow${isCustomColor ? " active" : ""}`}
+                title="自定义背景颜色"
+                aria-label="自定义背景颜色"
+                onClick={() => colorInputRef.current?.click()}
+              >
+                <input
+                  ref={colorInputRef}
+                  type="color"
+                  className="wetab-color-native"
+                  aria-label="选择自定义背景颜色"
+                  value={bgColor === "transparent" ? "#3864ff" : normalizeHexColor(bgColor)}
+                  onChange={(e) => setBgColor(normalizeHexColor(e.target.value))}
+                />
+              </button>
+            </div>
+
+            <Button
+              type="primary"
+              block
+              size="large"
+              autoInsertSpace={false}
+              disabled={!ready}
+              className="wetab-crop-submit"
+              onClick={handleDone}
+            >
+              完成
+            </Button>
           </>
         )}
       </div>

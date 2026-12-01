@@ -4,6 +4,7 @@ import { IconBlock } from "./IconBlock";
 import { useStore } from "../state/store";
 import { recordVisit } from "../lib/storage";
 import { resolveFolderGridColumns } from "../lib/navInteraction";
+import { resolveServiceUrl } from "../lib/networkMode";
 import type { ServiceItem, ServiceStatus } from "../types";
 
 type StatusInfo = Omit<ServiceStatus, "name">;
@@ -43,7 +44,9 @@ export function ServiceCard(props: {
   style?: React.CSSProperties;
 }) {
   const { item, status } = props;
-  const { admin } = useStore();
+  const { admin, config, previewSite, effectiveNet } = useStore();
+  const isLan = effectiveNet === "lan";
+  const openSameTab = (previewSite?.iconOpenMode ?? config.site.iconOpenMode) === "same_tab";
   const folder = isFolder(item);
   const [popupOpen, setPopupOpen] = useState(false);
 
@@ -85,7 +88,7 @@ export function ServiceCard(props: {
           <span className="ico-wrap">
             <span className="folder-thumb">
               {kids.map((k) => (
-                <IconBlock className="mini-ico" key={k.id} url={k.url} name={k.name} icon={k.icon} size={15} />
+                <IconBlock className="mini-ico" key={k.id} url={k.url || k.lanUrl || ""} name={k.name} icon={k.icon} size={15} />
               ))}
               {(item.children || []).length === 0 && <span className="mini-ico empty"><IconEdit size={14} /></span>}
             </span>
@@ -139,21 +142,24 @@ export function ServiceCard(props: {
     }
   }
   const stateCls = dotCls === "off" ? "bad" : dotCls === "warn" ? "slowish" : "ok";
+  const targetUrl = resolveServiceUrl(item, isLan);
+  const hasBothUrls = Boolean(item.url.trim() && item.lanUrl?.trim() && item.url.trim() !== item.lanUrl.trim());
+  const netHint = hasBothUrls ? (isLan ? "当前内网" : "当前外网") : "";
 
   return (
     <a
       className={`card wetab-icon enter state-${stateCls}${dotCls === "off" ? " bad" : ""}`}
       style={props.style}
-      href={item.url}
-      target="_blank"
-      rel="noopener noreferrer"
+      href={targetUrl}
+      target={openSameTab ? "_self" : "_blank"}
+      rel={openSameTab ? undefined : "noopener noreferrer"}
       onClick={onClick}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); props.onContext?.(e, item); }}
       aria-label={`${item.name}${item.desc ? "，" + item.desc : ""}`}
-      title={[item.name, item.desc, statTxt].filter(Boolean).join(" · ")}
+      title={[item.name, item.desc, statTxt, netHint].filter(Boolean).join(" · ")}
     >
       <span className="ico-wrap">
-        <IconBlock className="ico-block" url={item.url} name={item.name} icon={item.icon} size={26} />
+        <IconBlock className="ico-block" url={item.url || item.lanUrl || ""} name={item.name} icon={item.icon} size={26} />
         {item.check && (
           <span className={`badge-dot dot ${dotCls}`} title={statTxt} aria-hidden="true" />
         )}
@@ -184,6 +190,9 @@ export function FolderPopup(props: {
   onReorder?: (folderId: string, fromIdx: number, toIdx: number) => void;
   onRenameFolder?: (folderId: string, nextName: string) => void;
 }) {
+  const { config, previewSite, effectiveNet } = useStore();
+  const isLan = effectiveNet === "lan";
+  const openSameTab = (previewSite?.iconOpenMode ?? config.site.iconOpenMode) === "same_tab";
   const kids = props.item.children || [];
   const boxRef = useRef<HTMLDivElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
@@ -397,9 +406,9 @@ export function FolderPopup(props: {
                     key={k.id}
                     data-folder-idx={idx}
                     className={`folder-item${off ? " bad" : ""}${isDropTarget ? " drop-target" : ""}`}
-                    href={k.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href={resolveServiceUrl(k, isLan)}
+                    target={openSameTab ? "_self" : "_blank"}
+                    rel={openSameTab ? undefined : "noopener noreferrer"}
                     onPointerDown={(e) => startChildPointer(e, k, idx)}
                     onClick={(e) => {
                       if (props.admin || suppressClickRef.current) { e.preventDefault(); return; }
@@ -413,7 +422,7 @@ export function FolderPopup(props: {
                     }}
                   >
                     <span className="folder-ico-wrap">
-                      <IconBlock className={`folder-ico${off ? " off" : ""}`} url={k.url} name={k.name} icon={k.icon} size={26} />
+                      <IconBlock className={`folder-ico${off ? " off" : ""}`} url={k.url || k.lanUrl || ""} name={k.name} icon={k.icon} size={26} />
                       {k.check && <span className={`badge-dot dot ${dotCls}`} aria-hidden="true" />}
                     </span>
                     <span className="name">{k.name}</span>
@@ -435,9 +444,9 @@ export function FolderPopup(props: {
               filter: "drop-shadow(0 16px 32px rgba(0, 0, 0, 0.45))",
             }}
           >
-            <div className="folder-item">
+            <div className="folder-item folder-drag-ghost">
               <span className="folder-ico-wrap">
-                <IconBlock className="folder-ico" url={kids[draggingIdx].url} name={kids[draggingIdx].name} icon={kids[draggingIdx].icon} size={26} />
+                <IconBlock className="folder-ico" url={kids[draggingIdx].url || kids[draggingIdx].lanUrl || ""} name={kids[draggingIdx].name} icon={kids[draggingIdx].icon} size={26} />
               </span>
               <span className="name">{kids[draggingIdx].name}</span>
             </div>

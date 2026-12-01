@@ -71,17 +71,24 @@ export function AlertsDrawer(props: { open: boolean; onClose: () => void }) {
           <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}><IconX size={15} /></button>
         </div>
         <div className="dbody">
+          <div className="group-head alert-section-head">
+            <span className="title">活动告警</span>
+            {active.length > 0 && <span className="count">{active.length}</span>}
+          </div>
           {active.length === 0 ? (
             <div className="empty">当前没有活动告警</div>
           ) : (
             active.map((a) => <Row key={`${a.id}-${a.last_seen}`} a={a} />)
           )}
-          <div className="group-head" style={{ marginTop: 20 }}>
-            <span className="title" style={{ fontSize: 14 }}>已恢复历史</span>
+          <div className="group-head alert-section-head" style={{ marginTop: 22 }}>
+            <span className="title">已恢复历史</span>
             {hist && resolvedHist.length > 0 && <span className="count">{resolvedHist.length}</span>}
           </div>
           {!hist ? (
-            <div className="skel" style={{ height: 80 }} />
+            <>
+              <div className="skel alert-skel" />
+              <div className="skel alert-skel" />
+            </>
           ) : resolvedHist.length === 0 ? (
             <div className="empty">暂无已恢复的历史记录</div>
           ) : (
@@ -94,15 +101,24 @@ export function AlertsDrawer(props: { open: boolean; onClose: () => void }) {
 }
 
 function Row({ a, resolved }: { a: AlertItem; resolved?: boolean }) {
+  const isCrit = a.severity === "critical";
+  const durMs = Math.max(0, (a.resolved_at ?? a.last_seen) - a.first_seen);
+  const statusLabel = resolved ? "已恢复" : isCrit ? "严重 · 进行中" : "警告 · 进行中";
+
   return (
-    <div className={`alert-item ${a.severity === "critical" ? "crit" : "warn"}${resolved ? " resolved" : ""}`}>
-      <span className="sev" />
-      <div style={{ minWidth: 0, flex: 1 }}>
-        <div className="msg">{a.message}</div>
-        <div className="meta">
-          <span className="dev">{a.device}</span> · {fmtTime(a.first_seen)} 起 · 持续 {fmtDur((a.resolved_at ?? a.last_seen) - a.first_seen)}
-          {resolved && a.resolved_at ? ` · ${fmtTime(a.resolved_at)} 已恢复` : " · 进行中"}
+    <div className={`alert-item ${isCrit ? "crit" : "warn"}${resolved ? " resolved" : ""}`}>
+      <div className="alert-head">
+        <div className="alert-head-left">
+          <span className="sev" aria-hidden="true" />
+          <span className="alert-dev" title={a.device}>{a.device}</span>
         </div>
+        <span className="alert-status">{statusLabel}</span>
+      </div>
+      <div className="alert-msg">{a.message}</div>
+      <div className="alert-meta">
+        <span>开始 {fmtTime(a.first_seen)}</span>
+        <span>持续 {fmtDur(durMs)}</span>
+        {resolved && a.resolved_at ? <span>恢复 {fmtTime(a.resolved_at)}</span> : null}
       </div>
     </div>
   );

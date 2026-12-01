@@ -17,7 +17,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  session: () => req<{ authenticated: boolean; username?: string | null; role?: string | null; collectorConfigured: boolean }>("/api/session"),
+  session: () => req<{ authenticated: boolean; username?: string | null; role?: string | null; collectorConfigured: boolean; inLanHint?: boolean }>("/api/session"),
   getConfig: () => req<{ config: import("../types").NavConfig; authenticated: boolean }>("/api/config"),
   putConfig: (config: import("../types").NavConfig) =>
     req<{ ok: true; version: number }>("/api/config", { method: "PUT", body: JSON.stringify({ config }) }),
@@ -260,10 +260,20 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ icons }),
     }),
-  fetchFavicon: (url: string) =>
-    req<{ ok: true; host: string; mime_type: string; dataUrl: string }>(
-      `/api/favicon?url=${encodeURIComponent(url)}`,
-    ),
+  fetchFavicon: (url: string, signalOrOpts?: AbortSignal | { signal?: AbortSignal; all?: boolean }) => {
+    const opts =
+      signalOrOpts && typeof signalOrOpts === "object" && "aborted" in signalOrOpts
+        ? { signal: signalOrOpts as AbortSignal, all: false }
+        : (signalOrOpts as { signal?: AbortSignal; all?: boolean } | undefined) || {};
+    const qs = `url=${encodeURIComponent(url)}${opts.all ? "&all=1" : ""}`;
+    return req<{
+      ok: true;
+      host: string;
+      mime_type: string;
+      dataUrl: string;
+      candidates?: { label: string; mime_type: string; dataUrl: string }[];
+    }>(`/api/favicon?${qs}`, opts.signal ? { signal: opts.signal } : undefined);
+  },
 };
 
 export function isUnauthorized(e: unknown): boolean {

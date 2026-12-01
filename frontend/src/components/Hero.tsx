@@ -32,7 +32,8 @@ export function Hero(props: {
   onEngineChange?: (engine: SearchEngine | null) => void;
   onWebSearch?: (query: string, engine: SearchEngine) => void;
 }) {
-  const { config } = useStore();
+  const { config, effectiveNet } = useStore();
+  const isLan = effectiveNet === "lan";
   const q = props.query;
   const engines = useMemo(() => config.search.engines, [config.search.engines]);
 
@@ -159,8 +160,8 @@ export function Hero(props: {
   };
 
   const enterAction = useMemo(
-    () => resolveSearchAction(q, props.filtered, activeEngine?.name || ""),
-    [q, props.filtered, activeEngine?.name],
+    () => resolveSearchAction(q, props.filtered, activeEngine?.name || "", isLan),
+    [q, props.filtered, activeEngine?.name, isLan],
   );
 
   const submitSearch = () => {

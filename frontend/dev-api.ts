@@ -200,6 +200,7 @@ export function devApiPlugin(): Plugin {
               username: authed ? currentUser.username : null,
               role: authed ? currentUser.role : null,
               collectorConfigured: false,
+              inLanHint: false,
             });
           }
 
@@ -367,20 +368,85 @@ export function devApiPlugin(): Plugin {
           }
 
           if (pathname === "/api/favicon" && method === "GET") {
-            const rawTarget = url.searchParams.get("url") || "";
+            const rawTarget = (url.searchParams.get("url") || url.searchParams.get("domain") || "").trim();
+            const fetchAll = url.searchParams.get("all") === "1";
             try {
-              const target = new URL(rawTarget.startsWith("http") ? rawTarget : `https://${rawTarget}`);
-              const iconUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(target.hostname)}&sz=128`;
-              const r = await fetch(iconUrl, { signal: AbortSignal.timeout(5000) });
-              if (!r.ok) return sendJson(res, 502, { error: "图标抓取失败" });
-              const buf = Buffer.from(await r.arrayBuffer());
-              const mime = r.headers.get("content-type") || "image/png";
-              return sendJson(res, 200, {
-                ok: true,
-                host: target.hostname,
-                mime_type: mime,
-                dataUrl: `data:${mime};base64,${buf.toString("base64")}`,
-              });
+              const target = new URL(/^https?:\/\//i.test(rawTarget) ? rawTarget : `https://${rawTarget}`);
+              const host = target.hostname.toLowerCase().replace(/\.+$/, "");
+              const isPrivate =
+                !host ||
+                !host.includes(".") ||
+                /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) ||
+                host === "localhost" ||
+                /\.(local|lan|home|internal|arpa|localhost)$/.test(host);
+              if (isPrivate) {
+                return sendJson(res, 400, { error: "请输入有效的公网网址或域名（不支持内网地址）" });
+              }
+              const bareHost = host.startsWith("www.") ? host.slice(4) : host;
+              const sources: { label: string; url: string }[] = [];
+              const seenUp = new Set<string>();
+              const addSrc = (label: string, u2: string) => {
+                if (seenUp.has(u2)) return;
+                seenUp.add(u2);
+                sources.push({ label, url: u2 });
+              };
+              addSrc("Google", `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`);
+              if (bareHost !== host) {
+                addSrc("Google", `https://www.google.com/s2/favicons?domain=${encodeURIComponent(bareHost)}&sz=128`);
+              }
+              addSrc("DuckDuckGo", `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico`);
+              addSrc("站点图标", `https://${host}/favicon.ico`);
+              if (fetchAll) {
+                addSrc("Apple Touch", `https://${host}/apple-touch-icon.png`);
+              }
+
+              const pullOne = async (src: { label: string; url: string }) => {
+                const r = await fetch(src.url, {
+                  headers: { "user-agent": "MyNav-FaviconFetch/1.0" },
+                  signal: AbortSignal.timeout(4000),
+                });
+                if (r.status !== 200) return null;
+                const rawCt = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+                if (!rawCt.startsWith("image/") && rawCt !== "application/octet-stream") return null;
+                const buf = Buffer.from(await r.arrayBuffer());
+                if (buf.byteLength < 64 || buf.byteLength > 128 * 1024) return null;
+                const mime = rawCt.startsWith("image/") ? rawCt : "image/x-icon";
+                return { label: src.label, mime_type: mime, dataUrl: `data:${mime};base64,${buf.toString("base64")}` };
+              };
+
+              if (fetchAll) {
+                const settled = await Promise.allSettled(sources.slice(0, 4).map((s) => pullOne(s)));
+                const seenData = new Set<string>();
+                const results: { label: string; mime_type: string; dataUrl: string }[] = [];
+                for (const item of settled) {
+                  if (item.status !== "fulfilled" || !item.value) continue;
+                  if (seenData.has(item.value.dataUrl)) continue;
+                  seenData.add(item.value.dataUrl);
+                  results.push(item.value);
+                }
+                if (results.length > 0) {
+                  return sendJson(res, 200, {
+                    ok: true,
+                    host,
+                    mime_type: results[0].mime_type,
+                    dataUrl: results[0].dataUrl,
+                    candidates: results,
+                  });
+                }
+                return sendJson(res, 404, { error: `未能从 ${host} 抓取到图标，请改用纯色图标或本地上传` });
+              }
+
+              for (const src of sources) {
+                try {
+                  const hit = await pullOne(src);
+                  if (hit) {
+                    return sendJson(res, 200, { ok: true, host, mime_type: hit.mime_type, dataUrl: hit.dataUrl });
+                  }
+                } catch {
+                  /* try next candidate */
+                }
+              }
+              return sendJson(res, 404, { error: `未能从 ${host} 抓取到图标，请改用本地上传裁剪` });
             } catch {
               return sendJson(res, 400, { error: "无效网址或图标抓取失败" });
             }

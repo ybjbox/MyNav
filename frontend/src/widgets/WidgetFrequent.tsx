@@ -3,11 +3,13 @@ import { useEffect, useMemo, useState } from "react";
 import { IconBlock } from "../components/IconBlock";
 import { IconFlame } from "../components/icons";
 import { loadVisits, recordVisit, VISITS_EVENT } from "../lib/storage";
+import { resolveServiceUrl } from "../lib/networkMode";
 import { useStore } from "../state/store";
 import type { WidgetProps } from "./registry";
 
 export function WidgetFrequent(_props: WidgetProps) {
-  const { config } = useStore();
+  const { config, effectiveNet } = useStore();
+  const isLan = effectiveNet === "lan";
   const [visitsTick, setVisitsTick] = useState(0);
 
   useEffect(() => {
@@ -24,14 +26,14 @@ export function WidgetFrequent(_props: WidgetProps) {
   const visits = useMemo(() => loadVisits(), [config.version, visitsTick]);
 
   const items = useMemo(() => {
-    const all: { id: string; name: string; url: string; icon?: string; count: number; last: number }[] = [];
+    const all: { id: string; name: string; url: string; lanUrl?: string; icon?: string; count: number; last: number }[] = [];
     const seen = new Set<string>();
-    const collect = (s: { id: string; name: string; url: string; icon?: string }) => {
+    const collect = (s: { id: string; name: string; url: string; lanUrl?: string; icon?: string }) => {
       if (seen.has(s.id)) return;
       const v = visits[s.id];
       if (v && v.count > 0) {
         seen.add(s.id);
-        all.push({ id: s.id, name: s.name, url: s.url, icon: s.icon, count: v.count, last: v.last });
+        all.push({ id: s.id, name: s.name, url: s.url, lanUrl: s.lanUrl, icon: s.icon, count: v.count, last: v.last });
       }
     };
     for (const g of config.groups) {
@@ -47,14 +49,14 @@ export function WidgetFrequent(_props: WidgetProps) {
     if (sorted.length >= 2) return { list: sorted, fallback: false };
 
     // 暂无足够点击记录时，按分组顺序收集最多 12 个站点（2×2 / 4×2 饱满，1×1 / 2×1 由容器高度自然裁剪/滚动）
-    const defaults: { id: string; name: string; url: string; icon?: string; count: number; last: number }[] = [];
+    const defaults: { id: string; name: string; url: string; lanUrl?: string; icon?: string; count: number; last: number }[] = [];
     const defSeen = new Set<string>();
     for (const g of config.groups) {
       for (const s of g.services) {
         if (Array.isArray(s.children)) continue;
         if (defSeen.has(s.id)) continue;
         defSeen.add(s.id);
-        defaults.push({ id: s.id, name: s.name, url: s.url, icon: s.icon, count: 0, last: 0 });
+        defaults.push({ id: s.id, name: s.name, url: s.url, lanUrl: s.lanUrl, icon: s.icon, count: 0, last: 0 });
         if (defaults.length >= 12) break;
       }
       if (defaults.length >= 12) break;
@@ -81,14 +83,14 @@ export function WidgetFrequent(_props: WidgetProps) {
           {items.list.map((t) => (
             <a
               key={t.id}
-              href={t.url}
+              href={resolveServiceUrl(t, isLan)}
               target="_blank"
               rel="noopener noreferrer"
               className="wf-item"
               onClick={() => recordVisit(t.id)}
               title={t.count > 0 ? `${t.name} · 已访问 ${t.count} 次` : t.name}
             >
-              <IconBlock className="ico-block wf-ico" url={t.url} name={t.name} icon={t.icon} size={22} />
+              <IconBlock className="ico-block wf-ico" url={t.url || t.lanUrl || ""} name={t.name} icon={t.icon} size={22} />
               <span className="wf-name">{t.name}</span>
             </a>
           ))}

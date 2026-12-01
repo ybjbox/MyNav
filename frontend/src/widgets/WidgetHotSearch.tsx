@@ -38,14 +38,41 @@ function rankColor(rank: number): string {
   return "#94a3b8";
 }
 
+function loadSavedHotSource(key: string): HotSource | null {
+  try {
+    const v = localStorage.getItem(key);
+    return isValidSource(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveHotSource(key: string, src: HotSource): void {
+  try {
+    localStorage.setItem(key, src);
+  } catch {
+    /* 忽略隐私模式或配额异常 */
+  }
+}
+
 export function WidgetHotSearch({ inst, data }: WidgetProps) {
+  const storageKey = `nav:hotsearch:source:${inst?.id || "default"}`;
   const initSrc = data?.source ?? inst?.data?.source;
-  const [source, setSource] = useState<HotSource>(isValidSource(initSrc) ? initSrc : "baidu");
+  const [source, setSourceState] = useState<HotSource>(() => {
+    const saved = loadSavedHotSource(storageKey);
+    if (saved) return saved;
+    return isValidSource(initSrc) ? initSrc : "baidu";
+  });
   const [resp, setResp] = useState<HotResp | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const reqIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+
+  const setSource = useCallback((next: HotSource) => {
+    setSourceState(next);
+    saveHotSource(storageKey, next);
+  }, [storageKey]);
 
   const load = useCallback(async (src: HotSource) => {
     abortRef.current?.abort();

@@ -18,7 +18,7 @@ import type { SettingsTab } from "./components/SettingsDrawer";
 import type { GroupDialogState } from "./components/GroupModal";
 import {
   IconGrip, IconPlus, IconEdit, IconCheck, IconActivity, IconExternalLink,
-  IconCopy, IconFolder, IconMore, IconSearch, IconWarn, IconX,
+  IconCopy, IconFolder, IconMore, IconSearch, IconTrash, IconWarn, IconX,
 } from "./components/icons";
 
 const LazyAntdShell = lazy(() => import("./components/AntdShell"));
@@ -32,6 +32,7 @@ const LazyAiDiagnoseModal = lazy(() => import("./components/AiDiagnoseModal").th
 import { widgetRegistry } from "./widgets/registry";
 import { cloneConfig, newId } from "./lib/defaultConfig";
 import { resolveSearchAction } from "./lib/navInteraction";
+import { describeNetworkSource, resolveAltServiceUrl, resolveServiceUrl } from "./lib/networkMode";
 import { addSearchHistory } from "./lib/storage";
 import type { Group, ServiceItem, NavConfig, SearchEngine, ServiceStatus, WidgetInstance, WidgetSize, WidgetType } from "./types";
 
@@ -46,7 +47,8 @@ export default function App() {
 }
 
 function AppInner() {
-  const { ready, authed, config, admin, setAdmin, snapshot, saveConfig, toast } = useStore();
+  const { ready, authed, config, admin, setAdmin, snapshot, saveConfig, toast, effectiveNet, networkPref, setNetworkPref, netSource, netDetecting } = useStore();
+  const isLan = effectiveNet === "lan";
   const [loginOpen, setLoginOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [alertsEverOpened, setAlertsEverOpened] = useState(false);
@@ -61,6 +63,7 @@ function AppInner() {
   const [activeEngine, setActiveEngine] = useState<SearchEngine | null>(null);
   const [activeTab, setActiveTab] = useState<string>("home");
   const pendingEditRef = React.useRef(false);
+  const pendingEditTargetRef = React.useRef<{ groupId: string; item: ServiceItem | null; parentFolderId?: string } | null>(null);
 
   const openAlerts = useCallback(() => {
     setAlertsEverOpened(true);
@@ -71,6 +74,11 @@ function AppInner() {
     if (authed && pendingEditRef.current) {
       pendingEditRef.current = false;
       setAdmin(true);
+    }
+    if (authed && pendingEditTargetRef.current) {
+      const target = pendingEditTargetRef.current;
+      pendingEditTargetRef.current = null;
+      setEditing(target);
     }
   }, [authed, setAdmin]);
 
@@ -108,8 +116,13 @@ function AppInner() {
     const folder = isFolder(item);
     const items: MenuItem[] = [];
     if (!folder) {
-      items.push({ key: 'open', label: '新标签打开', icon: <IconExternalLink size={13} />, onSelect: () => window.open(item.url, '_blank', 'noopener') });
-      items.push({ key: 'copy', label: '复制链接', icon: <IconCopy size={13} />, onSelect: () => { navigator.clipboard.writeText(item.url).catch(() => {}); toast('链接已复制'); } });
+      const primaryUrl = resolveServiceUrl(item, isLan);
+      const alt = resolveAltServiceUrl(item, isLan);
+      items.push({ key: 'open', label: '新标签打开', icon: <IconExternalLink size={13} />, onSelect: () => window.open(primaryUrl, '_blank', 'noopener') });
+      if (alt) {
+        items.push({ key: 'open-alt', label: `用${alt.targetLabel}地址打开`, icon: <IconExternalLink size={13} />, onSelect: () => window.open(alt.url, '_blank', 'noopener') });
+      }
+      items.push({ key: 'copy', label: '复制链接', icon: <IconCopy size={13} />, onSelect: () => { navigator.clipboard.writeText(primaryUrl).catch(() => {}); toast('链接已复制'); } });
     } else {
       items.push({ key: 'openf', label: '打开文件夹', icon: <IconFolder size={13} />, onSelect: () => setFolderPopId(item.id) });
     }
@@ -118,9 +131,28 @@ function AppInner() {
       cfg.groups
         .find((g) => g.id === groupId)
         ?.services.find((sv) => sv.children?.some((c) => c.id === item.id))?.id;
-    if (draft && admin) {
-      items.push({ key: 'edit', label: '编辑', dividerBefore: true, onSelect: () => setEditing({ groupId, item, parentFolderId: resolvedParentId }) });
-      items.push({ key: 'del', label: '删除', danger: true, onSelect: () => requestDeleteService(groupId, item, resolvedParentId) });
+    items.push({
+      key: 'edit',
+      label: folder ? '编辑文件夹' : '编辑图标',
+      icon: <IconEdit size={13} />,
+      dividerBefore: true,
+      onSelect: () => {
+        if (authed) {
+          setEditing({ groupId, item, parentFolderId: resolvedParentId });
+        } else {
+          pendingEditTargetRef.current = { groupId, item, parentFolderId: resolvedParentId };
+          setLoginOpen(true);
+        }
+      },
+    });
+    if ((draft && admin) || authed) {
+      items.push({
+        key: 'del',
+        label: '删除',
+        icon: <IconTrash size={13} />,
+        danger: true,
+        onSelect: () => requestDeleteService(groupId, item, resolvedParentId),
+      });
     }
     return items;
   };
@@ -449,41 +481,49 @@ function AppInner() {
     }
   };
 
-  /* 卡片增删改 */
-  const saveService = (groupId: string, item: ServiceItem) => {
-    if (!draft) return;
-    const next = cloneConfig(draft);
+  /* 卡片增删改（管理模式下写入 draft；非管理模式已登录时直接持久化，匹配 WeTab 右键即编体验） */
+  const saveService = async (groupId: string, item: ServiceItem) => {
+    const base = draft ?? (authed ? config : null);
+    if (!base) return;
+    const next = cloneConfig(base);
     const targetGroup = next.groups.find((x) => x.id === groupId);
     if (!targetGroup) return;
     const parentFolderId = editing?.parentFolderId;
+    let updatedInFolder = false;
     if (parentFolderId) {
       const folder = targetGroup.services.find((s) => s.id === parentFolderId && Array.isArray(s.children));
       if (folder?.children) {
         const cIdx = folder.children.findIndex((c) => c.id === item.id);
         if (cIdx >= 0) {
           folder.children[cIdx] = item;
-          setDraft(next);
-          setEditing(null);
-          return;
+          updatedInFolder = true;
         }
       }
     }
-    const sameGroupIdx = targetGroup.services.findIndex((s) => s.id === item.id);
-    if (sameGroupIdx >= 0) {
-      // 同分组编辑保持原位
-      targetGroup.services[sameGroupIdx] = item;
-    } else {
-      for (const g of next.groups) {
-        g.services = g.services.filter((s) => s.id !== item.id);
+    if (!updatedInFolder) {
+      const sameGroupIdx = targetGroup.services.findIndex((s) => s.id === item.id);
+      if (sameGroupIdx >= 0) {
+        // 同分组编辑保持原位
+        targetGroup.services[sameGroupIdx] = item;
+      } else {
+        for (const g of next.groups) {
+          g.services = g.services.filter((s) => s.id !== item.id);
+        }
+        targetGroup.services.push(item);
       }
-      targetGroup.services.push(item);
     }
-    setDraft(next);
-    setEditing(null);
+    if (draft) {
+      setDraft(next);
+      setEditing(null);
+    } else {
+      await saveConfig(next);
+      setEditing(null);
+    }
   };
   const deleteService = (groupId: string, id: string, parentFolderId?: string) => {
-    if (!draft) return;
-    const next = cloneConfig(draft);
+    const base = draft ?? (authed ? config : null);
+    if (!base) return;
+    const next = cloneConfig(base);
     const g = next.groups.find((x) => x.id === groupId);
     if (!g) return;
     if (parentFolderId) {
@@ -501,7 +541,13 @@ function AppInner() {
       g.services = g.services.filter((s) => s.id !== id);
       if (folderPopId === id) setFolderPopId(null);
     }
-    setDraft(next);
+    if (draft) {
+      setDraft(next);
+    } else {
+      saveConfig(next)
+        .then(() => toast("已删除"))
+        .catch((e) => toast(`删除失败：${(e as Error).message}`, true));
+    }
   };
   const requestDeleteService = (groupId: string, item: ServiceItem, parentFolderId?: string) => {
     if (!parentFolderId && isFolder(item) && (item.children?.length || 0) > 0) {
@@ -531,8 +577,10 @@ function AppInner() {
     setGroupDialog({ mode: "add" });
   };
   const confirmGroupDialog = (name?: string) => {
-    if (!draft || !groupDialog) return;
-    const next = cloneConfig(draft);
+    if (!groupDialog) return;
+    const base = draft ?? (groupDialog.mode === "delete-folder" && authed ? config : null);
+    if (!base) return;
+    const next = cloneConfig(base);
     if (groupDialog.mode === "add" && name) {
       next.groups.push({ id: newId("g"), name, services: [] });
     } else if (groupDialog.mode === "rename" && name) {
@@ -545,6 +593,13 @@ function AppInner() {
       const g = next.groups.find((x) => x.id === groupDialog.gid);
       if (g) g.services = g.services.filter((s) => s.id !== groupDialog.itemId);
       if (folderPopId === groupDialog.itemId) setFolderPopId(null);
+      if (!draft) {
+        setGroupDialog(null);
+        saveConfig(next)
+          .then(() => toast("已删除文件夹"))
+          .catch((e) => toast(`删除失败：${(e as Error).message}`, true));
+        return;
+      }
       toast("已删除文件夹（记得保存配置）");
     }
     setDraft(next);
@@ -578,7 +633,10 @@ function AppInner() {
     if (!q) return null;
     const src = draft ?? config;
     const matchItem = (s: ServiceItem) =>
-      s.name.toLowerCase().includes(q) || (s.desc || "").toLowerCase().includes(q) || s.url.toLowerCase().includes(q);
+      s.name.toLowerCase().includes(q) ||
+      (s.desc || "").toLowerCase().includes(q) ||
+      s.url.toLowerCase().includes(q) ||
+      (s.lanUrl || "").toLowerCase().includes(q);
     const out: { group: Group; item: ServiceItem; key: string; parentFolderId?: string }[] = [];
     for (const g of src.groups) {
       for (const s of g.services) {
@@ -662,8 +720,28 @@ function AppInner() {
 
   const fallbackEngine = cfg.search.engines.find((e) => e.id === cfg.search.default) || cfg.search.engines[0] || null;
   const resolvedEngine = activeEngine || fallbackEngine;
-  const searchEnterAction = resolveSearchAction(query, flatMatches, resolvedEngine?.name || "");
+  const searchEnterAction = resolveSearchAction(query, flatMatches, resolvedEngine?.name || "", isLan);
   const stageKey = q !== "" ? "search" : activeGroup ? `group-${activeGroup.id}` : "home";
+  const netSourceLabel = describeNetworkSource(netSource);
+  const cycleNetworkMode = () => {
+    if (networkPref === "auto") {
+      if (effectiveNet === "lan") {
+        setNetworkPref("wan");
+        toast("已切换为外网地址（再次点击恢复自动）");
+      } else {
+        setNetworkPref("lan");
+        toast("已切换为内网地址（再次点击切外网）");
+      }
+      return;
+    }
+    if (networkPref === "lan") {
+      setNetworkPref("wan");
+      toast("已切换为外网地址（再次点击恢复自动）");
+      return;
+    }
+    setNetworkPref("auto");
+    toast("已恢复内外网自动识别");
+  };
   const triggerWebSearch = (raw: string, eng?: SearchEngine | null) => {
     const targetEng = eng || resolvedEngine;
     const trimmed = raw.trim();
@@ -693,6 +771,22 @@ function AppInner() {
           onSettings={() => setSettingsTab("appearance")}
           onAdd={addGroup}
         />
+
+        {!(admin && draft) && (
+          <div className="net-indicator-wrap">
+            <button
+              type="button"
+              className={`net-indicator${isLan ? " is-lan" : " is-wan"}${networkPref !== "auto" ? " is-manual" : ""}${netDetecting ? " is-detecting" : ""}`}
+              onClick={cycleNetworkMode}
+              title={`当前${isLan ? "内网" : "外网"}模式（${netSourceLabel}）· 点击切换网络模式`}
+              aria-label={`当前${isLan ? "内网" : "外网"}模式，${netSourceLabel}，点击切换`}
+            >
+              <span className="net-ind-dot" aria-hidden="true" />
+              <span className="net-ind-label">{netDetecting ? "检测中…" : isLan ? "内网模式" : "外网模式"}</span>
+              <span className="net-ind-mode">{networkPref === "auto" ? "自动" : "手动"}</span>
+            </button>
+          </div>
+        )}
 
         {!(admin && draft) && (
           <div className="edit-trigger-zone">
@@ -984,12 +1078,13 @@ function AppInner() {
                 onConfirm={confirmGroupDialog}
               />
             )}
-            {editing && draft && (
+            {editing && (draft || authed) && (
               <LazyEditServiceModal
                 initial={editing.item}
-                groups={draft.groups}
+                groups={(draft ?? config).groups}
                 groupId={editing.groupId}
                 lockTypeAndGroup={!!editing.parentFolderId}
+                directPersist={!draft}
                 onClose={() => setEditing(null)}
                 onSave={saveService}
                 onDelete={editing.item ? () => deleteService(editing.groupId, editing.item!.id, editing.parentFolderId) : undefined}

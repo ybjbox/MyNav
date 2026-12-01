@@ -1,4 +1,53 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="8" fill="#0b0f14"/>
-  <path d="M6 18h4l3-8 5 14 3-8h5" fill="none" stroke="#43e0a0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="52%" stop-color="#2D4EE0"/>
+      <stop offset="100%" stop-color="#4338CA"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx="22%" cy="18%" r="68%">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="leftBar" x1="0" y1="0" x2="0.45" y2="0.85">
+      <stop offset="0%" stop-color="#CBD5F5"/>
+      <stop offset="38%" stop-color="#F1F5FF"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <linearGradient id="rightBar" x1="1" y1="1" x2="0.45" y2="0.15">
+      <stop offset="0%" stop-color="#C7D2FE"/>
+      <stop offset="40%" stop-color="#F1F5FF"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <linearGradient id="diagBar" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F8FAFC"/>
+    </linearGradient>
+    <radialGradient id="dotGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.72"/>
+      <stop offset="55%" stop-color="#34D399" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="nShadow" x="-16%" y="-14%" width="132%" height="136%">
+      <feDropShadow dx="0" dy="2.2" stdDeviation="2.2" flood-color="#1E1B4B" flood-opacity="0.34"/>
+    </filter>
+  </defs>
+
+  <!-- 蓝紫渐变圆角底 -->
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <rect width="64" height="64" rx="16" fill="url(#sheen)"/>
+
+  <!-- 几何折带字母 N -->
+  <g filter="url(#nShadow)">
+    <!-- 左竖折带 -->
+    <polygon points="15,23.5 24.2,32.7 24.2,49.5 15,42.5" fill="url(#leftBar)"/>
+    <!-- 右竖折带 -->
+    <polygon points="39.8,16 49,23 49,42.5 39.8,33.3" fill="url(#rightBar)"/>
+    <!-- 主斜向折带（覆盖两处折痕） -->
+    <polygon points="15,23.5 22.5,16 49,42.5 41.5,50" fill="url(#diagBar)"/>
+  </g>
+
+  <!-- 右上角翠绿在线状态点 -->
+  <circle cx="50.5" cy="14" r="9.5" fill="url(#dotGlow)"/>
+  <circle cx="50.5" cy="14" r="4.5" fill="#34D399"/>
 </svg>

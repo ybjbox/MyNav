@@ -10,7 +10,7 @@ import "react-grid-layout/css/styles.css";
 
 import { manifestOf } from "./registry";
 import { IconGrip, IconPlus } from "../components/icons";
-import { widgetSizeToWH } from "../lib/widgetLayout";
+import { computeWidgetRowHeight, WIDGET_GRID_MARGIN, widgetSizeToWH } from "../lib/widgetLayout";
 import { formatWidgetSizeBadge } from "../lib/navInteraction";
 import type { WidgetInstance, WidgetSize, WidgetType } from "../types";
 
@@ -119,7 +119,7 @@ export function WidgetsSection(props: {
         const w = cols === 4
           ? Math.max(1, Math.min(4, Math.round(it.w / 2)))
           : it.w >= 4 ? 2 : 1;
-        const h = cols === 2 ? Math.min(it.h, 3) : it.h;
+        const h = cols === 2 ? Math.min(it.h, 4) : it.h;
         if (curX + w > cols) {
           curX = 0;
           curY += rowH || 2;
@@ -161,12 +161,7 @@ export function WidgetsSection(props: {
     }
   };
 
-  const colWidth = width > 0 ? (width - 14 * (activeCols - 1)) / activeCols : 116;
-  const rowHeight = activeCols === 8
-    ? Math.max(76, Math.min(96, Math.round(colWidth * 0.78)))
-    : activeCols === 4
-      ? Math.max(80, Math.min(104, Math.round(colWidth * 0.66)))
-      : Math.max(78, Math.min(96, Math.round(colWidth * 0.54)));
+  const rowHeight = computeWidgetRowHeight(width, activeCols);
 
   const canArrange = props.admin && activeCols === 8;
 
@@ -181,7 +176,7 @@ export function WidgetsSection(props: {
             breakpoints={{ lg: 820, md: 520, sm: 0 }}
             cols={{ lg: 8, md: 4, sm: 2 }}
             rowHeight={rowHeight}
-            margin={[14, 14]}
+            margin={[WIDGET_GRID_MARGIN, WIDGET_GRID_MARGIN]}
             containerPadding={[0, 0]}
             dragConfig={{
               enabled: canArrange,
@@ -269,10 +264,11 @@ export function WidgetsSection(props: {
                         borderRadius: 22,
                         overflow: "hidden",
                         position: "relative",
+                        isolation: "isolate",
+                        background: "transparent",
                         containerType: "size",
                         containerName: "wcard",
                         cursor: canArrange ? "grab" : undefined,
-                        boxShadow: "0 12px 32px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.65)",
                       }}
                     >
                       <div className="wbody" style={{ height: "100%", padding: 0 }}>

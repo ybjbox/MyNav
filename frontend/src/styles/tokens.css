@@ -54,6 +54,20 @@
   --pill-bg: rgba(255, 255, 255, 0.86);
   --pill-fg: #1c2530;
   --pill-muted: #6c7a89;
+
+  /* 文件夹统一表面（方案 A：收起态 .folder-thumb 与展开态 .folder-box 随主题统一） */
+  --folder-bg: rgba(24, 30, 42, 0.72);
+  --folder-box-bg: rgba(24, 30, 42, 0.82);
+  --folder-border: rgba(255, 255, 255, 0.16);
+  --folder-shadow: 0 8px 22px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --folder-box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+  --folder-ico-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+  --folder-fg: #f8fafc;
+  --folder-fg-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  --folder-muted: rgba(241, 245, 249, 0.72);
+  --folder-item-hover: rgba(255, 255, 255, 0.1);
+  --folder-drop-bg: rgba(255, 255, 255, 0.16);
+  --folder-dot-ring: rgba(24, 30, 42, 0.88);
 }
 
 /* 有壁纸时：玻璃面整体加厚（WeTab/Infinity 式对比度保障）+ 白玻璃卡 */
@@ -65,6 +79,11 @@ html.has-wallpaper {
   --card-glass: rgba(255, 255, 255, 0.16);
   --card-glass-strong: rgba(255, 255, 255, 0.28);
   --shadow-1: 0 2px 6px rgba(0, 0, 0, 0.28), 0 16px 40px rgba(0, 0, 0, 0.36);
+  --folder-bg: rgba(24, 30, 42, 0.82);
+  --folder-box-bg: rgba(24, 30, 42, 0.9);
+  --folder-border: rgba(255, 255, 255, 0.22);
+  --folder-shadow: 0 8px 24px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --folder-box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52);
 }
 html.has-wallpaper[data-theme="light"] {
   --card-glass: rgba(255, 255, 255, 0.6);
@@ -74,6 +93,11 @@ html.has-wallpaper[data-theme="light"] {
   --border: rgba(16, 26, 36, 0.16);
   --border-2: rgba(16, 26, 36, 0.3);
   --shadow-1: 0 2px 6px rgba(16, 26, 36, 0.12), 0 16px 40px rgba(16, 26, 36, 0.14);
+  --folder-bg: rgba(255, 255, 255, 0.84);
+  --folder-box-bg: rgba(255, 255, 255, 0.92);
+  --folder-border: rgba(255, 255, 255, 0.65);
+  --folder-shadow: 0 8px 22px rgba(16, 26, 36, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  --folder-box-shadow: 0 24px 64px rgba(16, 26, 36, 0.28);
 }
 
 /* 面板（弹层/菜单）：WeTab 式白面板，深浅主题一致 */
@@ -105,4 +129,17 @@ html[data-theme="light"] {
   --danger-dim: rgba(194, 69, 77, 0.1);
   --shadow-1: 0 1px 2px rgba(16, 26, 36, 0.08), 0 10px 28px rgba(16, 26, 36, 0.08);
   --shadow-2: 0 24px 64px rgba(16, 26, 36, 0.18);
+  --card-glass-strong: rgba(255, 255, 255, 0.9);
+  --folder-bg: rgba(255, 255, 255, 0.92);
+  --folder-box-bg: rgba(255, 255, 255, 0.94);
+  --folder-border: rgba(16, 26, 36, 0.12);
+  --folder-shadow: 0 4px 16px rgba(16, 26, 36, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --folder-box-shadow: 0 24px 64px rgba(16, 26, 36, 0.22);
+  --folder-ico-shadow: 0 6px 14px rgba(16, 26, 36, 0.14);
+  --folder-fg: #1c2530;
+  --folder-fg-shadow: none;
+  --folder-muted: #64748b;
+  --folder-item-hover: rgba(16, 26, 36, 0.06);
+  --folder-drop-bg: rgba(50, 97, 227, 0.12);
+  --folder-dot-ring: rgba(255, 255, 255, 0.96);
 }

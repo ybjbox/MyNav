@@ -28,19 +28,36 @@ export function nextWidgetSize(w: number, h: number): WidgetSize {
   return WIDGET_SIZE_ORDER[(idx + 1) % WIDGET_SIZE_ORDER.length];
 }
 
+export const WIDGET_GRID_MARGIN = 14;
+/** `.wetab-wlabel` 占位高度（margin-top 6px + 12px * 1.5 行高 ≈ 25px） */
+export const WIDGET_LABEL_HEIGHT = 25;
+
+/** 按网格宽度与列数精确求解 rowHeight，使 1×1 卡片在桌面（8列 w=2,h=2）、平板（4列 w=1,h=2）、手机（2列 w=1,h=2）下均为 1:1 宽高等距 */
+export function computeWidgetRowHeight(gridWidth: number, activeCols: 8 | 4 | 2): number {
+  const safeWidth = gridWidth > 0 ? gridWidth : activeCols === 8 ? 1100 : activeCols === 4 ? 700 : 358;
+  const colWidth = (safeWidth - WIDGET_GRID_MARGIN * (activeCols - 1)) / activeCols;
+  if (activeCols === 8) {
+    // 1×1 (w=2, h=2): 2*rowH + 14 - 25 = 2*colWidth + 14  =>  rowH = colWidth + 12.5
+    return Math.max(88, Math.min(156, Math.round(colWidth + WIDGET_LABEL_HEIGHT / 2)));
+  }
+  // 4 列平板 / 2 列手机下 1×1 派生为 (w=1, h=2): 2*rowH + 14 - 25 = colWidth  =>  rowH = (colWidth + 11) / 2
+  const delta = WIDGET_LABEL_HEIGHT - WIDGET_GRID_MARGIN;
+  return Math.max(70, Math.min(126, Math.round((colWidth + delta) / 2)));
+}
+
 /** 组件库预览区按目标尺寸计算的等比虚拟容器宽高（供 container-type: size 精准触发对应断点） */
 export function previewCanvasForSize(size: WidgetSize): { width: number; height: number; scale: number } {
   switch (size) {
     case "1x1":
-      return { width: 256, height: 186, scale: 0.72 };
+      return { width: 256, height: 256, scale: 0.62 };
     case "2x1":
-      return { width: 470, height: 184, scale: 0.56 };
+      return { width: 496, height: 248, scale: 0.52 };
     case "2x2":
-      return { width: 470, height: 350, scale: 0.39 };
+      return { width: 440, height: 440, scale: 0.36 };
     case "4x2":
-      return { width: 780, height: 340, scale: 0.34 };
+      return { width: 780, height: 390, scale: 0.32 };
     default:
-      return { width: 470, height: 184, scale: 0.56 };
+      return { width: 496, height: 248, scale: 0.52 };
   }
 }
 

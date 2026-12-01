@@ -65,15 +65,18 @@ test("computeDirtyTabs isolates dirty state per configuration tab", () => {
   const draft = cloneConfig(defaultConfig);
   assert.equal(computeDirtyTabs(draft, base).size, 0);
 
+  draft.site.iconSizePx = 72;
+  assert.deepEqual([...computeDirtyTabs(draft, base)], ["iconStyle"]);
+
   draft.site.title = "CustomNav";
-  assert.deepEqual([...computeDirtyTabs(draft, base)], ["appearance"]);
+  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["appearance", "iconStyle"]);
 
   draft.monitor.aiReasoningEffort = "low";
-  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["ai", "appearance"]);
+  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["ai", "appearance", "iconStyle"]);
 
   draft.monitor.thresholds.cpu = 75;
-  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["ai", "appearance", "monitor"]);
+  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["ai", "appearance", "iconStyle", "monitor"]);
 
   draft.search.history = !draft.search.history;
-  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["ai", "appearance", "monitor", "search"]);
+  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["ai", "appearance", "iconStyle", "monitor", "search"]);
 });

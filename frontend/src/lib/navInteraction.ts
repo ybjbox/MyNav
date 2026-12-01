@@ -38,8 +38,9 @@ export type SearchEnterAction =
 /** 统一决策搜索框按 Enter 时的真实行为与界面提示文案 */
 export function resolveSearchAction(
   rawQuery: string,
-  filtered: ReadonlyArray<{ item: { name: string; url?: string; children?: unknown[] } }> | null | undefined,
+  filtered: ReadonlyArray<{ item: { name: string; url?: string; lanUrl?: string; children?: unknown[] } }> | null | undefined,
   engineName: string,
+  isLan = false,
 ): SearchEnterAction {
   const q = rawQuery.trim();
   if (!q) {
@@ -47,11 +48,14 @@ export function resolveSearchAction(
   }
   if (filtered && filtered.length === 1) {
     const only = filtered[0].item;
-    if (only.url && !Array.isArray(only.children)) {
+    const wan = (only.url || "").trim();
+    const lan = (only.lanUrl || "").trim();
+    const targetUrl = isLan ? (lan || wan) : (wan || lan);
+    if (targetUrl && !Array.isArray(only.children)) {
       return {
         kind: "open-item",
         name: only.name,
-        url: only.url,
+        url: targetUrl,
         hint: `按 Enter 打开「${only.name}」`,
       };
     }

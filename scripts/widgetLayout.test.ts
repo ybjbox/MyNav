@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import {
   buildMonthCalendar,
   buildWeekStrip,
+  computeWidgetRowHeight,
   formatHotValue,
   nextWidgetSize,
   previewCanvasForSize,
+  WIDGET_GRID_MARGIN,
+  WIDGET_LABEL_HEIGHT,
   whToPresetSize,
   widgetSizeToWH,
 } from "../frontend/src/lib/widgetLayout";
@@ -30,16 +33,45 @@ test("whToPresetSize and nextWidgetSize cycle consistently", () => {
   assert.equal(nextWidgetSize(8, 4), "1x1");
 });
 
-test("previewCanvasForSize triggers the right container query widths/heights", () => {
+test("computeWidgetRowHeight yields true 1:1 square cards across desktop, tablet, and mobile", () => {
+  const cases: { name: string; width: number; cols: 8 | 4 | 2; wUnits: number; hUnits: number }[] = [
+    { name: "desktop-1440", width: 1100, cols: 8, wUnits: 2, hUnits: 2 },
+    { name: "desktop-1024", width: 860, cols: 8, wUnits: 2, hUnits: 2 },
+    { name: "tablet-768", width: 707, cols: 4, wUnits: 1, hUnits: 2 },
+    { name: "mobile-390", width: 358, cols: 2, wUnits: 1, hUnits: 2 },
+    { name: "mobile-360", width: 328, cols: 2, wUnits: 1, hUnits: 2 },
+  ];
+
+  for (const tc of cases) {
+    const rowH = computeWidgetRowHeight(tc.width, tc.cols);
+    const colW = (tc.width - WIDGET_GRID_MARGIN * (tc.cols - 1)) / tc.cols;
+    const cardW = tc.wUnits * colW + (tc.wUnits - 1) * WIDGET_GRID_MARGIN;
+    const cardH = tc.hUnits * rowH + (tc.hUnits - 1) * WIDGET_GRID_MARGIN - WIDGET_LABEL_HEIGHT;
+    const ratio = cardW / cardH;
+    assert.ok(
+      ratio >= 0.98 && ratio <= 1.02,
+      `${tc.name}: expected 1x1 ratio ~1.00, got ${ratio.toFixed(3)} (${cardW.toFixed(1)}x${cardH.toFixed(1)})`,
+    );
+  }
+});
+
+test("previewCanvasForSize produces true square/2:1 ratios and triggers matching container queries", () => {
   const c11 = previewCanvasForSize("1x1");
   const c21 = previewCanvasForSize("2x1");
   const c22 = previewCanvasForSize("2x2");
   const c42 = previewCanvasForSize("4x2");
 
-  assert.ok(c11.width <= 320 && c11.height >= 140);
-  assert.ok(c21.width >= 380 && c21.height <= 240);
-  assert.ok(c22.width >= 380 && c22.height >= 290);
-  assert.ok(c42.width >= 720 && c42.height >= 290);
+  assert.equal(c11.width, c11.height);
+  assert.ok(c11.width <= 320 && c11.height <= 290);
+
+  assert.equal(c21.width / c21.height, 2);
+  assert.ok(c21.width >= 330 && c21.height <= 290);
+
+  assert.equal(c22.width, c22.height);
+  assert.ok(c22.width >= 330 && c22.height >= 310);
+
+  assert.equal(c42.width / c42.height, 2);
+  assert.ok(c42.width >= 720 && c42.height >= 310);
 });
 
 test("buildMonthCalendar creates valid Monday-first grid with exact today marker", () => {

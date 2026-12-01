@@ -132,3 +132,79 @@ export function stripHtmlToPlainText(html: string): string {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
+
+/** 归一化服务卡片 URL：无协议头时自动补全 https://，拒绝非 http(s) 协议 */
+export function normalizeServiceUrl(raw: string): string | null {
+  const t = raw.trim();
+  if (!t) return null;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(t) && !/^https?:\/\//i.test(t)) return null;
+  const candidate = /^https?:\/\//i.test(t) ? t : `https://${t}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (!parsed.hostname) return null;
+    return candidate;
+  } catch {
+    return null;
+  }
+}
+
+/** 提取可公开抓取 Favicon 的域名（与 Worker 端 SSRF 规则保持一致，拦截内网 IP / 本地域名 / 无效域名） */
+export function extractPublicFaviconHost(rawUrl: string): string | null {
+  const normalized = normalizeServiceUrl(rawUrl);
+  if (!normalized || normalized.length > 512) return null;
+  let host = "";
+  try {
+    host = new URL(normalized).hostname.toLowerCase().replace(/\.+$/, "");
+  } catch {
+    return null;
+  }
+  if (!host || host.length > 253 || !host.includes(".")) return null;
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(host)) {
+    return null;
+  }
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return null;
+  if (
+    host === "localhost" ||
+    host.endsWith(".local") ||
+    host.endsWith(".lan") ||
+    host.endsWith(".home") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".arpa") ||
+    host.endsWith(".localhost")
+  ) {
+    return null;
+  }
+  const tld = host.slice(host.lastIndexOf(".") + 1);
+  if (tld.length < 2 || /^\d+$/.test(tld)) return null;
+  return host;
+}
+
+/** 判断图标字段是否仍处于未指定状态（空值或默认占位 globe） */
+export function isUnsetServiceIcon(icon?: string): boolean {
+  const s = (icon || "").trim();
+  return !s || s === "globe" || s === "glyph:globe";
+}
+
+export interface AutoFaviconDecision {
+  shouldFetch: boolean;
+  normalizedUrl: string | null;
+  host: string | null;
+}
+
+/** 判断新建服务卡片时是否应自动抓取网站 Favicon */
+export function shouldAutoFetchFavicon(opts: {
+  isNew: boolean;
+  isFolder: boolean;
+  userPickedIcon: boolean;
+  url: string;
+  hasLibraryMatch: boolean;
+}): AutoFaviconDecision {
+  const normalizedUrl = normalizeServiceUrl(opts.url);
+  const host = normalizedUrl ? extractPublicFaviconHost(normalizedUrl) : null;
+  if (!opts.isNew || opts.isFolder || opts.userPickedIcon || opts.hasLibraryMatch || !normalizedUrl || !host) {
+    return { shouldFetch: false, normalizedUrl, host };
+  }
+  return { shouldFetch: true, normalizedUrl, host };
+}
+

@@ -80,6 +80,25 @@ export async function logout(req?: Request): Promise<Response> {
   });
 }
 
+const LAN_IP_HASHES_KEY = "lan:ip_hashes";
+const LAN_IP_TTL_MS = 15 * 60 * 1000;
+
+function normalizeIpCandidate(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const ip = raw.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!ip || ip.length > 64) return null;
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip) || (/^[0-9a-f:]+$/i.test(ip) && ip.includes(":"))) {
+    return ip;
+  }
+  return null;
+}
+
+async function hashClientIp(ip: string, secret: string): Promise<string> {
+  const data = new TextEncoder().encode(`${secret || "mynav"}:lan-ip:${ip}`);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /* ---------- /api/session ---------- */
 export async function session(req: Request, env: Env): Promise<Response> {
   const { authed, username, role } = await requireAdmin(req, env);
@@ -90,7 +109,31 @@ export async function session(req: Request, env: Env): Promise<Response> {
   } catch {
     collectorConfigured = false;
   }
-  return json({ authenticated: authed, username: username || null, role: role || null, collectorConfigured });
+  let inLanHint = false;
+  if (authed) {
+    try {
+      const clientIp = normalizeIpCandidate(req.headers.get("cf-connecting-ip"));
+      if (clientIp) {
+        const raw = await env.KV.get(LAN_IP_HASHES_KEY);
+        if (raw) {
+          const store = JSON.parse(raw) as { bySource?: Record<string, { hashes?: string[]; ts?: number }> };
+          const clientHash = await hashClientIp(clientIp, env.JWT_SECRET);
+          const now = Date.now();
+          for (const rec of Object.values(store.bySource || {})) {
+            if (rec && typeof rec.ts === "number" && now - rec.ts <= LAN_IP_TTL_MS && Array.isArray(rec.hashes)) {
+              if (rec.hashes.includes(clientHash)) {
+                inLanHint = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+    } catch {
+      inLanHint = false;
+    }
+  }
+  return json({ authenticated: authed, username: username || null, role: role || null, collectorConfigured, inLanHint });
 }
 
 /* ---------- /api/account（修改当前账号名或密码，并轮换 token_version） ---------- */
@@ -172,6 +215,7 @@ function validateServiceUrls(s: Record<string, unknown>): boolean {
     return (s.children as Record<string, unknown>[]).every(validateServiceUrls);
   }
   if (s.url && !isSafeHttpUrl(s.url)) return false;
+  if (s.lanUrl && !isSafeHttpUrl(s.lanUrl)) return false;
   if (typeof s.icon === "string" && /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s.icon)) {
     if (!/^(https?:|data:image\/|brand:)/i.test(s.icon)) return false;
   }
@@ -196,12 +240,15 @@ function basicValid(c: NavConfigLike): boolean {
   }
   const wp = c.site.wallpaper;
   if (typeof wp === "string" && wp.includes(":") && !isSafeHttpUrl(wp)) return false;
+  const net = c.site.network as { probeUrl?: unknown } | undefined;
+  if (net && typeof net.probeUrl === "string" && net.probeUrl.trim() && !isSafeHttpUrl(net.probeUrl)) return false;
   return true;
 }
 
 /** 匿名访客可见的配置投影：只保留渲染导航所需字段，剔除一切密钥与内网探活目标。
  *  - site.weather 去掉 qweatherHost / qweatherKey（Key 仅 Worker 侧读取）
- *  - groups[].services[].check 整个剔除（host/port 是内网拓扑）
+ *  - site.network 去掉 probeUrl（避免暴露内网探测地址）
+ *  - groups[].services[].check 与 lanUrl 整个剔除（保护家庭内网拓扑与私网 IP）
  *  - monitor 整段剔除（含 bark.key / telegram.token / webhook.url 等通知密钥）
  *  authenticated 时返回完整 config，管理端行为不变。 */
 function publicConfigView(config: NavConfigLike): NavConfigLike {
@@ -211,12 +258,15 @@ function publicConfigView(config: NavConfigLike): NavConfigLike {
   for (const k of ["enabled", "city", "provider"]) {
     if (k in weather) safeWeather[k] = weather[k];
   }
-  // 递归剥离 check（内网探活目标 host/port），文件夹 children 一并处理
-  const stripChecks = (s: Record<string, unknown>): Record<string, unknown> => {
+  const network = (site.network || {}) as Record<string, unknown>;
+  const safeNetwork = "autoDetect" in network ? { autoDetect: Boolean(network.autoDetect) } : undefined;
+  // 递归剥离 check 与 lanUrl（内网探活目标与私网地址），文件夹 children 一并处理
+  const stripPrivateFields = (s: Record<string, unknown>): Record<string, unknown> => {
     const out = { ...s };
     delete out.check;
+    delete out.lanUrl;
     if (Array.isArray(out.children)) {
-      out.children = (out.children as Record<string, unknown>[]).map(stripChecks);
+      out.children = (out.children as Record<string, unknown>[]).map(stripPrivateFields);
     }
     return out;
   };
@@ -224,14 +274,14 @@ function publicConfigView(config: NavConfigLike): NavConfigLike {
     ? (config.groups as { services?: unknown[] }[]).map((g) => ({
         ...g,
         services: Array.isArray(g.services)
-          ? g.services.map((s) => stripChecks(s as Record<string, unknown>))
+          ? g.services.map((s) => stripPrivateFields(s as Record<string, unknown>))
           : g.services,
       }))
     : config.groups;
 
   return {
     version: config.version,
-    site: { ...site, weather: safeWeather } as Record<string, unknown>,
+    site: { ...site, weather: safeWeather, ...(safeNetwork ? { network: safeNetwork } : {}) } as Record<string, unknown>,
     privacy: config.privacy,
     search: config.search,
     groups,
@@ -312,6 +362,7 @@ export async function ingest(req: Request, env: Env): Promise<Response> {
     alerts?: { id: string; device: string; rule: string; severity: string; message: string; first_seen: number; last_seen: number }[];
     resolved_alert_ids?: string[];
     logs?: { openwrt?: unknown; openclash?: unknown; nas?: unknown };
+    wan_ips?: string[]; // 可选：采集器直连上报的家庭公网 IPv4/IPv6（用于双栈或代理分流下同出口内网识别）
   };
   try {
     const rawText = await req.text();
@@ -326,6 +377,37 @@ export async function ingest(req: Request, env: Env): Promise<Response> {
   const tsSafe = Math.abs(now - ts) > 300 ? now : ts;
   const source = typeof snap.source === "string" && /^[\w.-]{1,32}$/.test(snap.source) ? snap.source : "nas";
   const devices = Array.isArray(snap.devices) ? snap.devices.slice(0, 20) : [];
+
+  // 记录采集器出口 IP（及可选直连上报的 wan_ips）的加盐 SHA-256 哈希，用于前端内外网自动识别
+  try {
+    const candidates = new Set<string>();
+    const edgeIp = normalizeIpCandidate(req.headers.get("cf-connecting-ip"));
+    if (edgeIp) candidates.add(edgeIp);
+    if (Array.isArray(snap.wan_ips)) {
+      for (const rawIp of snap.wan_ips.slice(0, 8)) {
+        const norm = normalizeIpCandidate(rawIp);
+        if (norm) candidates.add(norm);
+      }
+    }
+    if (candidates.size > 0) {
+      const hashes = await Promise.all([...candidates].map((ip) => hashClientIp(ip, env.JWT_SECRET)));
+      const nowMs = Date.now();
+      let store: { bySource: Record<string, { hashes: string[]; ts: number }> } = { bySource: {} };
+      const existing = await env.KV.get(LAN_IP_HASHES_KEY);
+      if (existing) {
+        try {
+          const parsed = JSON.parse(existing) as { bySource?: Record<string, { hashes: string[]; ts: number }> };
+          for (const [k, rec] of Object.entries(parsed.bySource || {})) {
+            if (rec && typeof rec.ts === "number" && nowMs - rec.ts <= LAN_IP_TTL_MS && Array.isArray(rec.hashes)) {
+              store.bySource[k] = rec;
+            }
+          }
+        } catch { /* ignore */ }
+      }
+      store.bySource[source] = { hashes, ts: nowMs };
+      await env.KV.put(LAN_IP_HASHES_KEY, JSON.stringify(store), { expirationTtl: 900 });
+    }
+  } catch { /* 不影响主采集入库 */ }
 
   const stmts: D1PreparedStatement[] = [];
   const snapshotJson = JSON.stringify({ ts: tsSafe * 1000, source, devices: devices, services: snap.services || [], alerts: snap.alerts || [] });
@@ -989,30 +1071,69 @@ export async function fetchFavicon(req: Request, env: Env): Promise<Response> {
   const u = new URL(req.url);
   const host = extractPublicFaviconHost(u.searchParams.get("url") || u.searchParams.get("domain") || "");
   if (!host) return err(400, "请输入有效的公网网址或域名（不支持内网地址）");
+  const fetchAll = u.searchParams.get("all") === "1";
 
   const bareHost = host.startsWith("www.") ? host.slice(4) : host;
-  const candidates = Array.from(new Set([
-    `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`,
-    `https://www.google.com/s2/favicons?domain=${encodeURIComponent(bareHost)}&sz=128`,
-    `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico`,
-    `https://icons.duckduckgo.com/ip3/${encodeURIComponent(bareHost)}.ico`,
-    `https://${host}/favicon.ico`,
-  ]));
+  const candidateSources: { label: string; url: string }[] = [];
+  const seenUpstream = new Set<string>();
+  const addSrc = (label: string, upstream: string) => {
+    if (seenUpstream.has(upstream)) return;
+    seenUpstream.add(upstream);
+    candidateSources.push({ label, url: upstream });
+  };
+  addSrc("Google", `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`);
+  if (bareHost !== host) {
+    addSrc("Google", `https://www.google.com/s2/favicons?domain=${encodeURIComponent(bareHost)}&sz=128`);
+  }
+  addSrc("DuckDuckGo", `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico`);
+  addSrc("站点图标", `https://${host}/favicon.ico`);
+  if (fetchAll) {
+    addSrc("Apple Touch", `https://${host}/apple-touch-icon.png`);
+  }
 
-  for (const upstream of candidates) {
-    try {
-      const r = await fetch(upstream, {
-        headers: { "user-agent": "MyNav-FaviconFetch/1.0" },
-        signal: AbortSignal.timeout(4500),
+  const pullOne = async (src: { label: string; url: string }) => {
+    const r = await fetch(src.url, {
+      headers: { "user-agent": "MyNav-FaviconFetch/1.0" },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (r.status !== 200) return null;
+    const rawCt = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (!rawCt.startsWith("image/") && rawCt !== "application/octet-stream") return null;
+    const buf = await r.arrayBuffer();
+    if (buf.byteLength < 64 || buf.byteLength > 128 * 1024) return null;
+    const mime = rawCt.startsWith("image/") ? rawCt : "image/x-icon";
+    const dataUrl = `data:${mime};base64,${bytesToBase64(new Uint8Array(buf))}`;
+    return { label: src.label, mime_type: mime, dataUrl };
+  };
+
+  if (fetchAll) {
+    const settled = await Promise.allSettled(candidateSources.slice(0, 4).map((s) => pullOne(s)));
+    const seenData = new Set<string>();
+    const results: { label: string; mime_type: string; dataUrl: string }[] = [];
+    for (const item of settled) {
+      if (item.status !== "fulfilled" || !item.value) continue;
+      if (seenData.has(item.value.dataUrl)) continue;
+      seenData.add(item.value.dataUrl);
+      results.push(item.value);
+    }
+    if (results.length > 0) {
+      return json({
+        ok: true,
+        host,
+        mime_type: results[0].mime_type,
+        dataUrl: results[0].dataUrl,
+        candidates: results,
       });
-      if (r.status !== 200) continue;
-      const rawCt = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-      if (!rawCt.startsWith("image/") && rawCt !== "application/octet-stream") continue;
-      const buf = await r.arrayBuffer();
-      if (buf.byteLength < 64 || buf.byteLength > 128 * 1024) continue;
-      const mime = rawCt.startsWith("image/") ? rawCt : "image/x-icon";
-      const dataUrl = `data:${mime};base64,${bytesToBase64(new Uint8Array(buf))}`;
-      return json({ ok: true, host, mime_type: mime, dataUrl });
+    }
+    return err(404, `未能从 ${host} 抓取到图标，请改用纯色图标或本地上传`);
+  }
+
+  for (const src of candidateSources) {
+    try {
+      const hit = await pullOne(src);
+      if (hit) {
+        return json({ ok: true, host, mime_type: hit.mime_type, dataUrl: hit.dataUrl });
+      }
     } catch {
       /* 尝试下一个图标源 */
     }

@@ -1,7 +1,8 @@
 /* 设置中心纯逻辑校验与状态辅助函数（零 DOM 依赖，便于单元测试与 Cloudflare 静态打包） */
 import type { NavConfig } from "../types";
+import { resolveIconAppearance } from "./iconAppearance";
 
-export type SettingsDirtyTab = "appearance" | "search" | "monitor" | "ai";
+export type SettingsDirtyTab = "appearance" | "iconStyle" | "search" | "monitor" | "ai";
 
 export interface ImportPreviewOk {
   ok: true;
@@ -100,11 +101,26 @@ export function parseImportConfigJson(text: string): ImportPreviewResult {
 /** 计算哪些配置标签页存在未保存修改 */
 export function computeDirtyTabs(draft: NavConfig, saved: NavConfig): Set<SettingsDirtyTab> {
   const dirty = new Set<SettingsDirtyTab>();
+  const generalSite = (s: NavConfig["site"]) => ({
+    title: s.title,
+    wallpaper: s.wallpaper,
+    accent: s.accent,
+    theme: s.theme,
+    weather: s.weather,
+    frequentBar: s.frequentBar,
+    network: {
+      autoDetect: s.network?.autoDetect ?? true,
+      probeUrl: (s.network?.probeUrl || "").trim(),
+    },
+  });
   if (
-    JSON.stringify({ site: draft.site, privacy: draft.privacy })
-    !== JSON.stringify({ site: saved.site, privacy: saved.privacy })
+    JSON.stringify({ site: generalSite(draft.site), privacy: draft.privacy })
+    !== JSON.stringify({ site: generalSite(saved.site), privacy: saved.privacy })
   ) {
     dirty.add("appearance");
+  }
+  if (JSON.stringify(resolveIconAppearance(draft.site)) !== JSON.stringify(resolveIconAppearance(saved.site))) {
+    dirty.add("iconStyle");
   }
   if (JSON.stringify(draft.search) !== JSON.stringify(saved.search)) {
     dirty.add("search");

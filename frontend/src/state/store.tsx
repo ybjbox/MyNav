@@ -4,7 +4,18 @@ import { api, isUnauthorized } from "../api/client";
 import { defaultConfig, cloneConfig } from "../lib/defaultConfig";
 import { mockSnapshot } from "../lib/mock";
 import { wallpaperImage } from "../lib/wallpapers";
+import { computeIconCssVars, iconAppearanceToSitePatch, resolveIconAppearance } from "../lib/iconAppearance";
 import { refreshIconLibraryFromDb } from "../lib/iconLibrary";
+import {
+  isPrivateHostname,
+  loadNetworkPreference,
+  probeLanEndpoint,
+  resolveNetworkState,
+  saveNetworkPreference,
+  type EffectiveNetwork,
+  type NetworkDetectSource,
+  type NetworkPreference,
+} from "../lib/networkMode";
 import type { NavConfig, Snapshot, HistoryResp } from "../types";
 
 export interface Toast { id: number; text: string; err?: boolean; leaving?: boolean }
@@ -33,6 +44,12 @@ interface Store {
   toast: (text: string, err?: boolean) => void;
   dismissToast: (id: number) => void;
   toasts: Toast[];
+  networkPref: NetworkPreference;
+  setNetworkPref: (pref: NetworkPreference) => void;
+  effectiveNet: EffectiveNetwork;
+  netSource: NetworkDetectSource;
+  netDetecting: boolean;
+  recheckNetwork: () => Promise<void>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -83,6 +100,15 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [history, setHistory] = useState<Record<string, HistoryResp>>({});
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastSeq = useRef(1);
+  const [networkPref, setNetworkPrefState] = useState<NetworkPreference>(() => loadNetworkPreference());
+  const [inLanHint, setInLanHint] = useState(false);
+  const [probeHit, setProbeHit] = useState(false);
+  const [netDetecting, setNetDetecting] = useState(false);
+
+  const setNetworkPref = useCallback((pref: NetworkPreference) => {
+    setNetworkPrefState(pref);
+    saveNetworkPreference(pref);
+  }, []);
 
   const dismissToast = useCallback((id: number) => {
     setToasts((t) => t.map((x) => (x.id === id ? { ...x, leaving: true } : x)));
@@ -122,9 +148,16 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       root.style.backgroundImage = wallpaperImage(site.wallpaper);
       root.style.backgroundSize = isGridWp ? "28px 28px" : "cover";
       root.style.backgroundRepeat = isGridWp ? "repeat" : "no-repeat";
-      const icoSizes: Record<string, number> = { sm: 40, md: 48, lg: 56 };
-      root.style.setProperty("--ico-size", (icoSizes[site.iconSize || "md"] || 48) + "px");
-      root.style.setProperty("--ico-radius", (site.iconRadius ?? 12) + "px");
+      const iconApp = resolveIconAppearance(site);
+      const icoVars = computeIconCssVars(iconApp);
+      for (const [k, v] of Object.entries(icoVars)) {
+        root.style.setProperty(k, v);
+      }
+      if (iconApp.hideLabel) {
+        root.setAttribute("data-hide-ico-label", "1");
+      } else {
+        root.removeAttribute("data-hide-ico-label");
+      }
       root.style.backgroundPosition = "center";
       root.style.backgroundAttachment = "fixed";
       if (site.accent) {
@@ -162,7 +195,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         site: {
           ...defaultConfig.site,
           ...(r.config.site || {}),
+          ...iconAppearanceToSitePatch(resolveIconAppearance(r.config.site)),
           weather: { ...defaultConfig.site.weather, ...(r.config.site?.weather || {}) },
+          network: { ...defaultConfig.site.network!, ...(r.config.site?.network || {}) },
         },
         privacy: { ...defaultConfig.privacy, ...(r.config.privacy || {}) },
         search: { ...defaultConfig.search, ...(r.config.search || {}) },
@@ -185,6 +220,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         const s = await api.session();
         setCollectorConfigured(s.collectorConfigured);
         setUsername(s.username || null);
+        setInLanHint(Boolean(s.inLanHint));
       } catch (e) {
         if (!isUnauthorized(e)) console.warn(e);
         // 401 时 config 接口已返回公开配置或抛错（全站私有场景）
@@ -198,6 +234,67 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       }
     })();
   }, [loadConfig]);
+
+  const activeSite = previewSite ? { ...config.site, ...previewSite } : config.site;
+  const autoDetectEnabled = activeSite.network?.autoDetect ?? true;
+  const probeUrl = (activeSite.network?.probeUrl || "").trim();
+
+  const recheckNetwork = useCallback(async () => {
+    setNetDetecting(true);
+    try {
+      let nextHint = inLanHint;
+      try {
+        const s = await api.session();
+        nextHint = Boolean(s.inLanHint);
+        setInLanHint(nextHint);
+      } catch { /* ignore */ }
+
+      const hostname = typeof window !== "undefined" ? window.location.hostname : "";
+      if (autoDetectEnabled && !isPrivateHostname(hostname) && !nextHint && probeUrl) {
+        const hit = await probeLanEndpoint(probeUrl, 1600);
+        setProbeHit(hit);
+      } else {
+        setProbeHit(false);
+      }
+    } finally {
+      setNetDetecting(false);
+    }
+  }, [autoDetectEnabled, inLanHint, probeUrl]);
+
+  // 自动识别开启且需要探针时（非内网域名、未命中采集器出口 IP 且填了 probeUrl），执行一次客户端探针
+  useEffect(() => {
+    const hostname = typeof window !== "undefined" ? window.location.hostname : "";
+    if (!ready || networkPref !== "auto" || !autoDetectEnabled || isPrivateHostname(hostname) || inLanHint || !probeUrl) {
+      setProbeHit(false);
+      return;
+    }
+    let alive = true;
+    setNetDetecting(true);
+    probeLanEndpoint(probeUrl, 1600)
+      .then((hit) => { if (alive) setProbeHit(hit); })
+      .finally(() => { if (alive) setNetDetecting(false); });
+    return () => { alive = false; };
+  }, [ready, networkPref, autoDetectEnabled, inLanHint, probeUrl]);
+
+  // 网络恢复（如从 5G 切回家里 Wi-Fi）时自动重检一次内外网状态
+  useEffect(() => {
+    if (networkPref !== "auto" || !autoDetectEnabled) return;
+    const onOnline = () => { void recheckNetwork(); };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [networkPref, autoDetectEnabled, recheckNetwork]);
+
+  const { effective: effectiveNet, source: netSource } = useMemo(
+    () =>
+      resolveNetworkState({
+        preference: networkPref,
+        autoDetect: autoDetectEnabled,
+        hostname: typeof window !== "undefined" ? window.location.hostname : "",
+        inLanHint,
+        probeHit,
+      }),
+    [networkPref, autoDetectEnabled, inLanHint, probeHit],
+  );
 
   /* 快照轮询（登录后） */
   const refreshLatest = useCallback(async () => {
@@ -246,6 +343,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     setAuthed(true);
     setUsername(r.username || user);
     await loadConfig();
+    try {
+      const s = await api.session();
+      setInLanHint(Boolean(s.inLanHint));
+    } catch { /* ignore */ }
     await refreshLatest();
   }, [loadConfig, refreshLatest]);
 
@@ -260,6 +361,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     setAuthed(false);
     setUsername(null);
     setAdmin(false);
+    setInLanHint(false);
     setSnapshot(null);
     setDemoMode(false);
     await loadConfig();
@@ -282,9 +384,11 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       ready, authed, username, collectorConfigured, config, configIsDefault, previewSite, setPreviewSite, admin, setAdmin,
       snapshot, demoMode, history, login, logout, updateAccount, saveConfig, resetConfig,
       refreshLatest, fetchHistory, toast, dismissToast, toasts,
+      networkPref, setNetworkPref, effectiveNet, netSource, netDetecting, recheckNetwork,
     }),
     [ready, authed, username, collectorConfigured, config, configIsDefault, previewSite, admin, snapshot, demoMode, history,
-      login, logout, updateAccount, saveConfig, resetConfig, refreshLatest, fetchHistory, toast, dismissToast, toasts],
+      login, logout, updateAccount, saveConfig, resetConfig, refreshLatest, fetchHistory, toast, dismissToast, toasts,
+      networkPref, setNetworkPref, effectiveNet, netSource, netDetecting, recheckNetwork],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -1,9 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  extractPublicFaviconHost,
   fitPreviewScale,
   initTcpCheckFromUrl,
+  isUnsetServiceIcon,
+  normalizeServiceUrl,
   restorePomodoroState,
+  shouldAutoFetchFavicon,
   stripHtmlToPlainText,
   validateTcpCheck,
 } from "../frontend/src/lib/modalHelpers.ts";
@@ -108,3 +112,96 @@ test("stripHtmlToPlainText extracts readable text and decodes common HTML entiti
   assert.equal(stripHtmlToPlainText("<p><br></p>"), "");
   assert.equal(stripHtmlToPlainText(""), "");
 });
+
+test("normalizeServiceUrl and extractPublicFaviconHost allow public web URLs and block private/invalid ones", () => {
+  assert.equal(normalizeServiceUrl("vercel.com"), "https://vercel.com");
+  assert.equal(normalizeServiceUrl("http://nas.local:8096"), "http://nas.local:8096");
+  assert.equal(normalizeServiceUrl("javascript:alert(1)"), null);
+  assert.equal(normalizeServiceUrl("   "), null);
+
+  assert.equal(extractPublicFaviconHost("https://docs.cloudflare.com/workers"), "docs.cloudflare.com");
+  assert.equal(extractPublicFaviconHost("linear.app"), "linear.app");
+  assert.equal(extractPublicFaviconHost("http://192.168.1.2:8096"), null);
+  assert.equal(extractPublicFaviconHost("http://localhost:3000"), null);
+  assert.equal(extractPublicFaviconHost("http://nas.local:5666"), null);
+  assert.equal(extractPublicFaviconHost("http://router.lan"), null);
+  assert.equal(extractPublicFaviconHost("intranet"), null);
+});
+
+test("isUnsetServiceIcon and shouldAutoFetchFavicon gate automated fetching accurately", () => {
+  assert.equal(isUnsetServiceIcon(undefined), true);
+  assert.equal(isUnsetServiceIcon(""), true);
+  assert.equal(isUnsetServiceIcon("globe"), true);
+  assert.equal(isUnsetServiceIcon("glyph:globe"), true);
+  assert.equal(isUnsetServiceIcon("brand:github"), false);
+  assert.equal(isUnsetServiceIcon("data:image/png;base64,abc"), false);
+
+  // New ServiceCard with public URL and no icon or library match -> should fetch
+  assert.deepEqual(
+    shouldAutoFetchFavicon({
+      isNew: true,
+      isFolder: false,
+      userPickedIcon: false,
+      url: "vercel.com",
+      hasLibraryMatch: false,
+    }),
+    { shouldFetch: true, normalizedUrl: "https://vercel.com", host: "vercel.com" },
+  );
+
+  // Skips when user already provided an icon
+  assert.equal(
+    shouldAutoFetchFavicon({
+      isNew: true,
+      isFolder: false,
+      userPickedIcon: true,
+      url: "https://vercel.com",
+      hasLibraryMatch: false,
+    }).shouldFetch,
+    false,
+  );
+
+  // Skips when D1 icon library already matches domain
+  assert.equal(
+    shouldAutoFetchFavicon({
+      isNew: true,
+      isFolder: false,
+      userPickedIcon: false,
+      url: "https://github.com",
+      hasLibraryMatch: true,
+    }).shouldFetch,
+    false,
+  );
+
+  // Skips when editing an existing card, creating a folder, or entering private LAN URL
+  assert.equal(
+    shouldAutoFetchFavicon({
+      isNew: false,
+      isFolder: false,
+      userPickedIcon: false,
+      url: "https://vercel.com",
+      hasLibraryMatch: false,
+    }).shouldFetch,
+    false,
+  );
+  assert.equal(
+    shouldAutoFetchFavicon({
+      isNew: true,
+      isFolder: true,
+      userPickedIcon: false,
+      url: "https://vercel.com",
+      hasLibraryMatch: false,
+    }).shouldFetch,
+    false,
+  );
+  assert.equal(
+    shouldAutoFetchFavicon({
+      isNew: true,
+      isFolder: false,
+      userPickedIcon: false,
+      url: "http://192.168.1.10:8096",
+      hasLibraryMatch: false,
+    }).shouldFetch,
+    false,
+  );
+});
+

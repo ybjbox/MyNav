@@ -28,6 +28,11 @@ export function SideRail(props: {
   onAlerts?: () => void;
   onSettings: () => void;
   onAdd: () => void;
+  showNetworkToggle?: boolean;
+  effectiveNet?: "lan" | "wan";
+  networkPref?: "auto" | "lan" | "wan";
+  netSourceLabel?: string;
+  onToggleNetwork?: () => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollEdge, setScrollEdge] = useState<{ left: boolean; right: boolean }>({ left: false, right: false });
@@ -52,7 +57,7 @@ export function SideRail(props: {
       window.removeEventListener("resize", syncEdges);
       ro.disconnect();
     };
-  }, [props.groups.length, props.authed, props.admin]);
+  }, [props.groups.length, props.authed, props.admin, props.showNetworkToggle]);
 
   // 窄屏顶部横向胶囊切换标签时，自动将当前激活项平滑滚入居中位置
   useEffect(() => {
@@ -60,6 +65,10 @@ export function SideRail(props: {
     const activeEl = scrollRef.current?.querySelector<HTMLElement>('.railitem[aria-current="page"]');
     activeEl?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
   }, [props.activeTab]);
+
+  const isLan = props.effectiveNet === "lan";
+  const isManual = props.networkPref && props.networkPref !== "auto";
+  const netTitle = `当前${isLan ? "内网" : "外网"}模式${props.netSourceLabel ? `（${props.netSourceLabel}）` : ""} · 点击切换`;
 
   return (
     <nav className="siderail" aria-label="分类导航">
@@ -75,7 +84,7 @@ export function SideRail(props: {
           aria-current={props.activeTab === "home" ? "page" : undefined}
           onClick={() => props.onSelectTab("home")}
         >
-          <IconGrid size={17} />
+          <IconGrid size={18} />
           <span className="rail-label">主页</span>
         </button>
 
@@ -92,7 +101,7 @@ export function SideRail(props: {
               aria-current={active ? "page" : undefined}
               onClick={() => props.onSelectTab(g.id)}
             >
-              <Icon size={17} />
+              <Icon size={18} />
               <span className="rail-label">{g.name}</span>
             </button>
           );
@@ -102,8 +111,22 @@ export function SideRail(props: {
 
         {props.admin && (
           <button type="button" className="railitem" title="添加分组" aria-label="添加分组" onClick={props.onAdd}>
-            <IconPlus size={17} />
+            <IconPlus size={18} />
             <span className="rail-label">添加</span>
+          </button>
+        )}
+
+        {props.showNetworkToggle && props.onToggleNetwork && (
+          <button
+            type="button"
+            className={`railitem rail-net${isLan ? " is-lan" : " is-wan"}${isManual ? " is-manual" : ""}`}
+            title={netTitle}
+            aria-label={netTitle}
+            onClick={props.onToggleNetwork}
+          >
+            {isLan ? <IconServer size={18} /> : <IconGlobe size={18} />}
+            <span className="rail-label">{isLan ? "内网" : "外网"}</span>
+            <span className={`rail-net-dot${isLan ? " is-lan" : " is-wan"}`} aria-hidden="true" />
           </button>
         )}
 
@@ -115,14 +138,14 @@ export function SideRail(props: {
             aria-label={`告警，${props.activeAlerts || 0} 条活动`}
             onClick={props.onAlerts}
           >
-            <IconBell size={17} />
+            <IconBell size={18} />
             <span className="rail-label">告警</span>
             {(props.activeAlerts || 0) > 0 && <span className="rail-badge">{props.activeAlerts}</span>}
           </button>
         )}
 
         <button type="button" className="railitem" title="设置" aria-label="设置" onClick={props.onSettings}>
-          <IconSliders size={17} />
+          <IconSliders size={18} />
           <span className="rail-label">设置</span>
         </button>
       </div>

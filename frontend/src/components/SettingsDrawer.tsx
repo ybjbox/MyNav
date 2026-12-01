@@ -1,6 +1,6 @@
 /* 统一设置中心（WeTab / HyperOS 双栏模态框，Ant Design 控件）：外观与壁纸 / 搜索引擎 / 组件库 / 图标库 / 设备监控 / AI 诊断 / 数据管理 / 账户安全 */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, ColorPicker, Input, InputNumber, Popconfirm, Segmented, Select, Switch } from "antd";
+import { Button, ColorPicker, Input, InputNumber, Popconfirm, Segmented, Select, Slider, Switch } from "antd";
 import { closestCenter, DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -15,14 +15,34 @@ import {
   IconUp,
   IconDown,
   IconGrip,
+  IconGrid,
+  IconChevron,
+  IconRefresh,
   IconLayers,
   IconBox,
   IconActivity,
   IconShield,
   IconSparkles,
 } from "./icons";
-import { wallpapers } from "../lib/wallpapers";
+import { wallpaperImage, wallpapers } from "../lib/wallpapers";
 import { cloneConfig, defaultConfig, newId } from "../lib/defaultConfig";
+import {
+  DEFAULT_ICON_APPEARANCE,
+  ICON_AREA_WIDTH_BOUNDS,
+  ICON_GAP_X_BOUNDS,
+  ICON_GAP_Y_BOUNDS,
+  ICON_LABEL_SIZE_BOUNDS,
+  ICON_OPACITY_BOUNDS,
+  ICON_RADIUS_PCT_BOUNDS,
+  ICON_RADIUS_PRESETS,
+  ICON_SIZE_BOUNDS,
+  ICON_SIZE_PRESETS,
+  computeIconCssVars,
+  iconAppearanceToSitePatch,
+  isDefaultIconAppearance,
+  resolveIconAppearance,
+  type IconAppearance,
+} from "../lib/iconAppearance";
 import {
   clampInt,
   computeDirtyTabs,
@@ -36,11 +56,13 @@ import {
 import { useStore } from "../state/store";
 import { api } from "../api/client";
 import { AI_FALLBACK_MODELS, formatAiModelOption, resolveActiveModelId, type AiModelInfo, type AiUsageInfo } from "../lib/aiModels";
+import { describeNetworkSource, type NetworkPreference } from "../lib/networkMode";
 import { WidgetStoreModal } from "../widgets/WidgetStoreModal";
 import { IconLibraryModal } from "./IconLibraryModal";
+import { IconBlock } from "./IconBlock";
 import type { NavConfig, SearchEngine, WidgetInstance, WidgetSize, WidgetType } from "../types";
 
-export type SettingsTab = "appearance" | "search" | "widgets" | "icons" | "monitor" | "ai" | "data" | "account";
+export type SettingsTab = "appearance" | "iconStyle" | "search" | "widgets" | "icons" | "monitor" | "ai" | "data" | "account";
 
 const PRESET_ENGINES: SearchEngine[] = [
   { id: "google", name: "Google", url: "https://www.google.com/search?q=%s" },
@@ -73,6 +95,7 @@ const DEFAULT_STALE_ALERT: NonNullable<NavConfig["monitor"]["staleAlert"]> = {
 
 const NAV_ITEMS: { id: SettingsTab; label: string; icon: typeof IconSun; authOnly?: boolean }[] = [
   { id: "appearance", label: "外观与壁纸", icon: IconSun },
+  { id: "iconStyle", label: "图标样式", icon: IconGrid },
   { id: "search", label: "搜索引擎", icon: IconSearch },
   { id: "widgets", label: "组件库", icon: IconLayers },
   { id: "icons", label: "图标库", icon: IconBox },
@@ -170,7 +193,24 @@ export function SettingsDrawer(props: {
   onRemoveWidget?: (id: string) => void;
   onSaved?: (saved: NavConfig) => void;
 }) {
-  const { config, saveConfig, resetConfig, toast, authed, username, login, logout, updateAccount, setPreviewSite } = useStore();
+  const {
+    config,
+    saveConfig,
+    resetConfig,
+    toast,
+    authed,
+    username,
+    login,
+    logout,
+    updateAccount,
+    setPreviewSite,
+    networkPref,
+    setNetworkPref,
+    effectiveNet,
+    netSource,
+    netDetecting,
+    recheckNetwork,
+  } = useStore();
   const [tab, setTab] = useState<SettingsTab>(props.initialTab || "appearance");
   const [draft, setDraft] = useState<NavConfig>(config);
   const [importText, setImportText] = useState("");
@@ -202,6 +242,7 @@ export function SettingsDrawer(props: {
   const [accBusy, setAccBusy] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const importFileRef = useRef<HTMLInputElement>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const navBtnRefs = useRef<Partial<Record<SettingsTab, HTMLButtonElement | null>>>({});
   const engineSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 3 } }));
@@ -226,6 +267,47 @@ export function SettingsDrawer(props: {
     if (scrollBodyRef.current) scrollBodyRef.current.scrollTop = 0;
     navBtnRefs.current[tab]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [props.open, tab]);
+
+  // 移动端软键盘收起后若浏览器曾偏移背景视口位置，平滑恢复原滚动位置
+  useEffect(() => {
+    if (!props.open) return;
+    const modalEl = modalRef.current;
+    if (!modalEl) return;
+    const isEditable = (el: EventTarget | null): boolean => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+    };
+    let savedScrollY = window.scrollY;
+    let timer: number | null = null;
+    const onFocusIn = (e: FocusEvent) => {
+      if (isEditable(e.target)) {
+        if (timer !== null) {
+          window.clearTimeout(timer);
+          timer = null;
+        }
+        savedScrollY = window.scrollY;
+      }
+    };
+    const onFocusOut = (e: FocusEvent) => {
+      if (!isEditable(e.target)) return;
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (isEditable(document.activeElement)) return;
+        if (Math.abs(window.scrollY - savedScrollY) > 1) {
+          window.scrollTo({ top: savedScrollY, left: 0, behavior: "instant" as ScrollBehavior });
+        }
+      }, 120);
+    };
+    modalEl.addEventListener("focusin", onFocusIn);
+    modalEl.addEventListener("focusout", onFocusOut);
+    return () => {
+      modalEl.removeEventListener("focusin", onFocusIn);
+      modalEl.removeEventListener("focusout", onFocusOut);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [props.open]);
 
   // 实时预览外观设置（强调色、主题、壁纸、图标尺寸/圆角），关闭抽屉时清除未保存预览
   useEffect(() => {
@@ -387,11 +469,23 @@ export function SettingsDrawer(props: {
         return false;
       }
     }
+    const probeUrlRaw = (draft.site.network?.probeUrl || "").trim();
+    if (probeUrlRaw && !isValidHttpUrl(probeUrlRaw)) {
+      toast("内网探针地址需以 http:// 或 https:// 开头", true);
+      return false;
+    }
     const defaultId = engines.some((e) => e.id === draft.search.default) ? draft.search.default : engines[0].id;
     const base = props.activeConfig || config;
+    const nextSite: NavConfig["site"] = {
+      ...draft.site,
+      network: {
+        autoDetect: draft.site.network?.autoDetect ?? true,
+        probeUrl: probeUrlRaw,
+      },
+    };
     const nextDraft: NavConfig = {
       ...base,
-      site: draft.site,
+      site: nextSite,
       privacy: draft.privacy,
       search: { ...draft.search, engines, default: defaultId },
       monitor: draft.monitor,
@@ -537,8 +631,14 @@ export function SettingsDrawer(props: {
     }
   };
 
-  const isConfigTab = tab === "appearance" || tab === "search" || tab === "monitor" || tab === "ai";
+  const isConfigTab = tab === "appearance" || tab === "iconStyle" || tab === "search" || tab === "monitor" || tab === "ai";
   const visibleNavItems = NAV_ITEMS.filter((n) => !n.authOnly || authed);
+  const iconApp = useMemo(() => resolveIconAppearance(draft.site), [draft.site]);
+  const iconPreviewVars = useMemo(() => computeIconCssVars(iconApp), [iconApp]);
+  const isDefaultIconApp = useMemo(() => isDefaultIconAppearance(iconApp), [iconApp]);
+  const patchIconApp = (patch: Partial<IconAppearance>) => {
+    patchSite(iconAppearanceToSitePatch({ ...iconApp, ...patch }));
+  };
 
   const th = draft.monitor.thresholds;
   const sa: NonNullable<NavConfig["monitor"]["staleAlert"]> = {
@@ -554,6 +654,8 @@ export function SettingsDrawer(props: {
     ? (draft.site.wallpaper || "")
     : "";
   const customWallpaperErr = customWallpaperVal && !isValidHttpUrl(customWallpaperVal) ? "请输入以 http:// 或 https:// 开头的有效图片地址" : null;
+  const probeUrlVal = (draft.site.network?.probeUrl || "").trim();
+  const probeUrlErr = probeUrlVal && !isValidHttpUrl(probeUrlVal) ? "探针地址需以 http:// 或 https:// 开头" : null;
   const newEngineUrlErr = newEngineUrl.trim() ? validateSearchEngineUrl(newEngineUrl) : null;
   const barkUrlErr = sa.enabled && sa.bark.key.trim() && sa.bark.url.trim() && !isValidHttpUrl(sa.bark.url) ? "Bark 地址需以 http(s):// 开头" : null;
   const webhookUrlErr = sa.enabled && sa.webhook.url.trim() && !isValidHttpUrl(sa.webhook.url) ? "Webhook 地址需以 http(s):// 开头" : null;
@@ -566,7 +668,7 @@ export function SettingsDrawer(props: {
       aria-label="设置"
       onClick={(e) => { if (e.target === e.currentTarget) requestCloseRef.current(); }}
     >
-      <div className="modal settings-modal">
+      <div className="modal settings-modal" ref={modalRef}>
         <div className="settings-shell">
           <aside className="settings-nav" aria-label="设置分类">
             <div className="settings-nav-title">设置</div>
@@ -625,8 +727,8 @@ export function SettingsDrawer(props: {
               {isConfigTab && !authed && (
                 <div className="settings-banner">
                   <span>
-                    {tab === "appearance"
-                      ? "当前为访客预览模式：调整外观可实时预览，登录后才能保存同步到云端。"
+                    {tab === "appearance" || tab === "iconStyle"
+                      ? "当前为访客预览模式：调整外观与图标样式可实时预览，登录后才能保存同步到云端。"
                       : "当前为访客只读模式：可查看当前配置，登录后才能保存修改到云端。"}
                   </span>
                   <Button size="small" type="primary" onClick={() => setTab("account")}>去登录</Button>
@@ -718,33 +820,15 @@ export function SettingsDrawer(props: {
                     </div>
                     <div className="settings-row">
                       <div>
-                        <label htmlFor="settings-icon-radius">卡片图标尺寸与圆角</label>
-                        <div className="sr-desc">实时预览桌面导航图标大小与圆角半径（4–20 px）</div>
+                        <span className="sr-label">桌面图标外观与布局</span>
+                        <div className="sr-desc">
+                          当前 {iconApp.sizePx}px · 圆角 {iconApp.radiusPct}% · {iconApp.hideLabel ? "已隐藏名称" : `名称 ${iconApp.labelSize}px`}
+                        </div>
                       </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                        <Segmented
-                          value={draft.site.iconSize}
-                          onChange={(v) => patchSite({ iconSize: v as NavConfig["site"]["iconSize"] })}
-                          options={[
-                            { label: "紧凑", value: "sm" },
-                            { label: "标准", value: "md" },
-                            { label: "大", value: "lg" },
-                          ]}
-                        />
-                        <InputNumber
-                          id="settings-icon-radius"
-                          min={4}
-                          max={20}
-                          suffix="px"
-                          value={draft.site.iconRadius}
-                          onChange={(v) => {
-                            if (v === null) return;
-                            patchSite({ iconRadius: clampInt(v, 4, 20, draft.site.iconRadius) });
-                          }}
-                          title="图标块圆角 px"
-                          style={{ width: 96 }}
-                        />
-                      </div>
+                      <Button size="small" onClick={() => setTab("iconStyle")}>
+                        前往「图标样式」
+                        <IconChevron size={13} />
+                      </Button>
                     </div>
                   </div>
 
@@ -806,6 +890,365 @@ export function SettingsDrawer(props: {
                       <Switch
                         checked={draft.privacy.publicNav}
                         onChange={(checked) => setDraft((d) => ({ ...d, privacy: { publicNav: checked } }))}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="settings-card">
+                    <div className="settings-card-title">内外网自动识别</div>
+                    <div className="settings-row">
+                      <div>
+                        <div className="net-status-row">
+                          <span className={`net-status-pill${effectiveNet === "lan" ? " is-lan" : " is-wan"}`}>
+                            <span className="net-status-dot" aria-hidden="true" />
+                            当前：{effectiveNet === "lan" ? "内网模式" : "外网模式"}
+                          </span>
+                          <span className="net-status-src">{describeNetworkSource(netSource)}</span>
+                        </div>
+                        <div className="sr-desc">处于内网环境时，配置了内网地址的图标将优先打开内网链接</div>
+                      </div>
+                      <Button
+                        size="small"
+                        icon={<IconRefresh size={12} />}
+                        loading={netDetecting}
+                        onClick={() => void recheckNetwork()}
+                      >
+                        重新检测
+                      </Button>
+                    </div>
+                    <div className="settings-row">
+                      <div>
+                        <label>本机网络模式</label>
+                        <div className="sr-desc">仅保存在当前浏览器，可随时手动覆盖自动识别结果</div>
+                      </div>
+                      <Segmented
+                        value={networkPref}
+                        onChange={(v) => setNetworkPref(v as NetworkPreference)}
+                        options={[
+                          { label: "自动", value: "auto" },
+                          { label: "强制内网", value: "lan" },
+                          { label: "强制外网", value: "wan" },
+                        ]}
+                      />
+                    </div>
+                    <div className="settings-row">
+                      <div>
+                        <label>开启自动识别内外网</label>
+                        <div className="sr-desc">自动结合局域网域名、同宽带出口（采集器）与可选内网探针判断环境</div>
+                      </div>
+                      <Switch
+                        aria-label="开启自动识别内外网"
+                        checked={draft.site.network?.autoDetect ?? true}
+                        onChange={(checked) =>
+                          patchSite({
+                            network: {
+                              autoDetect: checked,
+                              probeUrl: draft.site.network?.probeUrl || "",
+                            },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="settings-block" style={{ padding: "12px 18px 14px" }}>
+                      <label htmlFor="settings-net-probe" style={{ display: "block", fontSize: 13.5, fontWeight: 500, color: "#1e293b", marginBottom: 4 }}>
+                        内网探针图片地址（可选）
+                      </label>
+                      <Input
+                        id="settings-net-probe"
+                        allowClear
+                        value={draft.site.network?.probeUrl || ""}
+                        status={probeUrlErr ? "error" : undefined}
+                        onChange={(e) =>
+                          patchSite({
+                            network: {
+                              autoDetect: draft.site.network?.autoDetect ?? true,
+                              probeUrl: e.target.value,
+                            },
+                          })
+                        }
+                        placeholder="https://nas.home.arpa/favicon.ico"
+                      />
+                      {probeUrlErr ? (
+                        <div className="settings-field-err" style={{ marginTop: 4 }}>{probeUrlErr}</div>
+                      ) : (
+                        <div className="sr-desc" style={{ marginTop: 5 }}>
+                          已登录状态下默认自动与家庭采集器出口 IP 哈希比对；若开启科学代理/分流，可填一个仅内网可访问的 HTTPS 图片地址作补充探针（未登录访客不可见）。
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {tab === "iconStyle" && (
+                <>
+                  {/* 顶部 WeTab 风格实时仿真预览台 */}
+                  <div className="settings-card icon-style-preview-card">
+                    <div className="icon-style-preview-head">
+                      <div>
+                        <div className="icon-style-preview-title">桌面图标实时预览</div>
+                        <div className="icon-style-preview-sub">拖动下方滑块将同步刷新预览台与背后桌面</div>
+                      </div>
+                      <Button
+                        size="small"
+                        icon={<IconRefresh size={12} />}
+                        disabled={isDefaultIconApp}
+                        onClick={() => patchSite(iconAppearanceToSitePatch(DEFAULT_ICON_APPEARANCE))}
+                      >
+                        恢复默认
+                      </Button>
+                    </div>
+                    <div
+                      className="icon-style-stage"
+                      data-hide-ico-label={iconApp.hideLabel ? "1" : undefined}
+                      style={{
+                        ...(iconPreviewVars as React.CSSProperties),
+                        backgroundImage: wallpaperImage(draft.site.wallpaper),
+                        backgroundSize: draft.site.wallpaper === "grid" ? "20px 20px" : "cover",
+                        backgroundRepeat: draft.site.wallpaper === "grid" ? "repeat" : "no-repeat",
+                      }}
+                    >
+                      <div className="icon-style-stage-scrim" aria-hidden="true" />
+                      <div className="icon-style-stage-row">
+                        <div className="card wetab-icon icon-preview-tile">
+                          <span className="ico-wrap">
+                            <IconBlock className="ico-block" url="https://github.com" name="GitHub" icon="brand:github" size={26} />
+                          </span>
+                          <span className="name">GitHub</span>
+                        </div>
+                        <div className="card wetab-icon icon-preview-tile">
+                          <span className="ico-wrap">
+                            <IconBlock className="ico-block" url="https://ai.example" name="AI 助手" icon="solid:#3864ff:AI" size={26} />
+                          </span>
+                          <span className="name">AI 助手</span>
+                        </div>
+                        <div className="card wetab-icon icon-preview-tile">
+                          <span className="ico-wrap">
+                            <IconBlock className="ico-block" url="https://nas.local" name="NAS 存储" icon="nas" size={26} />
+                          </span>
+                          <span className="name">NAS 存储</span>
+                        </div>
+                        <div className="card wetab-icon folder-card icon-preview-tile">
+                          <span className="ico-wrap">
+                            <span className="folder-thumb">
+                              <IconBlock className="mini-ico" url="https://notion.so" name="Notion" icon="book" size={14} />
+                              <IconBlock className="mini-ico" url="https://excalidraw.com" name="画板" icon="layers" size={14} />
+                              <IconBlock className="mini-ico" url="https://regex101.com" name="正则" icon="terminal" size={14} />
+                              <IconBlock className="mini-ico" url="https://mail.google.com" name="邮箱" icon="solid:#f4ab12:邮" size={14} />
+                            </span>
+                          </span>
+                          <span className="name">效率工具</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 尺寸与圆角 */}
+                  <div className="settings-card">
+                    <div className="settings-card-title">尺寸与圆角</div>
+
+                    <div className="icon-slider-row">
+                      <div className="icon-slider-head">
+                        <div>
+                          <span className="sr-label">图标尺寸</span>
+                          <div className="sr-desc">支持快捷档位或 {ICON_SIZE_BOUNDS.min}–{ICON_SIZE_BOUNDS.max} px 连续精调</div>
+                        </div>
+                        <div className="icon-slider-meta">
+                          <div className="icon-preset-group" role="group" aria-label="图标尺寸快捷档位">
+                            {ICON_SIZE_PRESETS.map((p) => (
+                              <button
+                                key={p.value}
+                                type="button"
+                                className={`icon-preset-btn${iconApp.sizePx === p.value ? " active" : ""}`}
+                                aria-pressed={iconApp.sizePx === p.value}
+                                onClick={() => patchIconApp({ sizePx: p.value })}
+                              >
+                                {p.label}
+                              </button>
+                            ))}
+                          </div>
+                          <span className="icon-val-readout">{iconApp.sizePx} px</span>
+                        </div>
+                      </div>
+                      <Slider
+                        min={ICON_SIZE_BOUNDS.min}
+                        max={ICON_SIZE_BOUNDS.max}
+                        step={2}
+                        value={iconApp.sizePx}
+                        tooltip={{ formatter: (v) => `${v} px` }}
+                        aria-label="图标尺寸滑块"
+                        onChange={(v) => patchIconApp({ sizePx: v })}
+                      />
+                    </div>
+
+                    <div className="icon-slider-row">
+                      <div className="icon-slider-head">
+                        <div>
+                          <span className="sr-label">图标圆角</span>
+                          <div className="sr-desc">
+                            当前等效圆角半径 {Math.round((iconApp.sizePx * iconApp.radiusPct) / 100)} px（50% 为正圆形）
+                          </div>
+                        </div>
+                        <div className="icon-slider-meta">
+                          <div className="icon-preset-group" role="group" aria-label="图标圆角快捷形态">
+                            {ICON_RADIUS_PRESETS.map((p) => (
+                              <button
+                                key={p.value}
+                                type="button"
+                                className={`icon-preset-btn${iconApp.radiusPct === p.value ? " active" : ""}`}
+                                aria-pressed={iconApp.radiusPct === p.value}
+                                onClick={() => patchIconApp({ radiusPct: p.value })}
+                              >
+                                {p.label}
+                              </button>
+                            ))}
+                          </div>
+                          <span className="icon-val-readout">{iconApp.radiusPct}%</span>
+                        </div>
+                      </div>
+                      <Slider
+                        min={ICON_RADIUS_PCT_BOUNDS.min}
+                        max={ICON_RADIUS_PCT_BOUNDS.max}
+                        step={1}
+                        value={iconApp.radiusPct}
+                        tooltip={{ formatter: (v) => `${v}%` }}
+                        aria-label="图标圆角滑块"
+                        onChange={(v) => patchIconApp({ radiusPct: v })}
+                      />
+                    </div>
+                  </div>
+
+                  {/* 布局与间距 */}
+                  <div className="settings-card">
+                    <div className="settings-card-title">布局与间距</div>
+
+                    <div className="icon-slider-row">
+                      <div className="icon-slider-head">
+                        <div>
+                          <span className="sr-label">列间距（水平）</span>
+                          <div className="sr-desc">控制同一行相邻图标之间的横向留白</div>
+                        </div>
+                        <span className="icon-val-readout">{iconApp.gapX} px</span>
+                      </div>
+                      <Slider
+                        min={ICON_GAP_X_BOUNDS.min}
+                        max={ICON_GAP_X_BOUNDS.max}
+                        step={2}
+                        value={iconApp.gapX}
+                        tooltip={{ formatter: (v) => `${v} px` }}
+                        aria-label="图标列间距滑块"
+                        onChange={(v) => patchIconApp({ gapX: v })}
+                      />
+                    </div>
+
+                    <div className="icon-slider-row">
+                      <div className="icon-slider-head">
+                        <div>
+                          <span className="sr-label">行间距（垂直）</span>
+                          <div className="sr-desc">控制上下两行图标之间的纵向间隔</div>
+                        </div>
+                        <span className="icon-val-readout">{iconApp.gapY} px</span>
+                      </div>
+                      <Slider
+                        min={ICON_GAP_Y_BOUNDS.min}
+                        max={ICON_GAP_Y_BOUNDS.max}
+                        step={2}
+                        value={iconApp.gapY}
+                        tooltip={{ formatter: (v) => `${v} px` }}
+                        aria-label="图标行间距滑块"
+                        onChange={(v) => patchIconApp({ gapY: v })}
+                      />
+                    </div>
+
+                    <div className="icon-slider-row">
+                      <div className="icon-slider-head">
+                        <div>
+                          <span className="sr-label">图标区域宽度</span>
+                          <div className="sr-desc">在大屏下将桌面图标区聚拢居中（移动端自动满宽）</div>
+                        </div>
+                        <span className="icon-val-readout">{iconApp.areaWidthPct}%</span>
+                      </div>
+                      <Slider
+                        min={ICON_AREA_WIDTH_BOUNDS.min}
+                        max={ICON_AREA_WIDTH_BOUNDS.max}
+                        step={5}
+                        value={iconApp.areaWidthPct}
+                        tooltip={{ formatter: (v) => `${v}%` }}
+                        aria-label="图标区域宽度滑块"
+                        onChange={(v) => patchIconApp({ areaWidthPct: v })}
+                      />
+                    </div>
+                  </div>
+
+                  {/* 显示与交互 */}
+                  <div className="settings-card">
+                    <div className="settings-card-title">名称与交互</div>
+
+                    <div className="settings-row">
+                      <div>
+                        <span className="sr-label">隐藏图标名称</span>
+                        <div className="sr-desc">隐藏桌面图标下方文字，仅保留悬停提示与极简图标矩阵</div>
+                      </div>
+                      <Switch
+                        aria-label="隐藏图标名称"
+                        checked={iconApp.hideLabel}
+                        onChange={(checked) => patchIconApp({ hideLabel: checked })}
+                      />
+                    </div>
+
+                    <div className={`icon-slider-row${iconApp.hideLabel ? " is-disabled" : ""}`}>
+                      <div className="icon-slider-head">
+                        <div>
+                          <span className="sr-label">图标名称字号</span>
+                          <div className="sr-desc">
+                            {iconApp.hideLabel ? "已开启隐藏图标名称，关闭后可调整字号" : "调节图标下方标题文字大小"}
+                          </div>
+                        </div>
+                        <span className="icon-val-readout">{iconApp.labelSize} px</span>
+                      </div>
+                      <Slider
+                        min={ICON_LABEL_SIZE_BOUNDS.min}
+                        max={ICON_LABEL_SIZE_BOUNDS.max}
+                        step={1}
+                        disabled={iconApp.hideLabel}
+                        value={iconApp.labelSize}
+                        tooltip={{ formatter: (v) => `${v} px` }}
+                        aria-label="图标名称字号滑块"
+                        onChange={(v) => patchIconApp({ labelSize: v })}
+                      />
+                    </div>
+
+                    <div className="icon-slider-row">
+                      <div className="icon-slider-head">
+                        <div>
+                          <span className="sr-label">图标不透明度</span>
+                          <div className="sr-desc">微调桌面图标块与文件夹的视觉通透度</div>
+                        </div>
+                        <span className="icon-val-readout">{iconApp.opacity}%</span>
+                      </div>
+                      <Slider
+                        min={ICON_OPACITY_BOUNDS.min}
+                        max={ICON_OPACITY_BOUNDS.max}
+                        step={5}
+                        value={iconApp.opacity}
+                        tooltip={{ formatter: (v) => `${v}%` }}
+                        aria-label="图标不透明度滑块"
+                        onChange={(v) => patchIconApp({ opacity: v })}
+                      />
+                    </div>
+
+                    <div className="settings-row">
+                      <div>
+                        <span className="sr-label">图标打开方式</span>
+                        <div className="sr-desc">点击普通导航图标时的浏览器标签页行为</div>
+                      </div>
+                      <Segmented
+                        value={iconApp.openMode}
+                        onChange={(v) => patchIconApp({ openMode: v as IconAppearance["openMode"] })}
+                        options={[
+                          { label: "新标签页", value: "new_tab" },
+                          { label: "当前标签页", value: "same_tab" },
+                        ]}
                       />
                     </div>
                   </div>

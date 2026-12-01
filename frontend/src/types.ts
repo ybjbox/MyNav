@@ -10,6 +10,7 @@ export interface ServiceItem {
   id: string;
   name: string;
   url: string;
+  lanUrl?: string; // 可选内网地址：处于内网环境时优先打开
   desc?: string;
   icon?: string; // 图标键名（见 components/icons.tsx）、http(s)/data: 图标 URL
   check?: CheckTarget; // 勾选在线检测后由 collector 执行（文件夹无此项）
@@ -71,8 +72,21 @@ export interface NavConfig {
       qweatherKey: string; // 和风 API Key
     };
     frequentBar: boolean; // 常访栏开关
-    iconSize: "sm" | "md" | "lg"; // 卡片图标块尺寸
-    iconRadius: number; // 图标块圆角 px
+    iconSize: "sm" | "md" | "lg"; // 卡片图标块尺寸（旧版三档兼容字段）
+    iconRadius: number; // 图标块圆角 px（旧版兼容字段）
+    iconSizePx?: number; // 图标尺寸 36-88 px（WeTab 独立图标外观）
+    iconRadiusPct?: number; // 图标圆角比例 0-50 %
+    iconGapX?: number; // 图标列间距 8-32 px
+    iconGapY?: number; // 图标行间距 10-36 px
+    iconAreaWidth?: number; // 图标区域宽度占比 60-100 %
+    hideIconLabel?: boolean; // 隐藏图标下方名称
+    iconLabelSize?: number; // 图标名称字号 11-16 px
+    iconOpacity?: number; // 图标块不透明度 60-100 %
+    iconOpenMode?: "new_tab" | "same_tab"; // 图标打开方式
+    network?: {
+      autoDetect: boolean; // 是否启用内外网自动识别
+      probeUrl?: string; // 可选内网 HTTPS 探针图片地址（如 https://nas.home.arpa/favicon.ico）
+    };
   };
   privacy: { publicNav: boolean }; // false = 全站需登录
   search: {
@@ -183,4 +197,5 @@ export interface HistoryResp {
 export interface SessionInfo {
   authenticated: boolean;
   collectorConfigured: boolean;
+  inLanHint?: boolean;
 }
