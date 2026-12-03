@@ -80,8 +80,18 @@ export async function logout(req?: Request): Promise<Response> {
   });
 }
 
-const LAN_IP_HASHES_KEY = "lan:ip_hashes";
 const LAN_IP_TTL_MS = 15 * 60 * 1000;
+let latestSchemaEnsured = false;
+
+async function ensureLatestLanIpColumn(env: Env): Promise<void> {
+  if (latestSchemaEnsured) return;
+  try {
+    await env.DB.prepare("ALTER TABLE latest ADD COLUMN lan_ip_hashes TEXT NOT NULL DEFAULT '[]'").run();
+  } catch {
+    /* 列已存在时 SQLite 返回 duplicate column name，忽略即可 */
+  }
+  latestSchemaEnsured = true;
+}
 
 function normalizeIpCandidate(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
@@ -103,35 +113,38 @@ async function hashClientIp(ip: string, secret: string): Promise<string> {
 export async function session(req: Request, env: Env): Promise<Response> {
   const { authed, username, role } = await requireAdmin(req, env);
   let collectorConfigured = false;
-  try {
-    const row = await env.DB.prepare("SELECT MAX(updated_at) AS latest FROM latest").first<{ latest: number | null }>();
-    collectorConfigured = !!row?.latest && Date.now() - row.latest < 86400_000;
-  } catch {
-    collectorConfigured = false;
-  }
   let inLanHint = false;
-  if (authed) {
-    try {
+  try {
+    await ensureLatestLanIpColumn(env);
+    const rows = await env.DB.prepare("SELECT updated_at, lan_ip_hashes FROM latest").all<{
+      updated_at: number;
+      lan_ip_hashes?: string | null;
+    }>();
+    const list = rows.results || [];
+    const now = Date.now();
+    collectorConfigured = list.some((r) => now - r.updated_at < 86400_000);
+
+    if (authed && list.length > 0) {
       const clientIp = normalizeIpCandidate(req.headers.get("cf-connecting-ip"));
       if (clientIp) {
-        const raw = await env.KV.get(LAN_IP_HASHES_KEY);
-        if (raw) {
-          const store = JSON.parse(raw) as { bySource?: Record<string, { hashes?: string[]; ts?: number }> };
-          const clientHash = await hashClientIp(clientIp, env.JWT_SECRET);
-          const now = Date.now();
-          for (const rec of Object.values(store.bySource || {})) {
-            if (rec && typeof rec.ts === "number" && now - rec.ts <= LAN_IP_TTL_MS && Array.isArray(rec.hashes)) {
-              if (rec.hashes.includes(clientHash)) {
-                inLanHint = true;
-                break;
-              }
+        const clientHash = await hashClientIp(clientIp, env.JWT_SECRET);
+        for (const r of list) {
+          if (now - r.updated_at > LAN_IP_TTL_MS || !r.lan_ip_hashes) continue;
+          try {
+            const hashes = JSON.parse(r.lan_ip_hashes) as unknown;
+            if (Array.isArray(hashes) && hashes.includes(clientHash)) {
+              inLanHint = true;
+              break;
             }
+          } catch {
+            /* 忽略单条解析异常 */
           }
         }
       }
-    } catch {
-      inLanHint = false;
     }
+  } catch {
+    collectorConfigured = false;
+    inLanHint = false;
   }
   return json({ authenticated: authed, username: username || null, role: role || null, collectorConfigured, inLanHint });
 }
@@ -378,7 +391,8 @@ export async function ingest(req: Request, env: Env): Promise<Response> {
   const source = typeof snap.source === "string" && /^[\w.-]{1,32}$/.test(snap.source) ? snap.source : "nas";
   const devices = Array.isArray(snap.devices) ? snap.devices.slice(0, 20) : [];
 
-  // 记录采集器出口 IP（及可选直连上报的 wan_ips）的加盐 SHA-256 哈希，用于前端内外网自动识别
+  // 计算采集器出口 IP（及可选直连上报的 wan_ips）的加盐 SHA-256 哈希，顺带写入 D1 latest 表（零 KV 写入）
+  let lanHashes: string[] = [];
   try {
     const candidates = new Set<string>();
     const edgeIp = normalizeIpCandidate(req.headers.get("cf-connecting-ip"));
@@ -390,32 +404,20 @@ export async function ingest(req: Request, env: Env): Promise<Response> {
       }
     }
     if (candidates.size > 0) {
-      const hashes = await Promise.all([...candidates].map((ip) => hashClientIp(ip, env.JWT_SECRET)));
-      const nowMs = Date.now();
-      let store: { bySource: Record<string, { hashes: string[]; ts: number }> } = { bySource: {} };
-      const existing = await env.KV.get(LAN_IP_HASHES_KEY);
-      if (existing) {
-        try {
-          const parsed = JSON.parse(existing) as { bySource?: Record<string, { hashes: string[]; ts: number }> };
-          for (const [k, rec] of Object.entries(parsed.bySource || {})) {
-            if (rec && typeof rec.ts === "number" && nowMs - rec.ts <= LAN_IP_TTL_MS && Array.isArray(rec.hashes)) {
-              store.bySource[k] = rec;
-            }
-          }
-        } catch { /* ignore */ }
-      }
-      store.bySource[source] = { hashes, ts: nowMs };
-      await env.KV.put(LAN_IP_HASHES_KEY, JSON.stringify(store), { expirationTtl: 900 });
+      lanHashes = await Promise.all([...candidates].map((ip) => hashClientIp(ip, env.JWT_SECRET)));
     }
   } catch { /* 不影响主采集入库 */ }
+
+  await ensureLatestLanIpColumn(env);
 
   const stmts: D1PreparedStatement[] = [];
   const snapshotJson = JSON.stringify({ ts: tsSafe * 1000, source, devices: devices, services: snap.services || [], alerts: snap.alerts || [] });
 
   stmts.push(
     env.DB.prepare(
-      "INSERT INTO latest (source, updated_at, snapshot) VALUES (?, ?, ?) ON CONFLICT (source) DO UPDATE SET updated_at = excluded.updated_at, snapshot = excluded.snapshot",
-    ).bind(source, tsSafe * 1000, snapshotJson),
+      "INSERT INTO latest (source, updated_at, snapshot, lan_ip_hashes) VALUES (?, ?, ?, ?) " +
+        "ON CONFLICT (source) DO UPDATE SET updated_at = excluded.updated_at, snapshot = excluded.snapshot, lan_ip_hashes = excluded.lan_ip_hashes",
+    ).bind(source, tsSafe * 1000, snapshotJson, JSON.stringify(lanHashes)),
   );
   if (snap.logs) {
     await saveIngestedLogs(env, source, tsSafe * 1000, snap.logs);

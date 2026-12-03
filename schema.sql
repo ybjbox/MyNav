@@ -3,7 +3,8 @@
 CREATE TABLE IF NOT EXISTS latest (
   source TEXT PRIMARY KEY,
   updated_at INTEGER NOT NULL,
-  snapshot TEXT NOT NULL
+  snapshot TEXT NOT NULL,
+  lan_ip_hashes TEXT NOT NULL DEFAULT '[]'
 );
 -- 旧库升级（单源 → 多源）：见 docs/DEPLOY.md「多源升级」
 
