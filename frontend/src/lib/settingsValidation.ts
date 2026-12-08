@@ -134,8 +134,15 @@ export function computeDirtyTabs(draft: NavConfig, saved: NavConfig): Set<Settin
     dirty.add("monitor");
   }
   const aiBase = (m: NavConfig["monitor"]) => ({
+    aiProvider: m.aiProvider || "cloudflare",
     aiModel: m.aiModel || "",
     aiReasoningEffort: m.aiReasoningEffort || "high",
+    aiCustom: {
+      baseUrl: (m.aiCustom?.baseUrl || "").trim(),
+      apiKey: (m.aiCustom?.apiKey || "").trim(),
+      cfAigToken: (m.aiCustom?.cfAigToken || "").trim(),
+      model: (m.aiCustom?.model || "").trim(),
+    },
   });
   if (JSON.stringify(aiBase(draft.monitor)) !== JSON.stringify(aiBase(saved.monitor))) {
     dirty.add("ai");

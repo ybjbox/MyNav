@@ -8,8 +8,13 @@ import { IconSparkles, IconX } from "./icons";
 
 export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
   const { config, toast } = useStore();
+  const isCustomProvider = config.monitor?.aiProvider === "openai-compatible";
+  const configuredCustomModel = (config.monitor?.aiCustom?.model || "").trim();
   const [models, setModels] = useState<AiModelInfo[]>(AI_FALLBACK_MODELS);
-  const [model, setModel] = useState<string>(() => resolveActiveModelId(config.monitor?.aiModel));
+  const [customModels, setCustomModels] = useState<{ id: string; name: string }[]>([]);
+  const [model, setModel] = useState<string>(() =>
+    isCustomProvider ? configuredCustomModel : resolveActiveModelId(config.monitor?.aiModel),
+  );
   const [effort, setEffort] = useState<"low" | "medium" | "high">(() => config.monitor?.aiReasoningEffort || "high");
   const [usage, setUsage] = useState<AiUsageInfo | null>(null);
   const [usageBusy, setUsageBusy] = useState(false);
@@ -62,21 +67,37 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
 
   useEffect(() => {
     if (!props.open) return;
-    setModel(resolveActiveModelId(config.monitor?.aiModel));
+    setModel(isCustomProvider ? configuredCustomModel : resolveActiveModelId(config.monitor?.aiModel));
     setEffort(config.monitor?.aiReasoningEffort || "high");
     // 打开弹窗只拉轻量统计元信息；原始日志文本仅在点击「查看上报日志」时按需加载
     api.aiLogs(false)
       .then((res) => setMeta({ available: res.available, aiBound: res.aiBound, meta: res.meta }))
       .catch(() => setMeta(null));
-    api.aiModels()
-      .then((res) => {
-        if (res.models?.length) setModels(res.models);
-      })
-      .catch(() => { /* 回退内置模型列表 */ });
-    api.aiUsage(false)
-      .then(setUsage)
-      .catch(() => setUsage(null));
-  }, [props.open, config.monitor?.aiModel, config.monitor?.aiReasoningEffort]);
+    if (isCustomProvider) {
+      setUsage(null);
+      api.aiCustomModels()
+        .then((res) => {
+          const list = res.models || [];
+          if (configuredCustomModel && !list.some((m) => m.id === configuredCustomModel)) {
+            setCustomModels([{ id: configuredCustomModel, name: configuredCustomModel }, ...list]);
+          } else {
+            setCustomModels(list);
+          }
+        })
+        .catch(() => {
+          setCustomModels(configuredCustomModel ? [{ id: configuredCustomModel, name: configuredCustomModel }] : []);
+        });
+    } else {
+      api.aiModels()
+        .then((res) => {
+          if (res.models?.length) setModels(res.models);
+        })
+        .catch(() => { /* 回退内置模型列表 */ });
+      api.aiUsage(false)
+        .then(setUsage)
+        .catch(() => setUsage(null));
+    }
+  }, [props.open, isCustomProvider, configuredCustomModel, config.monitor?.aiModel, config.monitor?.aiReasoningEffort]);
 
   useEffect(() => {
     if (!busy) return;
@@ -208,7 +229,7 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
               analyzedAt: info.analyzedAt,
               usage: info.usage,
             }));
-            void refreshUsage();
+            if (!isCustomProvider) void refreshUsage();
           },
         },
         ac.signal,
@@ -263,32 +284,68 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
 
         <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto", paddingRight: 2 }}>
           <div className="ai-toolbar-row">
-            <span className="ai-toolbar-title">自动读取采集器上报日志</span>
+            <span className="ai-toolbar-title">
+              自动读取采集器上报日志
+              {isCustomProvider && (
+                <span
+                  style={{
+                    marginLeft: 8,
+                    fontSize: 11,
+                    fontWeight: 500,
+                    padding: "1px 7px",
+                    borderRadius: 999,
+                    background: "rgba(50, 97, 227, 0.12)",
+                    color: "#3261e3",
+                  }}
+                >
+                  自定义 API
+                </span>
+              )}
+            </span>
             <div className="ai-toolbar-controls">
-              <Select
-                className="ai-model-select"
-                value={model}
-                onChange={setModel}
-                options={models.map(formatAiModelOption)}
-                size="small"
-                showSearch
-                optionFilterProp="label"
-                aria-label="选择 AI 模型"
-              />
-              <Segmented
-                size="small"
-                value={effort}
-                onChange={(v) => setEffort(v as "low" | "medium" | "high")}
-                options={[
-                  { label: "思考:高", value: "high" },
-                  { label: "中", value: "medium" },
-                  { label: "低", value: "low" },
-                ]}
-              />
+              {isCustomProvider ? (
+                <Select
+                  className="ai-model-select"
+                  value={model || undefined}
+                  onChange={setModel}
+                  placeholder="请在设置中配置自定义模型"
+                  options={(customModels.length > 0 ? customModels : configuredCustomModel ? [{ id: configuredCustomModel, name: configuredCustomModel }] : []).map((m) => ({
+                    label: m.id,
+                    value: m.id,
+                  }))}
+                  size="small"
+                  showSearch
+                  optionFilterProp="label"
+                  aria-label="选择自定义 AI 模型"
+                />
+              ) : (
+                <>
+                  <Select
+                    className="ai-model-select"
+                    value={model}
+                    onChange={setModel}
+                    options={models.map(formatAiModelOption)}
+                    size="small"
+                    showSearch
+                    optionFilterProp="label"
+                    aria-label="选择 AI 模型"
+                  />
+                  <Segmented
+                    size="small"
+                    value={effort}
+                    onChange={(v) => setEffort(v as "low" | "medium" | "high")}
+                    options={[
+                      { label: "思考:高", value: "high" },
+                      { label: "中", value: "medium" },
+                      { label: "低", value: "low" },
+                    ]}
+                  />
+                </>
+              )}
             </div>
           </div>
 
-          {usage?.available && typeof usage.todayNeurons === "number" && (
+          {!isCustomProvider && usage?.available && typeof usage.todayNeurons === "number" && (
             <div
               style={{
                 display: "flex",

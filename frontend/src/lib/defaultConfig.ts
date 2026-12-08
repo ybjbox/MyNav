@@ -96,6 +96,8 @@ export const defaultConfig: NavConfig = {
     thresholds: { cpu: 85, mem: 90, disk: 90, downMinutes: 3, temp: 65, conn: 30000 },
     sparkMinutes: 30,
     aiReasoningEffort: "high",
+    aiProvider: "cloudflare",
+    aiCustom: { baseUrl: "", apiKey: "", cfAigToken: "", model: "" },
     staleAlert: {
       enabled: false,
       bark: { url: "https://api.day.app", key: "" },

@@ -566,9 +566,17 @@ export async function getAiLogs(req: Request, env: Env): Promise<Response> {
     }
   }
 
+  const cfg = await readAiProviderConfig(env);
+  const aiConfigured =
+    cfg.provider === "openai-compatible"
+      ? Boolean(normalizeOpenAiEndpoint(cfg.baseUrl, "chat/completions") && cfg.model)
+      : Boolean(env.AI);
+
   return json({
     available: !!meta,
     aiBound: !!env.AI,
+    aiProvider: cfg.provider,
+    aiConfigured,
     meta,
     ...(detail ? { logs } : {}),
   });
@@ -785,11 +793,262 @@ function parseWorkersAiChunk(rawJson: string): ParsedSseChunk | null {
   }
 }
 
+export type AiProviderKind = "cloudflare" | "openai-compatible";
+
+export interface ResolvedAiProviderConfig {
+  provider: AiProviderKind;
+  baseUrl: string;
+  apiKey: string;
+  cfAigToken: string;
+  model: string;
+}
+
+function stripBearerPrefix(raw: string): string {
+  return (raw || "").trim().replace(/^bearer\s+/i, "").trim();
+}
+
+function buildCustomAiHeaders(
+  apiKey: string,
+  cfAigToken: string,
+  extra?: Record<string, string>,
+): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra || {}) };
+  const cleanKey = stripBearerPrefix(apiKey);
+  const cleanAig = stripBearerPrefix(cfAigToken);
+  if (cleanKey) headers.authorization = `Bearer ${cleanKey}`;
+  if (cleanAig) headers["cf-aig-authorization"] = `Bearer ${cleanAig}`;
+  return headers;
+}
+
+/** 规范化自定义 OpenAI 兼容接口地址，并拒绝非 http(s) 与环回/元数据地址 */
+export function normalizeOpenAiEndpoint(rawBaseUrl: string, suffix: "chat/completions" | "models"): string | null {
+  const s = (rawBaseUrl || "").trim();
+  if (!s || !/^https?:\/\/\S+/i.test(s)) return null;
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    !host ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host === "0.0.0.0" ||
+    host === "::1" ||
+    host.startsWith("127.") ||
+    host.startsWith("169.254.")
+  ) {
+    return null;
+  }
+  u.search = "";
+  u.hash = "";
+  const cleanPath = u.pathname.replace(/\/+$/, "");
+  if (cleanPath.endsWith("/chat/completions")) {
+    u.pathname = suffix === "chat/completions" ? cleanPath : `${cleanPath.slice(0, -"/chat/completions".length)}/models`;
+  } else if (!cleanPath || cleanPath === "/") {
+    u.pathname = `/v1/${suffix}`;
+  } else {
+    u.pathname = `${cleanPath}/${suffix}`;
+  }
+  return u.toString();
+}
+
+async function readAiProviderConfig(env: Env): Promise<ResolvedAiProviderConfig> {
+  const fallbackBase = env.AI_BASE_URL?.trim() || "";
+  const fallbackKey = env.AI_API_KEY?.trim() || "";
+  const fallbackAig = env.CF_AIG_TOKEN?.trim() || "";
+  try {
+    const raw = await env.KV.get("config");
+    if (raw) {
+      const parsed = JSON.parse(raw) as {
+        monitor?: {
+          aiProvider?: string;
+          aiCustom?: { baseUrl?: string; apiKey?: string; cfAigToken?: string; model?: string };
+        };
+      };
+      const m = parsed?.monitor;
+      const provider: AiProviderKind = m?.aiProvider === "openai-compatible" ? "openai-compatible" : "cloudflare";
+      return {
+        provider,
+        baseUrl: m?.aiCustom?.baseUrl?.trim() || fallbackBase,
+        apiKey: m?.aiCustom?.apiKey?.trim() || fallbackKey,
+        cfAigToken: m?.aiCustom?.cfAigToken?.trim() || fallbackAig,
+        model: m?.aiCustom?.model?.trim() || "",
+      };
+    }
+  } catch {
+    /* 忽略 KV 配置解析异常 */
+  }
+  return {
+    provider: "cloudflare",
+    baseUrl: fallbackBase,
+    apiKey: fallbackKey,
+    cfAigToken: fallbackAig,
+    model: "",
+  };
+}
+
+async function extractUpstreamErrorDetail(res: Response): Promise<string> {
+  try {
+    const text = (await res.text()).trim();
+    if (!text) return "";
+    try {
+      const obj = JSON.parse(text) as { error?: { message?: unknown } | string; message?: unknown };
+      if (typeof obj?.error === "object" && obj.error && typeof obj.error.message === "string") {
+        return obj.error.message.slice(0, 240);
+      }
+      if (typeof obj?.error === "string") return obj.error.slice(0, 240);
+      if (typeof obj?.message === "string") return obj.message.slice(0, 240);
+    } catch {
+      /* 非 JSON 错误体直接截取文本 */
+    }
+    return text.slice(0, 240);
+  } catch {
+    return "";
+  }
+}
+
+export async function fetchCustomAiModels(req: Request, env: Env): Promise<Response> {
+  const { authed } = await requireAdmin(req, env);
+  if (!authed) return err(401, "未登录");
+  if (await rateLimited(env, req, "rl:ai-models", 20)) return err(429, "拉取模型请求过于频繁，请稍后再试");
+
+  let body: { baseUrl?: string; apiKey?: string; cfAigToken?: string; model?: string } = {};
+  try {
+    body = (await req.json()) as { baseUrl?: string; apiKey?: string; cfAigToken?: string; model?: string };
+  } catch {
+    /* 允许空请求体，回退已保存配置 */
+  }
+
+  const saved = await readAiProviderConfig(env);
+  const rawBase = typeof body.baseUrl === "string" && body.baseUrl.trim() ? body.baseUrl.trim() : saved.baseUrl;
+  const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() || env.AI_API_KEY?.trim() || "" : saved.apiKey;
+  const cfAigToken =
+    typeof body.cfAigToken === "string" ? body.cfAigToken.trim() || env.CF_AIG_TOKEN?.trim() || "" : saved.cfAigToken;
+  const testModel = (typeof body.model === "string" ? body.model.trim() : "") || saved.model;
+  const endpoint = normalizeOpenAiEndpoint(rawBase, "models");
+  if (!endpoint) {
+    return err(400, "请输入有效的 API Base URL（需为 http(s):// 地址，禁止环回或链路本地地址）");
+  }
+
+  try {
+    const res = await fetch(endpoint, {
+      method: "GET",
+      headers: buildCustomAiHeaders(apiKey, cfAigToken, { accept: "application/json" }),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!res.ok) {
+      // Cloudflare AI Gateway /compat 等聚合端点不提供 /models，改为直接轻量试调 /chat/completions 验证鉴权与模型可用性
+      if (res.status === 404 || res.status === 405) {
+        if (!testModel) {
+          return err(400, "该接口未提供 /models 目录（如 AI Gateway /compat），请先填写模型 ID 再点测试");
+        }
+        const chatEndpoint = normalizeOpenAiEndpoint(rawBase, "chat/completions");
+        if (!chatEndpoint) return err(400, "无效的对话端点");
+        try {
+          await callOpenAiCompatible(
+            chatEndpoint,
+            apiKey,
+            cfAigToken,
+            testModel,
+            [{ role: "user", content: "Reply OK" }],
+            false,
+          );
+          return json({
+            ok: true,
+            models: [{ id: testModel, name: testModel }],
+            endpoint: chatEndpoint,
+            testedByPing: true,
+          });
+        } catch (pingErr) {
+          return err(502, (pingErr as Error).message || "测试调用模型失败");
+        }
+      }
+      const detail = await extractUpstreamErrorDetail(res);
+      return err(502, `拉取模型列表失败 (HTTP ${res.status})${detail ? `：${detail}` : ""}`);
+    }
+    const payload = (await res.json()) as {
+      data?: { id?: unknown }[];
+      models?: ({ id?: unknown; name?: unknown } | string)[];
+    };
+    const idSet = new Set<string>();
+    if (Array.isArray(payload.data)) {
+      for (const item of payload.data) {
+        if (typeof item?.id === "string" && item.id.trim()) idSet.add(item.id.trim());
+      }
+    }
+    if (Array.isArray(payload.models)) {
+      for (const item of payload.models) {
+        if (typeof item === "string" && item.trim()) idSet.add(item.trim());
+        else if (item && typeof item === "object") {
+          const rawId = typeof item.id === "string" ? item.id : typeof item.name === "string" ? item.name : "";
+          if (rawId.trim()) idSet.add(rawId.trim());
+        }
+      }
+    }
+    const models: AiModelOption[] = [...idSet]
+      .sort((a, b) => a.localeCompare(b))
+      .slice(0, 200)
+      .map((id) => ({ id, name: id }));
+    return json({ ok: true, models, endpoint });
+  } catch (e) {
+    return err(502, `连接自定义模型接口失败：${(e as Error).message || "请求异常"}`);
+  }
+}
+
+async function callOpenAiCompatible(
+  endpoint: string,
+  apiKey: string,
+  cfAigToken: string,
+  model: string,
+  messages: { role: string; content: string }[],
+  wantStream: boolean,
+): Promise<Response> {
+  const headers = buildCustomAiHeaders(apiKey, cfAigToken, { "content-type": "application/json" });
+
+  const post = (payload: Record<string, unknown>) =>
+    fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+    });
+
+  let res = await post({
+    model,
+    messages,
+    stream: wantStream,
+    temperature: 0.2,
+    max_tokens: 4096,
+    ...(wantStream ? { stream_options: { include_usage: true } } : {}),
+  });
+
+  // 兼容 o1/o3/gpt-5 推理模型或严格中转（不支持 temperature / max_tokens / stream_options 时降级为最小请求体重试一次）
+  if (res.status === 400 || res.status === 422) {
+    res = await post({
+      model,
+      messages,
+      stream: wantStream,
+    });
+  }
+
+  if (!res.ok) {
+    const detail = await extractUpstreamErrorDetail(res);
+    throw new Error(`自定义 AI 接口返回 HTTP ${res.status}${detail ? `：${detail}` : ""}`);
+  }
+  return res;
+}
+
 export async function aiDiagnose(req: Request, env: Env): Promise<Response> {
   const { authed } = await requireAdmin(req, env);
   if (!authed) return err(401, "未登录");
   if (await rateLimited(env, req, "rl:ai", 20)) return err(429, "AI 诊断请求过于频繁，请稍后再试");
-  if (!env.AI) return err(503, "Workers AI 未绑定（请检查 wrangler.toml [ai] 配置）");
+
+  const providerCfg = await readAiProviderConfig(env);
+  const isCustomProvider = providerCfg.provider === "openai-compatible";
+  if (!isCustomProvider && !env.AI) return err(503, "Workers AI 未绑定（请检查 wrangler.toml [ai] 配置）");
 
   let body: {
     mode?: string;
@@ -811,10 +1070,32 @@ export async function aiDiagnose(req: Request, env: Env): Promise<Response> {
   const wantStream = body.stream === true;
   const reasoningTier: ReasoningTier =
     body.reasoningEffort === "low" || body.reasoningEffort === "medium" ? body.reasoningEffort : "high";
-  const rawModel = body.model && MODEL_ID_RE.test(body.model.trim()) ? body.model.trim() : MODEL_PRIMARY;
-  const requestedModel = RETIRED_MODEL_MAP[rawModel] || rawModel;
+
+  let customEndpoint: string | null = null;
+  let requestedModel = "";
+  if (isCustomProvider) {
+    customEndpoint = normalizeOpenAiEndpoint(providerCfg.baseUrl, "chat/completions");
+    if (!customEndpoint) {
+      return err(400, "自定义 AI 接口地址未配置或不合法，请在「设置 → AI 诊断」检查 API Base URL");
+    }
+    const candidateModel = (typeof body.model === "string" ? body.model.trim() : "") || providerCfg.model;
+    if (!candidateModel || candidateModel.length > 160 || candidateModel.startsWith("@cf/") || candidateModel.startsWith("@hf/")) {
+      requestedModel = providerCfg.model;
+    } else {
+      requestedModel = candidateModel;
+    }
+    if (!requestedModel) {
+      return err(400, "自定义 AI 模型 ID 未配置，请在「设置 → AI 诊断」填写或拉取模型");
+    }
+  } else {
+    const rawModel = body.model && MODEL_ID_RE.test(body.model.trim()) ? body.model.trim() : MODEL_PRIMARY;
+    requestedModel = RETIRED_MODEL_MAP[rawModel] || rawModel;
+  }
+
   const question = sanitizeLogLine(body.question || "").slice(0, 200);
-  const cachedCatalog = await env.KV.get<{ models: AiModelOption[] }>(KV_MODELS_KEY, "json").catch(() => null);
+  const cachedCatalog = !isCustomProvider
+    ? await env.KV.get<{ models: AiModelOption[] }>(KV_MODELS_KEY, "json").catch(() => null)
+    : null;
   const catalogList = cachedCatalog?.models || BUILTIN_MODELS;
   const findModelOpt = (id: string) => catalogList.find((m) => m.id === id) || BUILTIN_MODELS.find((m) => m.id === id);
 
@@ -886,33 +1167,77 @@ export async function aiDiagnose(req: Request, env: Env): Promise<Response> {
           const messages = buildMessages(data);
           let usedModel = requestedModel;
           let aiRes: unknown;
-          const tierLabel = reasoningTier === "high" ? "高档位推理" : reasoningTier === "medium" ? "中档位推理" : "低档位快速";
-          sendEvent({
-            type: "stage",
-            stage: "infer",
-            model: usedModel,
-            message: `正在由 ${usedModel.replace(/^@(?:cf|hf)\/[^/]+\//, "")} 分析中（${tierLabel}）…`,
-          });
+          let rawStream: ReadableStream<Uint8Array> | null = null;
 
-          try {
-            aiRes = await env.AI!.run(usedModel, buildAiInput(usedModel, messages, true, reasoningTier, findModelOpt(usedModel)));
-          } catch {
-            usedModel = MODEL_FALLBACK;
-            sendEvent({ type: "stage", stage: "fallback", model: usedModel, message: `主模型暂不可用，切换备用模型 ${usedModel.replace(/^@(?:cf|hf)\/[^/]+\//, "")}…` });
-            aiRes = await env.AI!.run(usedModel, buildAiInput(usedModel, messages, true, reasoningTier, findModelOpt(usedModel)));
+          if (isCustomProvider) {
+            sendEvent({
+              type: "stage",
+              stage: "infer",
+              model: usedModel,
+              message: `正在由自定义 API (${usedModel}) 分析中…`,
+            });
+            const upstreamRes = await callOpenAiCompatible(customEndpoint!, providerCfg.apiKey, providerCfg.cfAigToken, usedModel, messages, true);
+            const ct = upstreamRes.headers.get("content-type") || "";
+            if (ct.includes("text/event-stream") && upstreamRes.body) {
+              rawStream = upstreamRes.body;
+            } else if (ct.includes("application/json") || !upstreamRes.body) {
+              aiRes = await upstreamRes.json();
+            } else {
+              rawStream = upstreamRes.body;
+            }
+          } else {
+            const tierLabel = reasoningTier === "high" ? "高档位推理" : reasoningTier === "medium" ? "中档位推理" : "低档位快速";
+            sendEvent({
+              type: "stage",
+              stage: "infer",
+              model: usedModel,
+              message: `正在由 ${usedModel.replace(/^@(?:cf|hf)\/[^/]+\//, "")} 分析中（${tierLabel}）…`,
+            });
+
+            try {
+              aiRes = await env.AI!.run(usedModel, buildAiInput(usedModel, messages, true, reasoningTier, findModelOpt(usedModel)));
+            } catch {
+              usedModel = MODEL_FALLBACK;
+              sendEvent({ type: "stage", stage: "fallback", model: usedModel, message: `主模型暂不可用，切换备用模型 ${usedModel.replace(/^@(?:cf|hf)\/[^/]+\//, "")}…` });
+              aiRes = await env.AI!.run(usedModel, buildAiInput(usedModel, messages, true, reasoningTier, findModelOpt(usedModel)));
+            }
+            if (aiRes instanceof ReadableStream) {
+              rawStream = aiRes as ReadableStream<Uint8Array>;
+            }
           }
 
-          const modelOpt = findModelOpt(usedModel);
+          const modelOpt = isCustomProvider ? undefined : findModelOpt(usedModel);
 
           let promptTokens = 0;
           let completionTokens = 0;
           let actualNeurons = 0;
 
-          if (aiRes instanceof ReadableStream) {
-            const reader = (aiRes as ReadableStream<Uint8Array>).getReader();
+          if (rawStream) {
+            const reader = rawStream.getReader();
             let buf = "";
             let emittedAnyContent = false;
             let reasoningText = "";
+
+            const consumeLines = (chunkText: string) => {
+              for (const line of chunkText.split(/\r?\n/)) {
+                if (!line.startsWith("data:")) continue;
+                const payload = line.slice(5).trim();
+                if (!payload || payload === "[DONE]") continue;
+                const parsed = parseWorkersAiChunk(payload);
+                if (!parsed) continue;
+                if (parsed.promptTokens > 0) promptTokens = parsed.promptTokens;
+                if (parsed.completionTokens > 0) completionTokens = parsed.completionTokens;
+                if (parsed.neurons > 0) actualNeurons = parsed.neurons;
+                if (parsed.reasoning) {
+                  reasoningText += parsed.reasoning;
+                  sendEvent({ type: "reasoning", delta: parsed.reasoning });
+                }
+                if (parsed.content) {
+                  emittedAnyContent = true;
+                  sendEvent({ type: "delta", text: parsed.content });
+                }
+              }
+            };
 
             while (true) {
               const { value, done } = await reader.read();
@@ -920,32 +1245,16 @@ export async function aiDiagnose(req: Request, env: Env): Promise<Response> {
               buf += dec.decode(value, { stream: true });
               const frames = buf.split(/\r?\n\r?\n/);
               buf = frames.pop() || "";
-              for (const frame of frames) {
-                for (const line of frame.split(/\r?\n/)) {
-                  if (!line.startsWith("data:")) continue;
-                  const payload = line.slice(5).trim();
-                  if (!payload || payload === "[DONE]") continue;
-                  const parsed = parseWorkersAiChunk(payload);
-                  if (!parsed) continue;
-                  promptTokens += parsed.promptTokens;
-                  completionTokens += parsed.completionTokens;
-                  actualNeurons += parsed.neurons;
-                  if (parsed.reasoning) {
-                    reasoningText += parsed.reasoning;
-                    sendEvent({ type: "reasoning", delta: parsed.reasoning });
-                  }
-                  if (parsed.content) {
-                    emittedAnyContent = true;
-                    sendEvent({ type: "delta", text: parsed.content });
-                  }
-                }
-              }
+              for (const frame of frames) consumeLines(frame);
             }
+            if (buf.trim()) consumeLines(buf);
+
             if (!emittedAnyContent && reasoningText.trim()) {
               sendEvent({ type: "delta", text: reasoningText.trim() });
             }
-            let estimatedNeurons: number | undefined = actualNeurons > 0 ? round2(actualNeurons) : undefined;
+            let estimatedNeurons: number | undefined = !isCustomProvider && actualNeurons > 0 ? round2(actualNeurons) : undefined;
             if (
+              !isCustomProvider &&
               estimatedNeurons === undefined &&
               typeof modelOpt?.inputNeuronsPer1K === "number" &&
               typeof modelOpt?.outputNeuronsPer1K === "number"
@@ -956,24 +1265,30 @@ export async function aiDiagnose(req: Request, env: Env): Promise<Response> {
             }
             sendEvent({
               type: "done",
+              provider: providerCfg.provider,
               model: usedModel,
               analyzedAt: Date.now(),
               usage: {
                 promptTokens: promptTokens || undefined,
                 completionTokens: completionTokens || undefined,
                 totalTokens: promptTokens + completionTokens || undefined,
-                estimatedNeurons,
+                ...(estimatedNeurons !== undefined ? { estimatedNeurons } : {}),
               },
             });
           } else {
             const text = extractAiText(aiRes);
             const usage = extractAiUsage(aiRes, modelOpt);
             sendEvent({ type: "delta", text });
-            sendEvent({ type: "done", model: usedModel, analyzedAt: Date.now(), ...(usage ? { usage } : {}) });
+            sendEvent({ type: "done", provider: providerCfg.provider, model: usedModel, analyzedAt: Date.now(), ...(usage ? { usage } : {}) });
           }
         } catch (e) {
-          const msg = (e as Error).message || "Workers AI 调用失败";
-          sendEvent({ type: "error", error: `Workers AI 调用失败：${msg}（本地 dev 需先执行 npx wrangler login 并连接 Cloudflare）` });
+          const msg = (e as Error).message || (isCustomProvider ? "自定义 AI 调用失败" : "Workers AI 调用失败");
+          sendEvent({
+            type: "error",
+            error: isCustomProvider
+              ? msg.startsWith("自定义 AI") ? msg : `自定义 AI 调用失败：${msg}`
+              : `Workers AI 调用失败：${msg}（本地 dev 需先执行 npx wrangler login 并连接 Cloudflare）`,
+          });
         } finally {
           controller.close();
         }
@@ -998,25 +1313,38 @@ export async function aiDiagnose(req: Request, env: Env): Promise<Response> {
   let usedModel = requestedModel;
   let rawOut: unknown;
   let resultText = "";
-  try {
-    rawOut = await env.AI.run(requestedModel, buildAiInput(requestedModel, messages, false, reasoningTier, findModelOpt(requestedModel)));
-    resultText = extractAiText(rawOut);
-  } catch (e1) {
+
+  if (isCustomProvider) {
     try {
-      usedModel = MODEL_FALLBACK;
-      rawOut = await env.AI.run(MODEL_FALLBACK, buildAiInput(MODEL_FALLBACK, messages, false, reasoningTier, findModelOpt(MODEL_FALLBACK)));
+      const upstreamRes = await callOpenAiCompatible(customEndpoint!, providerCfg.apiKey, providerCfg.cfAigToken, usedModel, messages, false);
+      rawOut = await upstreamRes.json();
       resultText = extractAiText(rawOut);
-    } catch (e2) {
-      const msg = (e2 as Error).message || (e1 as Error).message || "Workers AI 调用失败";
-      return err(502, `Workers AI 调用失败：${msg}（本地 dev 需先执行 npx wrangler login 并连接 Cloudflare）`);
+    } catch (e) {
+      const msg = (e as Error).message || "自定义 AI 调用失败";
+      return err(502, msg.startsWith("自定义 AI") ? msg : `自定义 AI 调用失败：${msg}`);
+    }
+  } else {
+    try {
+      rawOut = await env.AI!.run(requestedModel, buildAiInput(requestedModel, messages, false, reasoningTier, findModelOpt(requestedModel)));
+      resultText = extractAiText(rawOut);
+    } catch (e1) {
+      try {
+        usedModel = MODEL_FALLBACK;
+        rawOut = await env.AI!.run(MODEL_FALLBACK, buildAiInput(MODEL_FALLBACK, messages, false, reasoningTier, findModelOpt(MODEL_FALLBACK)));
+        resultText = extractAiText(rawOut);
+      } catch (e2) {
+        const msg = (e2 as Error).message || (e1 as Error).message || "Workers AI 调用失败";
+        return err(502, `Workers AI 调用失败：${msg}（本地 dev 需先执行 npx wrangler login 并连接 Cloudflare）`);
+      }
     }
   }
 
-  const modelOpt = findModelOpt(usedModel);
+  const modelOpt = isCustomProvider ? undefined : findModelOpt(usedModel);
   const usage = extractAiUsage(rawOut, modelOpt);
 
   return json({
     ok: true,
+    provider: providerCfg.provider,
     model: usedModel,
     mode,
     analyzedAt: Date.now(),

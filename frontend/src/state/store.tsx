@@ -224,6 +224,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           ...defaultConfig.monitor,
           ...(r.config.monitor || {}),
           thresholds: { ...defaultConfig.monitor.thresholds, ...(r.config.monitor?.thresholds || {}) },
+          aiCustom: { ...defaultConfig.monitor.aiCustom!, ...(r.config.monitor?.aiCustom || {}) },
         },
         site: {
           ...defaultConfig.site,

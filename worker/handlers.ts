@@ -255,6 +255,10 @@ function basicValid(c: NavConfigLike): boolean {
   if (typeof wp === "string" && wp.includes(":") && !isSafeHttpUrl(wp)) return false;
   const net = c.site.network as { probeUrl?: unknown } | undefined;
   if (net && typeof net.probeUrl === "string" && net.probeUrl.trim() && !isSafeHttpUrl(net.probeUrl)) return false;
+  const aiCustom = (c.monitor as { aiCustom?: { baseUrl?: unknown } })?.aiCustom;
+  if (aiCustom && typeof aiCustom.baseUrl === "string" && aiCustom.baseUrl.trim() && !isSafeHttpUrl(aiCustom.baseUrl)) {
+    return false;
+  }
   return true;
 }
 

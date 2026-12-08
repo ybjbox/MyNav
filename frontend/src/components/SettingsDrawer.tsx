@@ -234,6 +234,8 @@ export function SettingsDrawer(props: {
   const [aiUsageLoading, setAiUsageLoading] = useState(false);
   const [aiUsageErr, setAiUsageErr] = useState<string | null>(null);
   const [aiUsageBusy, setAiUsageBusy] = useState(false);
+  const [customAiModels, setCustomAiModels] = useState<{ id: string; name: string }[]>([]);
+  const [customAiModelsBusy, setCustomAiModelsBusy] = useState(false);
 
   const [newEngineName, setNewEngineName] = useState("");
   const [newEngineUrl, setNewEngineUrl] = useState("");
@@ -370,6 +372,7 @@ export function SettingsDrawer(props: {
 
   useEffect(() => {
     if (!props.open || !authed || tab !== "ai") return;
+    if ((draft.monitor.aiProvider || "cloudflare") === "openai-compatible") return;
     let cancelled = false;
     if (aiModels.length === 0) {
       api.aiModels()
@@ -383,7 +386,7 @@ export function SettingsDrawer(props: {
     }
     void loadAiUsage(false, () => cancelled);
     return () => { cancelled = true; };
-  }, [props.open, authed, tab, aiModels.length]);
+  }, [props.open, authed, tab, aiModels.length, draft.monitor.aiProvider]);
 
   const dirtyTabs = useMemo(() => computeDirtyTabs(draft, config), [draft, config]);
   const isDirty = dirtyTabs.size > 0;
@@ -1539,6 +1542,16 @@ export function SettingsDrawer(props: {
 
               {tab === "ai" && (
                 (() => {
+                  const aiProvider = draft.monitor.aiProvider === "openai-compatible" ? "openai-compatible" : "cloudflare";
+                  const customAi = draft.monitor.aiCustom || { baseUrl: "", apiKey: "", cfAigToken: "", model: "" };
+                  const patchCustomAi = (patch: Partial<{ baseUrl: string; apiKey: string; cfAigToken: string; model: string }>) =>
+                    setDraft((d) => ({
+                      ...d,
+                      monitor: {
+                        ...d.monitor,
+                        aiCustom: { ...(d.monitor.aiCustom || { baseUrl: "", apiKey: "", cfAigToken: "", model: "" }), ...patch },
+                      },
+                    }));
                   const catalog = aiModels.length > 0 ? aiModels : AI_FALLBACK_MODELS;
                   const activeId = resolveActiveModelId(draft.monitor.aiModel);
                   const selectedModel = catalog.find((m) => m.id === activeId);
@@ -1552,6 +1565,173 @@ export function SettingsDrawer(props: {
 
                   return (
                     <>
+                      <div className="settings-card">
+                        <div className="settings-block-head with-border">
+                          <div>
+                            <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b" }}>AI 服务提供方</div>
+                            <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
+                              默认使用 Cloudflare 免费 Workers AI；也可切换为你自己的 OpenAI 兼容接口（如 OpenAI / DeepSeek / OpenRouter / New-API）
+                            </div>
+                          </div>
+                          <Button
+                            size="small"
+                            type="primary"
+                            onClick={() => {
+                              props.onClose();
+                              window.dispatchEvent(new CustomEvent("nav:open-ai"));
+                            }}
+                          >
+                            打开 AI 诊断
+                          </Button>
+                        </div>
+
+                        <div className="settings-row">
+                          <div>
+                            <label>当前诊断引擎</label>
+                            <div className="sr-desc">
+                              {aiProvider === "openai-compatible"
+                                ? "请求将经由 Worker 代理转发到你的自定义 API 端点"
+                                : "使用内置 Workers AI 绑定运行（每日 10,000 Neurons 免费额度）"}
+                            </div>
+                          </div>
+                          <Segmented
+                            value={aiProvider}
+                            onChange={(v) =>
+                              setDraft((d) => ({
+                                ...d,
+                                monitor: { ...d.monitor, aiProvider: v as "cloudflare" | "openai-compatible" },
+                              }))
+                            }
+                            options={[
+                              { label: "Cloudflare Workers AI", value: "cloudflare" },
+                              { label: "自定义 OpenAI 兼容 API", value: "openai-compatible" },
+                            ]}
+                          />
+                        </div>
+                      </div>
+
+                      {aiProvider === "openai-compatible" ? (
+                        <div className="settings-card">
+                          <div className="settings-block-head with-border">
+                            <div>
+                              <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b" }}>自定义 OpenAI 兼容 / AI Gateway 接口</div>
+                              <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
+                                支持 Cloudflare AI Gateway（<code>/compat</code> 托管密钥 BYOK 或认证网关）及标准 <code>/v1/chat/completions</code> 接口
+                              </div>
+                            </div>
+                            <Button
+                              size="small"
+                              loading={customAiModelsBusy}
+                              onClick={async () => {
+                                setCustomAiModelsBusy(true);
+                                try {
+                                  const r = await api.aiCustomModels({
+                                    baseUrl: customAi.baseUrl,
+                                    apiKey: customAi.apiKey,
+                                    cfAigToken: customAi.cfAigToken || "",
+                                    model: customAi.model,
+                                  });
+                                  setCustomAiModels(r.models || []);
+                                  if (r.models.length > 0 && !customAi.model.trim()) {
+                                    patchCustomAi({ model: r.models[0].id });
+                                  }
+                                  toast(
+                                    r.testedByPing
+                                      ? "接口鉴权与模型连通性验证成功"
+                                      : r.models.length > 0
+                                        ? `连接成功，获取到 ${r.models.length} 个模型`
+                                        : "接口连接正常，但未返回模型列表，请手动填写模型 ID",
+                                  );
+                                } catch (e) {
+                                  toast((e as Error).message, true);
+                                } finally {
+                                  setCustomAiModelsBusy(false);
+                                }
+                              }}
+                            >
+                              测试 / 拉取模型
+                            </Button>
+                          </div>
+
+                          <div className="settings-row">
+                            <div>
+                              <label htmlFor="settings-ai-base-url">API Base URL</label>
+                              <div className="sr-desc">
+                                AI Gateway 统一端点示例：https://gateway.ai.cloudflare.com/v1/&lt;AccountID&gt;/&lt;GatewayID&gt;/compat
+                              </div>
+                            </div>
+                            <Input
+                              id="settings-ai-base-url"
+                              value={customAi.baseUrl}
+                              style={{ width: "100%", maxWidth: 380 }}
+                              placeholder="https://gateway.ai.cloudflare.com/v1/<AccountID>/<Gateway>/compat"
+                              onChange={(e) => patchCustomAi({ baseUrl: e.target.value })}
+                            />
+                          </div>
+
+                          <div className="settings-row">
+                            <div>
+                              <label htmlFor="settings-ai-cf-aig-token">AI Gateway Token（cf-aig-authorization）</label>
+                              <div className="sr-desc">
+                                开启 Cloudflare Authenticated Gateway 或 BYOK 托管密钥时必填（也可通过 Worker Secret <code>CF_AIG_TOKEN</code> 注入）
+                              </div>
+                            </div>
+                            <Input.Password
+                              id="settings-ai-cf-aig-token"
+                              value={customAi.cfAigToken || ""}
+                              style={{ width: "100%", maxWidth: 380 }}
+                              placeholder="Cloudflare AI Gateway Token（非 AI Gateway 可留空）"
+                              autoComplete="new-password"
+                              onChange={(e) => patchCustomAi({ cfAigToken: e.target.value })}
+                            />
+                          </div>
+
+                          <div className="settings-row">
+                            <div>
+                              <label htmlFor="settings-ai-api-key">厂商 API Key（Authorization）</label>
+                              <div className="sr-desc">使用 AI Gateway BYOK 托管密钥模式时此处留空；直连或普通中转时填写厂商 API Key</div>
+                            </div>
+                            <Input.Password
+                              id="settings-ai-api-key"
+                              value={customAi.apiKey}
+                              style={{ width: "100%", maxWidth: 380 }}
+                              placeholder="sk-...（BYOK 托管密钥模式留空即可）"
+                              autoComplete="new-password"
+                              onChange={(e) => patchCustomAi({ apiKey: e.target.value })}
+                            />
+                          </div>
+
+                          <div className="settings-row">
+                            <div>
+                              <label htmlFor="settings-ai-custom-model">模型 ID</label>
+                              <div className="sr-desc">AI Gateway /compat 需带厂商前缀（如 google-ai-studio/gemini-2.5-pro、openai/gpt-4.1）</div>
+                            </div>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%", maxWidth: 380 }}>
+                              <Input
+                                id="settings-ai-custom-model"
+                                value={customAi.model}
+                                placeholder="例如 google-ai-studio/gemini-2.5-pro 或 deepseek-chat"
+                                onChange={(e) => patchCustomAi({ model: e.target.value })}
+                              />
+                              {customAiModels.length > 0 && (
+                                <Select
+                                  showSearch
+                                  optionFilterProp="label"
+                                  value={customAiModels.some((m) => m.id === customAi.model) ? customAi.model : undefined}
+                                  placeholder={`从已拉取的 ${customAiModels.length} 个模型中选择…`}
+                                  options={customAiModels.map((m) => ({ label: m.id, value: m.id }))}
+                                  onChange={(v) => patchCustomAi({ model: v })}
+                                />
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="settings-block" style={{ padding: "12px 18px", background: "rgba(248, 250, 252, 0.7)", fontSize: 12, color: "#475569" }}>
+                            提示：填写完成后请点击右下角「保存配置」；若服务端设置了环境变量 <code>AI_BASE_URL</code> / <code>CF_AIG_TOKEN</code> / <code>AI_API_KEY</code>，此处留空时会自动回退读取环境变量。
+                          </div>
+                        </div>
+                      ) : (
+                        <>
                       <div className="settings-card">
                         <div className={`settings-block-head${aiUsage?.available ? " with-border" : ""}`}>
                           <div>
@@ -1575,16 +1755,6 @@ export function SettingsDrawer(props: {
                               onClick={() => void loadAiUsage(true)}
                             >
                               {aiUsageErr ? "重试" : "刷新额度"}
-                            </Button>
-                            <Button
-                              size="small"
-                              type="primary"
-                              onClick={() => {
-                                props.onClose();
-                                window.dispatchEvent(new CustomEvent("nav:open-ai"));
-                              }}
-                            >
-                              打开 AI 诊断
                             </Button>
                           </div>
                         </div>
@@ -1763,6 +1933,8 @@ export function SettingsDrawer(props: {
                           </div>
                         )}
                       </div>
+                        </>
+                      )}
                     </>
                   );
                 })()

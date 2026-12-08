@@ -86,6 +86,8 @@ export const api = {
     return req<{
       available: boolean;
       aiBound: boolean;
+      aiProvider?: "cloudflare" | "openai-compatible";
+      aiConfigured?: boolean;
       meta: {
         updated_at: number;
         oldest_at?: number;
@@ -117,6 +119,16 @@ export const api = {
       source: "online" | "builtin";
       updatedAt: number;
     }>(`/api/ai/models${refresh ? "?refresh=1" : ""}`),
+  aiCustomModels: (payload?: { baseUrl?: string; apiKey?: string; cfAigToken?: string; model?: string }) =>
+    req<{
+      ok: true;
+      models: { id: string; name: string }[];
+      endpoint: string;
+      testedByPing?: boolean;
+    }>("/api/ai/custom-models", {
+      method: "POST",
+      body: JSON.stringify(payload || {}),
+    }),
   aiUsage: (refresh = false) =>
     req<{
       available: boolean;

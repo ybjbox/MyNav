@@ -4444,7 +4444,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 
 /* ==================== 极小自由缩放兜底（1×1 微缩方卡 w=1,h=1 约 125×113px / 单行扁条 w>=2,h=1） ==================== */
 @container wcard (max-width: 155px) {
-  .widget-calendar .wcal-banner { padding: 4px 8px; font-size: 10px; }
+  .widget-calendar .wcal-banner { padding: 4px 8px; font-size: 10px; justify-content: center; }
   .widget-calendar .wcal-banner-ym { display: none; }
   .widget-calendar .wcal-hero { padding: 4px 6px 8px; gap: 2px; }
   .widget-calendar .wc-day { font-size: 34px; }
@@ -4463,10 +4463,44 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-countdown[data-theme="calendar"] .wcd-title { font-size: 10.5px; }
   .widget-countdown .wcd-repeat-chip,
   .widget-countdown .wcd-dots { display: none; }
-  .widget-countdown .wcd-title { font-size: 12px; width: 100%; text-align: center; }
-  .widget-countdown .wcd-edit { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; margin-left: 0; opacity: 0; }
+  .widget-countdown .wcd-title { font-size: 11.5px; width: 100%; text-align: center; }
+  .widget-countdown .wcd-edit {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    z-index: 3;
+    width: 22px;
+    height: 22px;
+    margin-left: 0;
+    border-radius: 999px;
+    border: 1px solid var(--wcd-soft-border);
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .widget-countdown[data-theme="sky"] .wcd-edit,
+  .widget-countdown[data-theme="glass"] .wcd-edit,
+  .widget-countdown[data-theme="mist"] .wcd-edit,
+  .widget-countdown[data-theme="calendar"] .wcd-edit {
+    background: rgba(15, 23, 42, 0.42);
+    border-color: rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+  }
+  .widget-countdown.is-admin .wcd-edit {
+    top: auto;
+    bottom: 7px;
+    right: 7px;
+  }
   .widget-countdown:hover .wcd-edit,
-  .widget-countdown:focus-within .wcd-edit { opacity: 0.9; }
+  .widget-countdown:focus-within .wcd-edit {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .widget-countdown .wcd-edit:hover {
+    outline: none;
+    transform: none;
+  }
   .widget-countdown .wcd-days { justify-content: center; gap: 3px; margin: 0; }
   .widget-countdown .wcd-num { font-size: 28px; }
   .widget-countdown .wcd-unit { font-size: 11px; }

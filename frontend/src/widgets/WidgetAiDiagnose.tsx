@@ -65,7 +65,10 @@ export function WidgetAiDiagnose(_props: WidgetProps) {
     try {
       await api.aiDiagnoseStream(
         {
-          model: config.monitor?.aiModel,
+          model:
+            config.monitor?.aiProvider === "openai-compatible"
+              ? config.monitor?.aiCustom?.model
+              : config.monitor?.aiModel,
           reasoningEffort: config.monitor?.aiReasoningEffort || "high",
         },
         {

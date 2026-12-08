@@ -74,6 +74,7 @@ const ROUTES: Record<string, Partial<Record<string, (req: Request, env: Env) => 
   },
   "/api/ai/logs": { GET: ai.getAiLogs },
   "/api/ai/models": { GET: ai.getAiModels },
+  "/api/ai/custom-models": { POST: ai.fetchCustomAiModels },
   "/api/ai/usage": { GET: ai.getAiUsage },
   "/api/ai/diagnose": { POST: ai.aiDiagnose },
   "/api/icons": {
