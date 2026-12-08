@@ -97,7 +97,7 @@ export const defaultConfig: NavConfig = {
     sparkMinutes: 30,
     aiReasoningEffort: "high",
     aiProvider: "cloudflare",
-    aiCustom: { baseUrl: "", apiKey: "", cfAigToken: "", model: "" },
+    aiCustom: { baseUrl: "", apiKey: "", model: "" },
     staleAlert: {
       enabled: false,
       bark: { url: "https://api.day.app", key: "" },

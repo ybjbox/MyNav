@@ -272,67 +272,16 @@ test("computeDirtyTabs detects changes to aiProvider and aiCustom", () => {
   assert.equal(computeDirtyTabs(next, base).has("ai"), true);
 
   next.monitor.aiProvider = "cloudflare";
-  next.monitor.aiCustom = { baseUrl: "https://api.deepseek.com/v1", apiKey: "sk-1", cfAigToken: "", model: "deepseek-chat" };
+  next.monitor.aiCustom = { baseUrl: "https://api.deepseek.com/v1", apiKey: "sk-1", model: "deepseek-chat" };
   assert.equal(computeDirtyTabs(next, base).has("ai"), true);
-
-  const savedWithCustom = structuredClone(next);
-  next.monitor.aiCustom = { ...savedWithCustom.monitor.aiCustom!, cfAigToken: "cf-aig-token-123" };
-  assert.equal(computeDirtyTabs(next, savedWithCustom).has("ai"), true);
 });
 
-test("aiDiagnose supports Cloudflare AI Gateway BYOK mode with cf-aig-authorization and no authorization header", async () => {
+test("fetchCustomAiModels falls back to chat completion ping when /models returns 404 and dedupes Bearer prefix", async () => {
   const env = createCustomAiMockEnv({
     aiProvider: "openai-compatible",
     aiCustom: {
-      baseUrl: "https://gateway.ai.cloudflare.com/v1/acc123/mynav/compat",
-      apiKey: "",
-      cfAigToken: "Bearer cf-aig-secret",
-      model: "google-ai-studio/gemini-2.5-pro",
-    },
-  });
-  const jwt = await signSession(env, { username: "admin", role: "admin", token_version: 1 });
-
-  const originalFetch = globalThis.fetch;
-  let capturedUrl = "";
-  let capturedHeaders: Record<string, string> = {};
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    capturedUrl = String(input);
-    capturedHeaders = (init?.headers as Record<string, string>) || {};
-    return new Response(
-      JSON.stringify({ choices: [{ message: { content: "BYOK 网关诊断完成" } }] }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    );
-  }) as typeof fetch;
-
-  try {
-    const res = await aiDiagnose(
-      new Request("https://nav.403333.xyz/api/ai/diagnose", {
-        method: "POST",
-        headers: { "content-type": "application/json", cookie: `nav_session=${jwt}` },
-        body: JSON.stringify({ stream: false }),
-      }),
-      env,
-    );
-    assert.equal(res.status, 200);
-    assert.equal(capturedUrl, "https://gateway.ai.cloudflare.com/v1/acc123/mynav/compat/chat/completions");
-    assert.equal(capturedHeaders["cf-aig-authorization"], "Bearer cf-aig-secret");
-    assert.equal("authorization" in capturedHeaders, false);
-    const out = (await res.json()) as { ok: boolean; model: string; report: string };
-    assert.equal(out.ok, true);
-    assert.equal(out.model, "google-ai-studio/gemini-2.5-pro");
-    assert.equal(out.report, "BYOK 网关诊断完成");
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-});
-
-test("fetchCustomAiModels falls back to chat completion ping when AI Gateway /compat /models returns 404", async () => {
-  const env = createCustomAiMockEnv({
-    aiProvider: "openai-compatible",
-    aiCustom: {
-      baseUrl: "https://gateway.ai.cloudflare.com/v1/acc123/mynav/compat",
+      baseUrl: "https://api.9router.example.com/v1",
       apiKey: "old-key-should-be-ignored-when-cleared",
-      cfAigToken: "",
       model: "",
     },
   });
@@ -360,24 +309,23 @@ test("fetchCustomAiModels falls back to chat completion ping when AI Gateway /co
         method: "POST",
         headers: { "content-type": "application/json", cookie: `nav_session=${jwt}` },
         body: JSON.stringify({
-          baseUrl: "https://gateway.ai.cloudflare.com/v1/acc123/mynav/compat",
-          apiKey: "",
-          cfAigToken: "cf-aig-byok",
-          model: "openai/gpt-4.1",
+          baseUrl: "https://api.9router.example.com/v1",
+          apiKey: "Bearer sk-9router",
+          model: "gpt-4.1",
         }),
       }),
       env,
     );
     assert.equal(res.status, 200);
     assert.equal(calls.length, 2);
-    assert.equal(calls[0].url, "https://gateway.ai.cloudflare.com/v1/acc123/mynav/compat/models");
-    assert.equal(calls[1].url, "https://gateway.ai.cloudflare.com/v1/acc123/mynav/compat/chat/completions");
-    assert.equal(calls[1].headers["cf-aig-authorization"], "Bearer cf-aig-byok");
-    assert.equal("authorization" in calls[1].headers, false);
+    assert.equal(calls[0].url, "https://api.9router.example.com/v1/models");
+    assert.equal(calls[1].url, "https://api.9router.example.com/v1/chat/completions");
+    assert.equal(calls[1].headers.authorization, "Bearer sk-9router");
+    assert.equal("cf-aig-authorization" in calls[1].headers, false);
     const body = (await res.json()) as { ok: boolean; testedByPing?: boolean; models: { id: string }[] };
     assert.equal(body.ok, true);
     assert.equal(body.testedByPing, true);
-    assert.deepEqual(body.models.map((m) => m.id), ["openai/gpt-4.1"]);
+    assert.deepEqual(body.models.map((m) => m.id), ["gpt-4.1"]);
   } finally {
     globalThis.fetch = originalFetch;
   }

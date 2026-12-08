@@ -1543,13 +1543,13 @@ export function SettingsDrawer(props: {
               {tab === "ai" && (
                 (() => {
                   const aiProvider = draft.monitor.aiProvider === "openai-compatible" ? "openai-compatible" : "cloudflare";
-                  const customAi = draft.monitor.aiCustom || { baseUrl: "", apiKey: "", cfAigToken: "", model: "" };
-                  const patchCustomAi = (patch: Partial<{ baseUrl: string; apiKey: string; cfAigToken: string; model: string }>) =>
+                  const customAi = draft.monitor.aiCustom || { baseUrl: "", apiKey: "", model: "" };
+                  const patchCustomAi = (patch: Partial<{ baseUrl: string; apiKey: string; model: string }>) =>
                     setDraft((d) => ({
                       ...d,
                       monitor: {
                         ...d.monitor,
-                        aiCustom: { ...(d.monitor.aiCustom || { baseUrl: "", apiKey: "", cfAigToken: "", model: "" }), ...patch },
+                        aiCustom: { ...(d.monitor.aiCustom || { baseUrl: "", apiKey: "", model: "" }), ...patch },
                       },
                     }));
                   const catalog = aiModels.length > 0 ? aiModels : AI_FALLBACK_MODELS;
@@ -1614,9 +1614,9 @@ export function SettingsDrawer(props: {
                         <div className="settings-card">
                           <div className="settings-block-head with-border">
                             <div>
-                              <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b" }}>自定义 OpenAI 兼容 / AI Gateway 接口</div>
+                              <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b" }}>自定义 OpenAI 兼容接口</div>
                               <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
-                                支持 Cloudflare AI Gateway（<code>/compat</code> 托管密钥 BYOK 或认证网关）及标准 <code>/v1/chat/completions</code> 接口
+                                支持标准 <code>/v1/chat/completions</code> 协议（兼容 9router / OpenAI / DeepSeek / OpenRouter / New-API 等，支持流式输出与推理模型）
                               </div>
                             </div>
                             <Button
@@ -1628,7 +1628,6 @@ export function SettingsDrawer(props: {
                                   const r = await api.aiCustomModels({
                                     baseUrl: customAi.baseUrl,
                                     apiKey: customAi.apiKey,
-                                    cfAigToken: customAi.cfAigToken || "",
                                     model: customAi.model,
                                   });
                                   setCustomAiModels(r.models || []);
@@ -1657,45 +1656,28 @@ export function SettingsDrawer(props: {
                             <div>
                               <label htmlFor="settings-ai-base-url">API Base URL</label>
                               <div className="sr-desc">
-                                AI Gateway 统一端点示例：https://gateway.ai.cloudflare.com/v1/&lt;AccountID&gt;/&lt;GatewayID&gt;/compat
+                                填根域名或 <code>/v1</code> 前缀，后端会自动补全 <code>/chat/completions</code> 与 <code>/models</code>
                               </div>
                             </div>
                             <Input
                               id="settings-ai-base-url"
                               value={customAi.baseUrl}
                               style={{ width: "100%", maxWidth: 380 }}
-                              placeholder="https://gateway.ai.cloudflare.com/v1/<AccountID>/<Gateway>/compat"
+                              placeholder="https://your-9router-domain/v1"
                               onChange={(e) => patchCustomAi({ baseUrl: e.target.value })}
                             />
                           </div>
 
                           <div className="settings-row">
                             <div>
-                              <label htmlFor="settings-ai-cf-aig-token">AI Gateway Token（cf-aig-authorization）</label>
-                              <div className="sr-desc">
-                                开启 Cloudflare Authenticated Gateway 或 BYOK 托管密钥时必填（也可通过 Worker Secret <code>CF_AIG_TOKEN</code> 注入）
-                              </div>
-                            </div>
-                            <Input.Password
-                              id="settings-ai-cf-aig-token"
-                              value={customAi.cfAigToken || ""}
-                              style={{ width: "100%", maxWidth: 380 }}
-                              placeholder="Cloudflare AI Gateway Token（非 AI Gateway 可留空）"
-                              autoComplete="new-password"
-                              onChange={(e) => patchCustomAi({ cfAigToken: e.target.value })}
-                            />
-                          </div>
-
-                          <div className="settings-row">
-                            <div>
-                              <label htmlFor="settings-ai-api-key">厂商 API Key（Authorization）</label>
-                              <div className="sr-desc">使用 AI Gateway BYOK 托管密钥模式时此处留空；直连或普通中转时填写厂商 API Key</div>
+                              <label htmlFor="settings-ai-api-key">API Key</label>
+                              <div className="sr-desc">仅管理员与 Worker 可见，不会暴露给匿名访客</div>
                             </div>
                             <Input.Password
                               id="settings-ai-api-key"
                               value={customAi.apiKey}
                               style={{ width: "100%", maxWidth: 380 }}
-                              placeholder="sk-...（BYOK 托管密钥模式留空即可）"
+                              placeholder="sk-...（无鉴权自建网关可留空）"
                               autoComplete="new-password"
                               onChange={(e) => patchCustomAi({ apiKey: e.target.value })}
                             />
@@ -1704,13 +1686,13 @@ export function SettingsDrawer(props: {
                           <div className="settings-row">
                             <div>
                               <label htmlFor="settings-ai-custom-model">模型 ID</label>
-                              <div className="sr-desc">AI Gateway /compat 需带厂商前缀（如 google-ai-studio/gemini-2.5-pro、openai/gpt-4.1）</div>
+                              <div className="sr-desc">手动输入任意模型名称，或点击右上角拉取后从下方快捷选择</div>
                             </div>
                             <div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%", maxWidth: 380 }}>
                               <Input
                                 id="settings-ai-custom-model"
                                 value={customAi.model}
-                                placeholder="例如 google-ai-studio/gemini-2.5-pro 或 deepseek-chat"
+                                placeholder="例如 gpt-4.1 / claude-sonnet-4-5 / deepseek-reasoner / gemini-2.5-pro"
                                 onChange={(e) => patchCustomAi({ model: e.target.value })}
                               />
                               {customAiModels.length > 0 && (
@@ -1727,7 +1709,7 @@ export function SettingsDrawer(props: {
                           </div>
 
                           <div className="settings-block" style={{ padding: "12px 18px", background: "rgba(248, 250, 252, 0.7)", fontSize: 12, color: "#475569" }}>
-                            提示：填写完成后请点击右下角「保存配置」；若服务端设置了环境变量 <code>AI_BASE_URL</code> / <code>CF_AIG_TOKEN</code> / <code>AI_API_KEY</code>，此处留空时会自动回退读取环境变量。
+                            提示：填写完成后请点击右下角「保存配置」，主界面 AI 诊断小组件与诊断弹窗都会自动使用该自定义模型；若服务端同时设置了环境变量 <code>AI_BASE_URL</code> / <code>AI_API_KEY</code>，此处留空时会自动回退读取环境变量。
                           </div>
                         </div>
                       ) : (

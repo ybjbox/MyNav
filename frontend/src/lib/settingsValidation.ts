@@ -140,7 +140,6 @@ export function computeDirtyTabs(draft: NavConfig, saved: NavConfig): Set<Settin
     aiCustom: {
       baseUrl: (m.aiCustom?.baseUrl || "").trim(),
       apiKey: (m.aiCustom?.apiKey || "").trim(),
-      cfAigToken: (m.aiCustom?.cfAigToken || "").trim(),
       model: (m.aiCustom?.model || "").trim(),
     },
   });

@@ -60,7 +60,6 @@ export interface WidgetInstance {
 export interface CustomAiConfig {
   baseUrl: string;
   apiKey: string;
-  cfAigToken?: string;
   model: string;
 }
 

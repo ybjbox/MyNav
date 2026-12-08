@@ -19,7 +19,6 @@ export interface Env {
   // 可选：自定义 OpenAI 兼容 AI 端点环境变量兜底（UI 未填写时回退）
   AI_BASE_URL?: string;
   AI_API_KEY?: string;
-  CF_AIG_TOKEN?: string;
 }
 
 export interface AuthUser {

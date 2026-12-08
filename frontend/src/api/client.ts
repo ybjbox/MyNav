@@ -119,7 +119,7 @@ export const api = {
       source: "online" | "builtin";
       updatedAt: number;
     }>(`/api/ai/models${refresh ? "?refresh=1" : ""}`),
-  aiCustomModels: (payload?: { baseUrl?: string; apiKey?: string; cfAigToken?: string; model?: string }) =>
+  aiCustomModels: (payload?: { baseUrl?: string; apiKey?: string; model?: string }) =>
     req<{
       ok: true;
       models: { id: string; name: string }[];

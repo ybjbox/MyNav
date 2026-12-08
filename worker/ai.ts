@@ -799,7 +799,6 @@ export interface ResolvedAiProviderConfig {
   provider: AiProviderKind;
   baseUrl: string;
   apiKey: string;
-  cfAigToken: string;
   model: string;
 }
 
@@ -809,14 +808,11 @@ function stripBearerPrefix(raw: string): string {
 
 function buildCustomAiHeaders(
   apiKey: string,
-  cfAigToken: string,
   extra?: Record<string, string>,
 ): Record<string, string> {
   const headers: Record<string, string> = { ...(extra || {}) };
   const cleanKey = stripBearerPrefix(apiKey);
-  const cleanAig = stripBearerPrefix(cfAigToken);
   if (cleanKey) headers.authorization = `Bearer ${cleanKey}`;
-  if (cleanAig) headers["cf-aig-authorization"] = `Bearer ${cleanAig}`;
   return headers;
 }
 
@@ -859,14 +855,13 @@ export function normalizeOpenAiEndpoint(rawBaseUrl: string, suffix: "chat/comple
 async function readAiProviderConfig(env: Env): Promise<ResolvedAiProviderConfig> {
   const fallbackBase = env.AI_BASE_URL?.trim() || "";
   const fallbackKey = env.AI_API_KEY?.trim() || "";
-  const fallbackAig = env.CF_AIG_TOKEN?.trim() || "";
   try {
     const raw = await env.KV.get("config");
     if (raw) {
       const parsed = JSON.parse(raw) as {
         monitor?: {
           aiProvider?: string;
-          aiCustom?: { baseUrl?: string; apiKey?: string; cfAigToken?: string; model?: string };
+          aiCustom?: { baseUrl?: string; apiKey?: string; model?: string };
         };
       };
       const m = parsed?.monitor;
@@ -875,7 +870,6 @@ async function readAiProviderConfig(env: Env): Promise<ResolvedAiProviderConfig>
         provider,
         baseUrl: m?.aiCustom?.baseUrl?.trim() || fallbackBase,
         apiKey: m?.aiCustom?.apiKey?.trim() || fallbackKey,
-        cfAigToken: m?.aiCustom?.cfAigToken?.trim() || fallbackAig,
         model: m?.aiCustom?.model?.trim() || "",
       };
     }
@@ -886,7 +880,6 @@ async function readAiProviderConfig(env: Env): Promise<ResolvedAiProviderConfig>
     provider: "cloudflare",
     baseUrl: fallbackBase,
     apiKey: fallbackKey,
-    cfAigToken: fallbackAig,
     model: "",
   };
 }
@@ -916,9 +909,9 @@ export async function fetchCustomAiModels(req: Request, env: Env): Promise<Respo
   if (!authed) return err(401, "未登录");
   if (await rateLimited(env, req, "rl:ai-models", 20)) return err(429, "拉取模型请求过于频繁，请稍后再试");
 
-  let body: { baseUrl?: string; apiKey?: string; cfAigToken?: string; model?: string } = {};
+  let body: { baseUrl?: string; apiKey?: string; model?: string } = {};
   try {
-    body = (await req.json()) as { baseUrl?: string; apiKey?: string; cfAigToken?: string; model?: string };
+    body = (await req.json()) as { baseUrl?: string; apiKey?: string; model?: string };
   } catch {
     /* 允许空请求体，回退已保存配置 */
   }
@@ -926,8 +919,6 @@ export async function fetchCustomAiModels(req: Request, env: Env): Promise<Respo
   const saved = await readAiProviderConfig(env);
   const rawBase = typeof body.baseUrl === "string" && body.baseUrl.trim() ? body.baseUrl.trim() : saved.baseUrl;
   const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() || env.AI_API_KEY?.trim() || "" : saved.apiKey;
-  const cfAigToken =
-    typeof body.cfAigToken === "string" ? body.cfAigToken.trim() || env.CF_AIG_TOKEN?.trim() || "" : saved.cfAigToken;
   const testModel = (typeof body.model === "string" ? body.model.trim() : "") || saved.model;
   const endpoint = normalizeOpenAiEndpoint(rawBase, "models");
   if (!endpoint) {
@@ -937,14 +928,14 @@ export async function fetchCustomAiModels(req: Request, env: Env): Promise<Respo
   try {
     const res = await fetch(endpoint, {
       method: "GET",
-      headers: buildCustomAiHeaders(apiKey, cfAigToken, { accept: "application/json" }),
+      headers: buildCustomAiHeaders(apiKey, { accept: "application/json" }),
       signal: AbortSignal.timeout(12000),
     });
     if (!res.ok) {
-      // Cloudflare AI Gateway /compat 等聚合端点不提供 /models，改为直接轻量试调 /chat/completions 验证鉴权与模型可用性
+      // 若自定义网关未暴露 /models 目录，则用轻量 /chat/completions 试调验证鉴权与模型可用性
       if (res.status === 404 || res.status === 405) {
         if (!testModel) {
-          return err(400, "该接口未提供 /models 目录（如 AI Gateway /compat），请先填写模型 ID 再点测试");
+          return err(400, "该接口未提供 /models 目录，请先填写模型 ID 再点测试");
         }
         const chatEndpoint = normalizeOpenAiEndpoint(rawBase, "chat/completions");
         if (!chatEndpoint) return err(400, "无效的对话端点");
@@ -952,7 +943,6 @@ export async function fetchCustomAiModels(req: Request, env: Env): Promise<Respo
           await callOpenAiCompatible(
             chatEndpoint,
             apiKey,
-            cfAigToken,
             testModel,
             [{ role: "user", content: "Reply OK" }],
             false,
@@ -1002,12 +992,11 @@ export async function fetchCustomAiModels(req: Request, env: Env): Promise<Respo
 async function callOpenAiCompatible(
   endpoint: string,
   apiKey: string,
-  cfAigToken: string,
   model: string,
   messages: { role: string; content: string }[],
   wantStream: boolean,
 ): Promise<Response> {
-  const headers = buildCustomAiHeaders(apiKey, cfAigToken, { "content-type": "application/json" });
+  const headers = buildCustomAiHeaders(apiKey, { "content-type": "application/json" });
 
   const post = (payload: Record<string, unknown>) =>
     fetch(endpoint, {
@@ -1176,7 +1165,7 @@ export async function aiDiagnose(req: Request, env: Env): Promise<Response> {
               model: usedModel,
               message: `正在由自定义 API (${usedModel}) 分析中…`,
             });
-            const upstreamRes = await callOpenAiCompatible(customEndpoint!, providerCfg.apiKey, providerCfg.cfAigToken, usedModel, messages, true);
+            const upstreamRes = await callOpenAiCompatible(customEndpoint!, providerCfg.apiKey, usedModel, messages, true);
             const ct = upstreamRes.headers.get("content-type") || "";
             if (ct.includes("text/event-stream") && upstreamRes.body) {
               rawStream = upstreamRes.body;
@@ -1316,7 +1305,7 @@ export async function aiDiagnose(req: Request, env: Env): Promise<Response> {
 
   if (isCustomProvider) {
     try {
-      const upstreamRes = await callOpenAiCompatible(customEndpoint!, providerCfg.apiKey, providerCfg.cfAigToken, usedModel, messages, false);
+      const upstreamRes = await callOpenAiCompatible(customEndpoint!, providerCfg.apiKey, usedModel, messages, false);
       rawOut = await upstreamRes.json();
       resultText = extractAiText(rawOut);
     } catch (e) {
