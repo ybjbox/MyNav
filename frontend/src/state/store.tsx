@@ -171,11 +171,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         root.style.removeProperty("--wp-repeat");
       }
 
-      // 动态同步移动端浏览器顶部状态栏主色：standalone PWA 下移除 theme-color，避免 iOS 在全屏壁纸顶部强行盖一层纯色压暗条
+      // 动态同步移动端浏览器顶部状态栏主色：standalone PWA 或启用壁纸时移除 theme-color，让 iOS 状态栏与 Safari 悬浮底栏直接延伸底层壁纸
       const isStandalone =
         window.matchMedia("(display-mode: standalone)").matches ||
         Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-      if (isStandalone) {
+      root.classList.toggle("pwa-standalone", isStandalone);
+      if (isStandalone || hasWallpaper) {
         document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
       } else {
         let themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');

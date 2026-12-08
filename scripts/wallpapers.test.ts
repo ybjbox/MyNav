@@ -63,11 +63,42 @@ test("wallpaperTopColor handles light surface, dark fallback, and custom URLs", 
   assert.equal(wallpaperImage("https://cdn.example.com/wallpaper.webp"), "url('https://cdn.example.com/wallpaper.webp')");
 });
 
-test("PWA metadata scopes theme-color to browser mode so iOS black-translucent stays seamless", () => {
+test("PWA metadata keeps black-translucent and avoids hardcoded theme-color so Safari/PWA wallpaper extends seamlessly", () => {
   const html = fs.readFileSync(path.resolve("frontend/index.html"), "utf8");
   assert.ok(html.includes('name="apple-mobile-web-app-status-bar-style" content="black-translucent"'));
-  assert.ok(html.includes('name="theme-color" media="(display-mode: browser)"'));
+  assert.equal(html.includes('name="theme-color"'), false);
 
   const manifest = JSON.parse(fs.readFileSync(path.resolve("frontend/public/manifest.json"), "utf8")) as Record<string, unknown>;
   assert.equal("theme_color" in manifest, false);
+
+  const storeTsx = fs.readFileSync(path.resolve("frontend/src/state/store.tsx"), "utf8");
+  assert.ok(storeTsx.includes("if (isStandalone || hasWallpaper)"));
+});
+
+test("overlay and drawer respect iOS safe-area-inset-top in standalone PWA mode after base rules", () => {
+  const css = fs.readFileSync(path.resolve("frontend/src/styles/app.css"), "utf8");
+  const baseOverlayIdx = css.indexOf(".overlay {\n  position: fixed; inset: 0;");
+  const baseOverlayIdxCr = baseOverlayIdx !== -1 ? baseOverlayIdx : css.indexOf(".overlay {\r\n  position: fixed; inset: 0;");
+  assert.ok(baseOverlayIdxCr !== -1, "base .overlay rule exists");
+
+  const mobileOverlayIdx = css.indexOf(".overlay .settings-modal {");
+  assert.ok(mobileOverlayIdx > baseOverlayIdxCr, "mobile .overlay/.settings-modal rules must appear after base .overlay rule");
+
+  assert.ok(css.includes("html.pwa-standalone .overlay"));
+  assert.ok(css.includes("@media (max-width: 768px) and (display-mode: standalone)"));
+  assert.ok(css.includes("max-height: 100% !important;"));
+  assert.ok(css.includes("html.pwa-standalone .drawer .dhead"));
+  assert.ok(css.includes(".drawer .dhead { display: flex; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 18px)"));
+});
+
+test("mobile SideRail defaults to collapsed FAB with standalone top clearance on .app", () => {
+  const css = fs.readFileSync(path.resolve("frontend/src/styles/app.css"), "utf8");
+  const railTsx = fs.readFileSync(path.resolve("frontend/src/components/SideRail.tsx"), "utf8");
+
+  assert.ok(railTsx.includes("const [mobileOpen, setMobileOpen] = useState(false);"));
+  assert.ok(railTsx.includes("siderail-fab"));
+  assert.ok(railTsx.includes("siderail-backdrop"));
+  assert.ok(css.includes("html.pwa-standalone .app {"));
+  assert.ok(css.includes(".siderail.is-open .siderail-inner {"));
+  assert.ok(css.includes("@media (max-width: 768px) and (display-mode: standalone)"));
 });
