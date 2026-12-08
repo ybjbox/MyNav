@@ -51,7 +51,8 @@ export function deriveResponsiveWidgetLayout(
         : it.w >= 4 || (isDense && it.w >= 3)
           ? 2
           : 1;
-    const h = cols === 2 ? Math.min(it.h, 4) : it.h;
+    const isMiniSquare = it.w === 1 && it.h === 1;
+    const h = isMiniSquare ? 2 : cols === 2 ? Math.min(it.h, 4) : it.h;
     if (curX + w > cols) {
       curX = 0;
       curY += rowH || 2;

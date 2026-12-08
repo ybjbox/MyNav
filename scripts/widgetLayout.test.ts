@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   buildMonthCalendar,
   buildWeekStrip,
@@ -134,4 +136,26 @@ test("formatHotValue formats numeric and string heat cleanly", () => {
   assert.equal(formatHotValue("1420万热度"), "1420万");
   assert.equal(formatHotValue("498万"), "498万");
   assert.equal(formatHotValue(""), "");
+});
+
+test("deriveResponsiveWidgetLayout preserves 1x1 mini square aspect ratio on tablet and mobile", () => {
+  const seeds = [
+    { i: "cd-mini", x: 0, y: 0, w: 1, h: 1, type: "countdown" as const },
+    { i: "cal-mini", x: 1, y: 0, w: 1, h: 1, type: "calendar" as const },
+    { i: "strip-wide", x: 2, y: 0, w: 2, h: 1, type: "weather" as const },
+  ];
+
+  for (const cols of [4, 2] as const) {
+    const derived = deriveResponsiveWidgetLayout(seeds, cols);
+    const byId = new Map(derived.map((it) => [it.i, it]));
+    assert.deepEqual({ w: byId.get("cd-mini")?.w, h: byId.get("cd-mini")?.h }, { w: 1, h: 2 });
+    assert.deepEqual({ w: byId.get("cal-mini")?.w, h: byId.get("cal-mini")?.h }, { w: 1, h: 2 });
+    assert.equal(byId.get("strip-wide")?.h, 1);
+  }
+});
+
+test("app.css guards flat-strip max-height container query so 1x1 mini squares are not hijacked", () => {
+  const css = fs.readFileSync(path.resolve("frontend/src/styles/app.css"), "utf8");
+  assert.ok(css.includes("@container wcard (min-width: 156px) and (max-height: 118px)"));
+  assert.equal(/@container\s+wcard\s*\(\s*max-height:\s*118px\s*\)\s*\{/.test(css), false);
 });

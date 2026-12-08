@@ -4442,36 +4442,65 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-grid { align-content: center; }
 }
 
-/* ==================== 极小自由缩放兜底（微缩列 w=1 约 125px / 单行扁条 h=1） ==================== */
+/* ==================== 极小自由缩放兜底（1×1 微缩方卡 w=1,h=1 约 125×113px / 单行扁条 w>=2,h=1） ==================== */
 @container wcard (max-width: 155px) {
-  .widget-calendar .wcal-banner { padding: 5px 8px; font-size: 10px; }
+  .widget-calendar .wcal-banner { padding: 4px 8px; font-size: 10px; }
   .widget-calendar .wcal-banner-ym { display: none; }
-  .widget-calendar .wc-day { font-size: 32px; }
+  .widget-calendar .wcal-hero { padding: 4px 6px 8px; gap: 2px; }
+  .widget-calendar .wc-day { font-size: 34px; }
   .widget-calendar .wc-lunar { font-size: 10px; }
 
-  .widget-countdown { padding: 10px; text-align: center; justify-content: center; }
-  .widget-countdown .wcd-head { justify-content: center; padding-right: 0; }
+  .widget-countdown { padding: 10px 9px; text-align: center; justify-content: center; }
+  .widget-countdown .wcd-head,
+  .widget-countdown.is-admin .wcd-head { justify-content: center; padding-right: 0; }
+  .widget-countdown[data-theme="calendar"] .wcd-head,
+  .widget-countdown[data-theme="calendar"].is-admin .wcd-head {
+    margin: -10px -9px 0;
+    padding: 3px 6px;
+    min-height: 24px;
+    justify-content: center;
+  }
+  .widget-countdown[data-theme="calendar"] .wcd-title { font-size: 10.5px; }
   .widget-countdown .wcd-repeat-chip,
   .widget-countdown .wcd-dots { display: none; }
-  .widget-countdown .wcd-title { font-size: 11.5px; }
-  .widget-countdown .wcd-edit { width: 22px; height: 22px; opacity: 0.55; }
-  .widget-countdown .wcd-days { justify-content: center; }
+  .widget-countdown .wcd-title { font-size: 12px; width: 100%; text-align: center; }
+  .widget-countdown .wcd-edit { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; margin-left: 0; opacity: 0; }
+  .widget-countdown:hover .wcd-edit,
+  .widget-countdown:focus-within .wcd-edit { opacity: 0.9; }
+  .widget-countdown .wcd-days { justify-content: center; gap: 3px; margin: 0; }
   .widget-countdown .wcd-num { font-size: 28px; }
+  .widget-countdown .wcd-unit { font-size: 11px; }
   .widget-countdown .wcd-date { font-size: 10px; width: 100%; text-align: center; }
 
   .widget-weather { padding: 8px; }
-  .widget-weather .ww-top { flex-direction: column-reverse; justify-content: center; text-align: center; gap: 3px; }
+  .widget-weather .ww-top { flex-direction: column-reverse; justify-content: center; text-align: center; gap: 2px; }
   .widget-weather .wc-main { align-items: center; }
   .widget-weather .wc-temp { font-size: 22px; }
   .widget-weather .wc-cond,
   .widget-weather .wc-range { display: none; }
-  .widget-weather .wc-ico { width: 34px; height: 34px; }
+  .widget-weather .wc-ico { width: 32px; height: 32px; }
+  .widget-weather .wc-sub { justify-content: center; font-size: 10px; }
 
-  .widget-pomodoro { padding: 8px 9px; gap: 4px; }
-  .widget-pomodoro .wpm-mode-btn { padding: 2px 5px; font-size: 10px; }
+  .widget-pomodoro { padding: 8px; gap: 4px; }
+  .widget-pomodoro .wpm-head { gap: 3px; }
+  .widget-pomodoro .wpm-mode-btn { padding: 2px 4px; font-size: 9.5px; }
   .widget-pomodoro .wpm-play,
-  .widget-pomodoro .wpm-reset { width: 22px; height: 22px; }
+  .widget-pomodoro .wpm-reset { width: 20px; height: 20px; border-radius: 6px; }
   .widget-pomodoro .wpm-time { font-size: 22px; }
+
+  .widget-todo { padding: 7px 8px; gap: 4px; }
+  .widget-todo .todo-localhead { display: none; }
+  .widget-todo .todo-input { height: 24px; padding: 0 5px; font-size: 10.5px; }
+  .widget-todo .todo-addbtn { height: 24px; padding: 0 6px; font-size: 10.5px; }
+
+  .widget-notes { padding: 7px 8px; gap: 4px; }
+  .widget-notes .notes-saved { display: none; }
+  .widget-notes .tiptap-scroll { padding: 4px 6px; }
+
+  .widget-hotsearch { padding: 7px 8px; gap: 4px; }
+  .widget-hotsearch .whs-head { padding-bottom: 3px; }
+  .widget-hotsearch .whs-cur { font-size: 11px; }
+  .widget-hotsearch .whs-link { font-size: 11px; padding: 1px 2px; }
 
   .widget-frequent .wf-head { display: none; }
   .widget-frequent .wf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 4px; align-content: center; }
@@ -4483,10 +4512,17 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-monitor .rate .r-iface { display: none; }
   .widget-monitor .kpis { display: none; }
 
-  .widget-ai .wai-metrics { display: none; }
+  .widget-ai { padding: 8px; gap: 4px; }
+  .widget-ai .wai-icon { width: 18px; height: 18px; }
+  .widget-ai .wai-title { font-size: 11px; }
+  .widget-ai .wai-metrics,
+  .widget-ai .wai-hint { display: none; }
+  .widget-ai .wai-run,
+  .widget-ai .wai-stop { padding: 4px 7px; font-size: 10.5px; }
 }
 
-@container wcard (max-height: 118px) {
+/* 宽矮单行扁条（w >= 2, h = 1，例如 264×113px）横向紧凑排布，避免命中 1×1 微缩方卡 */
+@container wcard (min-width: 156px) and (max-height: 118px) {
   .widget-calendar { padding: 6px 12px; flex-direction: row; justify-content: center; align-items: center; gap: 10px; background: rgba(255, 255, 255, 0.96); }
   .widget-calendar .wcal-banner,
   .widget-calendar .wcal-weekstrip,
