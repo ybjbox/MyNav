@@ -14,6 +14,7 @@ import {
   verifyAccountCredentials,
 } from "./_shared";
 import { saveIngestedLogs } from "./ai";
+import { hasPushSubscriptions, sendWebPushToAll } from "./webpush";
 
 /* ---------- /api/login ---------- */
 const COOKIE = "nav_session";
@@ -440,7 +441,24 @@ export async function ingest(req: Request, env: Env): Promise<Response> {
     );
   }
 
-  for (const a of (snap.alerts || []).slice(0, 100)) {
+  const incomingAlerts = (snap.alerts || []).slice(0, 100);
+  const existingAlertIds = new Set<string>();
+  if (incomingAlerts.length > 0) {
+    try {
+      const ids = incomingAlerts.map((a) => a.id).filter(Boolean);
+      for (let i = 0; i < ids.length; i += 50) {
+        const chunk = ids.slice(i, i + 50);
+        const placeholders = chunk.map(() => "?").join(",");
+        const existing = await env.DB.prepare(`SELECT id FROM alerts WHERE id IN (${placeholders})`)
+          .bind(...chunk)
+          .all<{ id: string }>();
+        for (const r of existing.results || []) existingAlertIds.add(r.id);
+      }
+    } catch { /* 查询已存在告警失败不阻断采集写入 */ }
+  }
+  const newAlerts = incomingAlerts.filter((a) => a.id && !existingAlertIds.has(a.id));
+
+  for (const a of incomingAlerts) {
     stmts.push(
       env.DB.prepare(
         "INSERT INTO alerts (id, device, rule, severity, message, first_seen, last_seen, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULL) " +
@@ -459,6 +477,31 @@ export async function ingest(req: Request, env: Env): Promise<Response> {
   } catch (e) {
     console.error("d1 batch failed", e);
     return err(500, "写入失败");
+  }
+
+  if (newAlerts.length > 0) {
+    try {
+      if (await hasPushSubscriptions(env)) {
+        const cntRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM alerts WHERE resolved_at IS NULL")
+          .first<{ cnt: number }>()
+          .catch(() => null);
+        const badge = Math.max(newAlerts.length, Number(cntRow?.cnt || 0));
+        const first = newAlerts[0];
+        const title = newAlerts.length === 1 ? `[MyNav 告警] ${first.device}` : `[MyNav] 新增 ${newAlerts.length} 条监控告警`;
+        const body = newAlerts.length === 1 ? first.message : `${first.device}: ${first.message} 等 ${newAlerts.length} 项`;
+        const tag = newAlerts.length === 1 ? `alert-${first.id}` : `alert-batch-${source}`;
+        await sendWebPushToAll(env, {
+          title,
+          body,
+          tag,
+          url: "/#monitor",
+          badge,
+          urgency: newAlerts.some((a) => a.severity === "critical") ? "high" : "normal",
+        });
+      }
+    } catch (e) {
+      console.error("ingest webpush error:", e);
+    }
   }
 
   let configVersion = 0;

@@ -19,6 +19,10 @@ export interface Env {
   // 可选：自定义 OpenAI 兼容 AI 端点环境变量兜底（UI 未填写时回退）
   AI_BASE_URL?: string;
   AI_API_KEY?: string;
+  // 可选：Web Push VAPID 密钥覆盖（未设置时自动生成并持久化在 D1 push_vapid 表，免手工配置）
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
 }
 
 export interface AuthUser {

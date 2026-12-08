@@ -17,8 +17,8 @@ export const wallpapers: WallpaperPreset[] = [
   {
     id: "aurora",
     name: "极光夜空",
-    topColor: "#09131d",
-    css: "radial-gradient(ellipse at 20% 20%, rgba(67, 224, 160, 0.34) 0%, transparent 50%), radial-gradient(ellipse at 78% 30%, rgba(74, 144, 226, 0.32) 0%, transparent 55%), linear-gradient(160deg, #09131d 0%, #0f2537 48%, #0a1824 100%)",
+    topColor: "#0f242c",
+    css: "radial-gradient(ellipse at 20% 24%, rgba(67, 224, 160, 0.30) 0%, transparent 52%), radial-gradient(ellipse at 78% 30%, rgba(74, 144, 226, 0.30) 0%, transparent 56%), linear-gradient(160deg, #0f242c 0%, #0f2537 48%, #0a1824 100%)",
   },
   {
     id: "sunset",
@@ -29,8 +29,8 @@ export const wallpapers: WallpaperPreset[] = [
   {
     id: "ocean",
     name: "碧海微光",
-    topColor: "#0d2b45",
-    css: "radial-gradient(ellipse at 30% 15%, rgba(125, 227, 242, 0.35) 0%, transparent 50%), linear-gradient(170deg, #0d2b45 0%, #155263 48%, #0c2233 100%)",
+    topColor: "#12384c",
+    css: "radial-gradient(ellipse at 30% 20%, rgba(125, 227, 242, 0.32) 0%, transparent 52%), linear-gradient(170deg, #12384c 0%, #155263 48%, #0c2233 100%)",
   },
   {
     id: "nebula",

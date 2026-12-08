@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   wallpapers,
   wallpaperImage,
@@ -29,9 +31,9 @@ test("isLightTopChrome is true only for light theme with none/null/grid wallpape
 test("wallpaperTopColor returns exact topColor for every dark preset regardless of theme", () => {
   const expected: Record<string, string> = {
     meadow: "#5b7379",
-    aurora: "#09131d",
+    aurora: "#0f242c",
     sunset: "#2d254c",
-    ocean: "#0d2b45",
+    ocean: "#12384c",
     nebula: "#0f1024",
     dune: "#1b1814",
     tide: "#0b131c",
@@ -59,4 +61,13 @@ test("wallpaperTopColor handles light surface, dark fallback, and custom URLs", 
   assert.equal(wallpaperTopColor("https://cdn.example.com/wallpaper.webp", "light"), "#0b0f14");
   assert.equal(wallpaperTopColor("https://cdn.example.com/wallpaper.webp", "dark"), "#0b0f14");
   assert.equal(wallpaperImage("https://cdn.example.com/wallpaper.webp"), "url('https://cdn.example.com/wallpaper.webp')");
+});
+
+test("PWA metadata scopes theme-color to browser mode so iOS black-translucent stays seamless", () => {
+  const html = fs.readFileSync(path.resolve("frontend/index.html"), "utf8");
+  assert.ok(html.includes('name="apple-mobile-web-app-status-bar-style" content="black-translucent"'));
+  assert.ok(html.includes('name="theme-color" media="(display-mode: browser)"'));
+
+  const manifest = JSON.parse(fs.readFileSync(path.resolve("frontend/public/manifest.json"), "utf8")) as Record<string, unknown>;
+  assert.equal("theme_color" in manifest, false);
 });

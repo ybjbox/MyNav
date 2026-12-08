@@ -4,6 +4,7 @@ import * as h from "./handlers";
 import * as msTodo from "./mstodo";
 import * as ai from "./ai";
 import * as icons from "./icons";
+import * as webpush from "./webpush";
 import { runScheduled, stalenessAlert, CRON_STALE, CRON_DAILY } from "./scheduled";
 
 function withSecurityHeaders(res: Response): Response {
@@ -86,6 +87,10 @@ const ROUTES: Record<string, Partial<Record<string, (req: Request, env: Env) => 
   "/api/icons/reset": { POST: icons.resetIcons },
   "/api/icons/migrate": { POST: icons.migrateIcons },
   "/api/favicon": { GET: h.fetchFavicon },
+  "/api/push/status": { GET: webpush.pushStatus },
+  "/api/push/subscribe": { POST: webpush.pushSubscribe },
+  "/api/push/unsubscribe": { POST: webpush.pushUnsubscribe },
+  "/api/push/test": { POST: webpush.pushTest },
 };
 
 export default {
@@ -108,7 +113,10 @@ export default {
     // 静态资产（SPA 回退由 assets 配置处理）
     const asset = await env.ASSETS.fetch(req);
     const res = withSecurityHeaders(asset);
-    if (url.pathname.startsWith("/assets/") && res.ok) {
+    if (url.pathname === "/sw.js") {
+      res.headers.set("cache-control", "no-cache, no-store, must-revalidate");
+      res.headers.set("service-worker-allowed", "/");
+    } else if (url.pathname.startsWith("/assets/") && res.ok) {
       res.headers.set("cache-control", "public, max-age=31536000, immutable");
     } else if (url.pathname === "/" || url.pathname === "/index.html" || res.headers.get("content-type")?.includes("text/html")) {
       res.headers.set("cache-control", "no-store");

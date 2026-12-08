@@ -1,5 +1,6 @@
 /* 定时任务：失联告警（每 5 分钟）+ 每日数据清理 */
 import { Env } from "./_shared";
+import { hasPushSubscriptions, sendWebPushToAll } from "./webpush";
 
 export const CRON_STALE = "*/5 * * * *";
 export const CRON_DAILY = "40 4 * * *";
@@ -29,10 +30,11 @@ export async function stalenessAlert(env: Env): Promise<void> {
       const raw = await env.KV.get("config");
       if (raw) cfg = JSON.parse(raw);
     } catch {
-      return;
+      cfg = null;
     }
     const sa = cfg?.monitor?.staleAlert;
-    if (!sa || !sa.enabled) return;
+    const hasPush = await hasPushSubscriptions(env).catch(() => false);
+    if (!sa?.enabled && !hasPush) return;
 
     let rows: { source: string; updated_at: number }[] = [];
     try {
@@ -44,15 +46,50 @@ export async function stalenessAlert(env: Env): Promise<void> {
     if (rows.length === 0) return;
 
     const now = Date.now();
+    const staleCount = rows.filter((r) => now - r.updated_at > STALE_AFTER_MS).length;
+    let unresolvedAlerts = 0;
+    if (hasPush) {
+      try {
+        const cntRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM alerts WHERE resolved_at IS NULL").first<{ cnt: number }>();
+        unresolvedAlerts = Number(cntRow?.cnt || 0);
+      } catch {
+        unresolvedAlerts = 0;
+      }
+    }
+
     for (const row of rows) {
       const stale = now - row.updated_at > STALE_AFTER_MS;
       const flagged = await env.KV.get(`staleAlerted:${row.source}`);
       if (stale && !flagged) {
         const minutes = Math.floor((now - row.updated_at) / 60000);
-        await notify(sa, `[NAV] ${row.source} 失联`, `采集器已有 ${minutes} 分钟未推送数据，请检查设备`, row.source);
+        const title = `[NAV] ${row.source} 失联`;
+        const body = `采集器已有 ${minutes} 分钟未推送数据，请检查设备`;
+        if (sa?.enabled) await notify(sa, title, body, row.source);
+        if (hasPush) {
+          await sendWebPushToAll(env, {
+            title,
+            body,
+            tag: `stale-${row.source}`,
+            url: "/#monitor",
+            badge: Math.max(1, staleCount + unresolvedAlerts),
+            urgency: "high",
+          }).catch((e) => console.error("webpush stale notify error:", e));
+        }
         await env.KV.put(`staleAlerted:${row.source}`, String(now), { expirationTtl: 7 * 86400 });
       } else if (!stale && flagged) {
-        await notify(sa, `[NAV] ${row.source} 已恢复`, "采集器数据推送已恢复", row.source);
+        const title = `[NAV] ${row.source} 已恢复`;
+        const body = "采集器数据推送已恢复";
+        if (sa?.enabled) await notify(sa, title, body, row.source);
+        if (hasPush) {
+          await sendWebPushToAll(env, {
+            title,
+            body,
+            tag: `stale-${row.source}`,
+            url: "/#monitor",
+            badge: staleCount + unresolvedAlerts,
+            urgency: "normal",
+          }).catch((e) => console.error("webpush recovery notify error:", e));
+        }
         await env.KV.delete(`staleAlerted:${row.source}`);
       }
     }

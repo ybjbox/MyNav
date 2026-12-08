@@ -6,6 +6,7 @@ import { mockSnapshot } from "../lib/mock";
 import { isLightTopChrome, wallpaperImage, wallpaperTopColor } from "../lib/wallpapers";
 import { computeIconCssVars, iconAppearanceToSitePatch, resolveIconAppearance } from "../lib/iconAppearance";
 import { refreshIconLibraryFromDb } from "../lib/iconLibrary";
+import { clearSwApiCache, countActiveAlerts, shouldTriggerForegroundRecheck, syncAppBadge } from "../lib/pwa";
 import {
   isPrivateHostname,
   loadNetworkPreference,
@@ -104,6 +105,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [inLanHint, setInLanHint] = useState(false);
   const [probeHit, setProbeHit] = useState(false);
   const [netDetecting, setNetDetecting] = useState(false);
+  const lastForegroundAtRef = useRef(0);
 
   const setNetworkPref = useCallback((pref: NetworkPreference) => {
     setNetworkPrefState(pref);
@@ -169,14 +171,22 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         root.style.removeProperty("--wp-repeat");
       }
 
-      // 动态同步移动端浏览器顶部状态栏主色与浅/深色状态栏模式
-      let themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-      if (!themeMeta) {
-        themeMeta = document.createElement("meta");
-        themeMeta.name = "theme-color";
-        document.head.appendChild(themeMeta);
+      // 动态同步移动端浏览器顶部状态栏主色：standalone PWA 下移除 theme-color，避免 iOS 在全屏壁纸顶部强行盖一层纯色压暗条
+      const isStandalone =
+        window.matchMedia("(display-mode: standalone)").matches ||
+        Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+      if (isStandalone) {
+        document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
+      } else {
+        let themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+        if (!themeMeta) {
+          themeMeta = document.createElement("meta");
+          themeMeta.name = "theme-color";
+          document.head.appendChild(themeMeta);
+        }
+        themeMeta.media = "(display-mode: browser)";
+        themeMeta.content = topColor;
       }
-      themeMeta.content = topColor;
 
       const iosStatusMeta = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]');
       if (iosStatusMeta) {
@@ -363,6 +373,41 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(t);
   }, [authed, refreshLatest]);
 
+  // 同步 PWA 桌面图标数字角标（未恢复告警数 + 失联采集源数）
+  useEffect(() => {
+    void syncAppBadge(authed ? countActiveAlerts(snapshot, demoMode) : 0);
+  }, [authed, snapshot, demoMode]);
+
+  // 从后台或锁屏切回前台（或 bfcache 恢复）时，自动重检内外网模式并刷新监控快照
+  useEffect(() => {
+    if (!ready) return;
+    const triggerRefresh = (force: boolean) => {
+      const now = Date.now();
+      if (!force && !shouldTriggerForegroundRecheck(lastForegroundAtRef.current, now, 15000)) {
+        return;
+      }
+      lastForegroundAtRef.current = now;
+      if (networkPref === "auto" && autoDetectEnabled) {
+        void recheckNetwork();
+      }
+      if (authed) {
+        void refreshLatest();
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") triggerRefresh(false);
+    };
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) triggerRefresh(true);
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [ready, authed, networkPref, autoDetectEnabled, recheckNetwork, refreshLatest]);
+
   const fetchHistory = useCallback(async (device: string, range: string) => {
     const key = `${device}|${range}`;
     const cached = history[key];
@@ -398,6 +443,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     setInLanHint(false);
     setSnapshot(null);
     setDemoMode(false);
+    void syncAppBadge(0);
+    void clearSwApiCache();
     await loadConfig();
   }, [loadConfig]);
 

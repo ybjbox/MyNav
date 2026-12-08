@@ -286,6 +286,21 @@ export const api = {
       candidates?: { label: string; mime_type: string; dataUrl: string }[];
     }>(`/api/favicon?${qs}`, opts.signal ? { signal: opts.signal } : undefined);
   },
+  pushStatus: () => req<{ supported: boolean; publicKey: string; subscribedCount: number }>("/api/push/status"),
+  pushSubscribe: (sub: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+    req<{ ok: true; subscribedCount: number }>("/api/push/subscribe", {
+      method: "POST",
+      body: JSON.stringify(sub),
+    }),
+  pushUnsubscribe: (endpoint: string) =>
+    req<{ ok: true; subscribedCount: number }>("/api/push/unsubscribe", {
+      method: "POST",
+      body: JSON.stringify({ endpoint }),
+    }),
+  pushTest: () =>
+    req<{ ok: boolean; total: number; sent: number; failed: number; pruned: number; errors: string[] }>("/api/push/test", {
+      method: "POST",
+    }),
 };
 
 export function isUnauthorized(e: unknown): boolean {

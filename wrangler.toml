@@ -11,7 +11,7 @@ command = "npm run build"
 directory = "frontend/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/", "/index.html", "/assets/*"]
+run_worker_first = ["/api/*", "/", "/index.html", "/sw.js", "/assets/*"]
 
 # Cron：每 5 分钟失联检查；每天 04:40 清理 31 天前的采样
 [triggers]

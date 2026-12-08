@@ -57,6 +57,7 @@ import { useStore } from "../state/store";
 import { api } from "../api/client";
 import { AI_FALLBACK_MODELS, formatAiModelOption, resolveActiveModelId, type AiModelInfo, type AiUsageInfo } from "../lib/aiModels";
 import { describeNetworkSource, type NetworkPreference } from "../lib/networkMode";
+import { getServiceWorkerRegistration, isIosDevice, isStandalonePwa, isWebPushSupported, urlBase64ToUint8Array } from "../lib/pwa";
 import { WidgetStoreModal } from "../widgets/WidgetStoreModal";
 import { IconLibraryModal } from "./IconLibraryModal";
 import { IconBlock } from "./IconBlock";
@@ -236,6 +237,14 @@ export function SettingsDrawer(props: {
   const [aiUsageBusy, setAiUsageBusy] = useState(false);
   const [customAiModels, setCustomAiModels] = useState<{ id: string; name: string }[]>([]);
   const [customAiModelsBusy, setCustomAiModelsBusy] = useState(false);
+  const [pushPublicKey, setPushPublicKey] = useState<string>("");
+  const [pushSubscribedCount, setPushSubscribedCount] = useState<number>(0);
+  const [pushDeviceSubscribed, setPushDeviceSubscribed] = useState(false);
+  const [pushEndpoint, setPushEndpoint] = useState<string | null>(null);
+  const [pushLoading, setPushLoading] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushTestBusy, setPushTestBusy] = useState(false);
+  const [pushErr, setPushErr] = useState<string | null>(null);
 
   const [newEngineName, setNewEngineName] = useState("");
   const [newEngineUrl, setNewEngineUrl] = useState("");
@@ -349,6 +358,32 @@ export function SettingsDrawer(props: {
     return () => { cancelled = true; };
   }, [props.open, authed, tab]);
 
+  useEffect(() => {
+    if (!props.open || !authed || tab !== "monitor") return;
+    let cancelled = false;
+    setPushLoading(true);
+    setPushErr(null);
+    (async () => {
+      try {
+        const [status, reg] = await Promise.all([
+          api.pushStatus(),
+          getServiceWorkerRegistration(),
+        ]);
+        const sub = await reg?.pushManager?.getSubscription().catch(() => null);
+        if (cancelled) return;
+        setPushPublicKey(status.publicKey || "");
+        setPushSubscribedCount(status.subscribedCount || 0);
+        setPushDeviceSubscribed(Boolean(sub?.endpoint));
+        setPushEndpoint(sub?.endpoint || null);
+      } catch (e) {
+        if (!cancelled) setPushErr((e as Error).message || "读取推送状态失败");
+      } finally {
+        if (!cancelled) setPushLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [props.open, authed, tab]);
+
   const loadAiUsage = async (forceRefresh = false, isCancelled?: () => boolean) => {
     if (forceRefresh) setAiUsageBusy(true);
     else setAiUsageLoading(true);
@@ -447,6 +482,114 @@ export function SettingsDrawer(props: {
         },
       };
     });
+
+  const enableLocalPush = async () => {
+    if (!isWebPushSupported()) {
+      toast("当前浏览器环境不支持 Web Push", true);
+      return;
+    }
+    setPushBusy(true);
+    setPushErr(null);
+    try {
+      // iOS Safari 要求 Notification.requestPermission() 直接由用户点击手势触发
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") {
+        const msg = perm === "denied" ? "通知权限已被拒绝，请在系统设置中允许通知" : "未授予通知权限";
+        setPushErr(msg);
+        toast(msg, true);
+        return;
+      }
+      const reg = await getServiceWorkerRegistration();
+      if (!reg || !("pushManager" in reg)) {
+        throw new Error("Service Worker 尚未就绪，请稍后重试");
+      }
+      let key = pushPublicKey;
+      if (!key) {
+        const status = await api.pushStatus();
+        key = status.publicKey;
+        setPushPublicKey(key);
+        setPushSubscribedCount(status.subscribedCount);
+      }
+      const existing = await reg.pushManager.getSubscription();
+      const sub = existing || (await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(key),
+      }));
+      const jsonSub = sub.toJSON();
+      const p256dh = jsonSub.keys?.p256dh;
+      const auth = jsonSub.keys?.auth;
+      if (!sub.endpoint || !p256dh || !auth) {
+        throw new Error("浏览器返回的 Push 订阅密钥不完整");
+      }
+      const saved = await api.pushSubscribe({
+        endpoint: sub.endpoint,
+        keys: { p256dh, auth },
+      });
+      setPushDeviceSubscribed(true);
+      setPushEndpoint(sub.endpoint);
+      setPushSubscribedCount(saved.subscribedCount);
+      toast("本机已开启系统推送通知");
+    } catch (e) {
+      const msg = (e as Error).message || "开启系统推送失败";
+      setPushErr(msg);
+      toast(`开启失败：${msg}`, true);
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const disableLocalPush = async () => {
+    setPushBusy(true);
+    setPushErr(null);
+    try {
+      let targetEndpoint = pushEndpoint;
+      const reg = await getServiceWorkerRegistration();
+      const sub = await reg?.pushManager?.getSubscription().catch(() => null);
+      if (sub) {
+        targetEndpoint = sub.endpoint || targetEndpoint;
+        await sub.unsubscribe().catch(() => false);
+      }
+      if (targetEndpoint) {
+        const r = await api.pushUnsubscribe(targetEndpoint);
+        setPushSubscribedCount(r.subscribedCount);
+      } else {
+        const s = await api.pushStatus();
+        setPushSubscribedCount(s.subscribedCount);
+      }
+      setPushDeviceSubscribed(false);
+      setPushEndpoint(null);
+      toast("已关闭本机系统推送");
+    } catch (e) {
+      const msg = (e as Error).message || "关闭推送失败";
+      setPushErr(msg);
+      toast(`关闭失败：${msg}`, true);
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const sendTestPush = async () => {
+    setPushTestBusy(true);
+    setPushErr(null);
+    try {
+      const r = await api.pushTest();
+      const status = await api.pushStatus().catch(() => null);
+      if (status) setPushSubscribedCount(status.subscribedCount);
+      if (r.sent > 0) {
+        toast(`测试通知已送达 ${r.sent} 台设备${r.pruned > 0 ? `（清理 ${r.pruned} 个失效订阅）` : ""}`);
+      } else {
+        const msg = r.errors[0] || "测试发送失败";
+        setPushErr(msg);
+        toast(`发送失败：${msg}`, true);
+      }
+    } catch (e) {
+      const msg = (e as Error).message || "发送测试通知失败";
+      setPushErr(msg);
+      toast(msg, true);
+    } finally {
+      setPushTestBusy(false);
+    }
+  };
 
   const doSave = async (): Promise<boolean> => {
     const engines = draft.search.engines
@@ -1489,6 +1632,79 @@ export function SettingsDrawer(props: {
                           setDraft((d) => ({ ...d, monitor: { ...d.monitor, sparkMinutes: clampInt(v, 5, 120, d.monitor.sparkMinutes) } }));
                         }}
                       />
+                    </div>
+                  </div>
+
+                  <div className="settings-card">
+                    <div className="settings-block-head with-border">
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          PWA 原生系统推送（iPhone / 桌面）
+                          {authed && (
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 500,
+                                padding: "1px 8px",
+                                borderRadius: 999,
+                                background: pushDeviceSubscribed ? "rgba(16, 185, 129, 0.12)" : "rgba(100, 116, 139, 0.12)",
+                                color: pushDeviceSubscribed ? "#059669" : "#475569",
+                              }}
+                            >
+                              {pushLoading ? "检测中…" : pushDeviceSubscribed ? "本机已订阅" : "本机未开启"} · 已绑定 {pushSubscribedCount} 台设备
+                            </span>
+                          )}
+                        </div>
+                        <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
+                          开启后，新触发的设备/服务告警与 10 分钟失联告警会直接通过系统原生推送送达，并自动同步桌面图标数字红点角标
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="settings-block" style={{ gap: 10 }}>
+                      {!authed ? (
+                        <div className="formhint" style={{ margin: 0 }}>
+                          请先前往「账户安全」登录后再绑定本机系统推送。
+                        </div>
+                      ) : isIosDevice() && !isStandalonePwa() ? (
+                        <div
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: 10,
+                            background: "rgba(245, 158, 11, 0.10)",
+                            border: "1px solid rgba(245, 158, 11, 0.28)",
+                            color: "#92400e",
+                            fontSize: 12.5,
+                            lineHeight: 1.6,
+                          }}
+                        >
+                          在 iPhone / iPad 上需先点击 Safari 底部 <strong>「分享 → 添加到主屏幕」</strong>，再从桌面图标打开 MyNav，即可在此开启原生锁屏推送通知（iOS 16.4+）。
+                        </div>
+                      ) : !isWebPushSupported() ? (
+                        <div className="formhint" style={{ margin: 0 }}>
+                          当前浏览器不支持 Service Worker 或 Push API，无法在本机接收系统推送。
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          {pushDeviceSubscribed ? (
+                            <Button danger loading={pushBusy} onClick={() => void disableLocalPush()}>
+                              关闭本机推送
+                            </Button>
+                          ) : (
+                            <Button type="primary" loading={pushBusy} disabled={pushLoading} onClick={() => void enableLocalPush()}>
+                              开启本机推送
+                            </Button>
+                          )}
+                          <Button
+                            loading={pushTestBusy}
+                            disabled={pushBusy || pushSubscribedCount === 0}
+                            onClick={() => void sendTestPush()}
+                          >
+                            发送测试通知
+                          </Button>
+                        </div>
+                      )}
+                      {pushErr && <div className="settings-field-err" style={{ marginTop: 0 }}>{pushErr}</div>}
                     </div>
                   </div>
 
