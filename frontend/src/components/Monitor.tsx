@@ -68,7 +68,7 @@ function DeviceCard({
           <div className="rates">
             <div className="rate">
               <span className="rlbl">
-                <IconDown size={12} />{dev.traffic.iface} 下行
+                <IconDown size={12} /><span className="r-iface">{dev.traffic.iface} </span>下行
               </span>
               <span className="rv">
                 {rx.val}<small>{rx.unit}</small>
@@ -76,7 +76,7 @@ function DeviceCard({
             </div>
             <div className="rate">
               <span className="rlbl">
-                <IconUp size={12} />{dev.traffic.iface} 上行
+                <IconUp size={12} /><span className="r-iface">{dev.traffic.iface} </span>上行
               </span>
               <span className="rv">
                 {tx.val}<small>{tx.unit}</small>

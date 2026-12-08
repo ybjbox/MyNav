@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { api, isUnauthorized } from "../api/client";
 import { defaultConfig, cloneConfig } from "../lib/defaultConfig";
 import { mockSnapshot } from "../lib/mock";
-import { wallpaperImage } from "../lib/wallpapers";
+import { isLightTopChrome, wallpaperImage, wallpaperTopColor } from "../lib/wallpapers";
 import { computeIconCssVars, iconAppearanceToSitePatch, resolveIconAppearance } from "../lib/iconAppearance";
 import { refreshIconLibraryFromDb } from "../lib/iconLibrary";
 import {
@@ -138,16 +138,51 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       const theme = detectTheme(site.theme);
       const root = document.documentElement;
       root.setAttribute("data-theme", theme);
-      // 壁纸：html 背景承载图片，body 渐变遮罩保证对比度；浅色模式下的网格壁纸透出浅底，保持深色文字对比度
-      const hasWallpaper = !!(site.wallpaper && site.wallpaper !== "none");
+      // 壁纸通过固定伪元素层渲染（规避 iOS Safari 下 html background-attachment:fixed 导致的顶部白雾与采样错位）
+      const wpImg = wallpaperImage(site.wallpaper);
+      const hasWallpaper = !!wpImg;
       const isGridWp = site.wallpaper === "grid";
       const isLightSurfaceWp = isGridWp && theme === "light";
+      const lightChrome = isLightTopChrome(site.wallpaper, theme);
+      const topColor = wallpaperTopColor(site.wallpaper, theme);
+
       root.classList.toggle("has-wallpaper", hasWallpaper);
       root.classList.toggle("wallpaper-light", isLightSurfaceWp);
       document.body.classList.toggle("has-wallpaper-scrim", hasWallpaper && !isLightSurfaceWp);
-      root.style.backgroundImage = wallpaperImage(site.wallpaper);
-      root.style.backgroundSize = isGridWp ? "28px 28px" : "cover";
-      root.style.backgroundRepeat = isGridWp ? "repeat" : "no-repeat";
+
+      root.style.setProperty("--wp-bg", topColor);
+      root.style.backgroundColor = topColor;
+      root.style.colorScheme = lightChrome ? "light" : "dark";
+      root.style.removeProperty("background-image");
+      root.style.removeProperty("background-size");
+      root.style.removeProperty("background-repeat");
+      root.style.removeProperty("background-position");
+      root.style.removeProperty("background-attachment");
+
+      if (hasWallpaper) {
+        root.style.setProperty("--wp-image", wpImg);
+        root.style.setProperty("--wp-size", isGridWp ? "28px 28px" : "cover");
+        root.style.setProperty("--wp-repeat", isGridWp ? "repeat" : "no-repeat");
+      } else {
+        root.style.removeProperty("--wp-image");
+        root.style.removeProperty("--wp-size");
+        root.style.removeProperty("--wp-repeat");
+      }
+
+      // 动态同步移动端浏览器顶部状态栏主色与浅/深色状态栏模式
+      let themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      if (!themeMeta) {
+        themeMeta = document.createElement("meta");
+        themeMeta.name = "theme-color";
+        document.head.appendChild(themeMeta);
+      }
+      themeMeta.content = topColor;
+
+      const iosStatusMeta = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]');
+      if (iosStatusMeta) {
+        iosStatusMeta.content = lightChrome ? "default" : "black-translucent";
+      }
+
       const iconApp = resolveIconAppearance(site);
       const icoVars = computeIconCssVars(iconApp);
       for (const [k, v] of Object.entries(icoVars)) {
@@ -158,8 +193,6 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       } else {
         root.removeAttribute("data-hide-ico-label");
       }
-      root.style.backgroundPosition = "center";
-      root.style.backgroundAttachment = "fixed";
       if (site.accent) {
         root.style.setProperty("--accent", site.accent);
         root.style.setProperty("--accent-ink", contrastInk(site.accent));

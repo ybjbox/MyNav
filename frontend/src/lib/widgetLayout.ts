@@ -1,7 +1,77 @@
 /* 小组件尺寸映射与纯逻辑计算（无 DOM/Node 依赖，浏览器与单测共用） */
-import type { WidgetSize } from "../types";
+import type { WidgetSize, WidgetType } from "../types";
 
 export const WIDGET_SIZE_ORDER: readonly WidgetSize[] = ["1x1", "2x1", "2x2", "4x2"] as const;
+
+/** 在移动端 2 列下信息密度较高、桌面宽度 >= 3 列时应优先占满 2 列的组件类型 */
+const DENSE_MOBILE_WIDGET_TYPES = new Set<WidgetType>([
+  "monitor",
+  "monitor-router",
+  "monitor-nas",
+  "monitor-openclash",
+  "ai-diagnose",
+  "todo",
+  "hotsearch",
+]);
+
+export interface ResponsiveLayoutSeed {
+  i: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  type?: WidgetType;
+}
+
+export interface DerivedLayoutItem {
+  i: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  minW: number;
+  minH: number;
+  maxW: number;
+}
+
+/** 基于桌面 8 列布局安全派生平板（4 列）与移动端（2 列）布局，避免压缩坐标反向覆写桌面配置 */
+export function deriveResponsiveWidgetLayout(
+  lgItems: readonly ResponsiveLayoutSeed[],
+  cols: 4 | 2,
+): DerivedLayoutItem[] {
+  let curX = 0;
+  let curY = 0;
+  let rowH = 0;
+  const ordered = [...lgItems].sort((a, b) => a.y - b.y || a.x - b.x);
+  return ordered.map((it) => {
+    const isDense = Boolean(it.type && DENSE_MOBILE_WIDGET_TYPES.has(it.type));
+    const w =
+      cols === 4
+        ? Math.max(1, Math.min(4, Math.round(it.w / 2)))
+        : it.w >= 4 || (isDense && it.w >= 3)
+          ? 2
+          : 1;
+    const h = cols === 2 ? Math.min(it.h, 4) : it.h;
+    if (curX + w > cols) {
+      curX = 0;
+      curY += rowH || 2;
+      rowH = 0;
+    }
+    const item: DerivedLayoutItem = {
+      i: it.i,
+      x: curX,
+      y: curY,
+      w,
+      h,
+      minW: 1,
+      minH: 1,
+      maxW: cols,
+    };
+    curX += w;
+    rowH = Math.max(rowH, h);
+    return item;
+  });
+}
 
 export function widgetSizeToWH(size: WidgetSize): { w: number; h: number } {
   switch (size) {

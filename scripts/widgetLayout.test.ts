@@ -4,6 +4,7 @@ import {
   buildMonthCalendar,
   buildWeekStrip,
   computeWidgetRowHeight,
+  deriveResponsiveWidgetLayout,
   formatHotValue,
   nextWidgetSize,
   previewCanvasForSize,
@@ -55,6 +56,31 @@ test("computeWidgetRowHeight yields true 1:1 square cards across desktop, tablet
   }
 });
 
+test("deriveResponsiveWidgetLayout promotes dense w>=3 widgets to full width on mobile while keeping 1x1 pairs", () => {
+  const seeds = [
+    { i: "cal", x: 0, y: 0, w: 2, h: 2, type: "calendar" as const },
+    { i: "cd", x: 2, y: 0, w: 2, h: 2, type: "countdown" as const },
+    { i: "todo-narrow", x: 4, y: 0, w: 3, h: 4, type: "todo" as const },
+    { i: "router-1x1", x: 0, y: 2, w: 2, h: 2, type: "monitor-router" as const },
+    { i: "nas-wide", x: 2, y: 2, w: 3, h: 4, type: "monitor-nas" as const },
+    { i: "notes-3col", x: 5, y: 2, w: 3, h: 4, type: "notes" as const },
+  ];
+
+  const sm = deriveResponsiveWidgetLayout(seeds, 2);
+  const byId = new Map(sm.map((it) => [it.i, it]));
+  assert.equal(byId.get("cal")?.w, 1);
+  assert.equal(byId.get("cd")?.w, 1);
+  assert.equal(byId.get("todo-narrow")?.w, 2);
+  assert.equal(byId.get("router-1x1")?.w, 1);
+  assert.equal(byId.get("nas-wide")?.w, 2);
+  assert.equal(byId.get("notes-3col")?.w, 1);
+
+  const md = deriveResponsiveWidgetLayout(seeds, 4);
+  const mdById = new Map(md.map((it) => [it.i, it]));
+  assert.equal(mdById.get("cal")?.w, 1);
+  assert.equal(mdById.get("todo-narrow")?.w, 2);
+});
+
 test("previewCanvasForSize produces true square/2:1 ratios and triggers matching container queries", () => {
   const c11 = previewCanvasForSize("1x1");
   const c21 = previewCanvasForSize("2x1");
@@ -62,16 +88,16 @@ test("previewCanvasForSize produces true square/2:1 ratios and triggers matching
   const c42 = previewCanvasForSize("4x2");
 
   assert.equal(c11.width, c11.height);
-  assert.ok(c11.width <= 320 && c11.height <= 290);
+  assert.ok(c11.width <= 320 && c11.height <= 300);
 
   assert.equal(c21.width / c21.height, 2);
-  assert.ok(c21.width >= 330 && c21.height <= 290);
+  assert.ok(c21.width >= 321 && c21.height <= 300);
 
   assert.equal(c22.width, c22.height);
-  assert.ok(c22.width >= 330 && c22.height >= 310);
+  assert.ok(c22.width >= 321 && c22.height >= 301);
 
   assert.equal(c42.width / c42.height, 2);
-  assert.ok(c42.width >= 720 && c42.height >= 310);
+  assert.ok(c42.width >= 720 && c42.height >= 301);
 });
 
 test("buildMonthCalendar creates valid Monday-first grid with exact today marker", () => {

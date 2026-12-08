@@ -128,15 +128,24 @@ export function WidgetAiDiagnose(_props: WidgetProps) {
         <>
           <div className="wai-metrics">
             <div className="wai-metric">
-              <span className="wai-mk">OpenWrt</span>
+              <span className="wai-mk">
+                <span className="wai-mk-full">OpenWrt</span>
+                <span className="wai-mk-short">路由</span>
+              </span>
               <span className="wai-mv">{owCount}<small>行</small></span>
             </div>
             <div className="wai-metric">
-              <span className="wai-mk">OpenClash</span>
+              <span className="wai-mk">
+                <span className="wai-mk-full">OpenClash</span>
+                <span className="wai-mk-short">Clash</span>
+              </span>
               <span className="wai-mv">{ocCount}<small>行</small></span>
             </div>
             <div className="wai-metric">
-              <span className="wai-mk">{activeAlerts > 0 ? "活动告警" : "NAS 日志"}</span>
+              <span className="wai-mk">
+                <span className="wai-mk-full">{activeAlerts > 0 ? "活动告警" : "NAS 日志"}</span>
+                <span className="wai-mk-short">{activeAlerts > 0 ? "告警" : "NAS"}</span>
+              </span>
               <span className={`wai-mv${activeAlerts > 0 ? " is-alert" : ""}`}>
                 {activeAlerts > 0 ? activeAlerts : nasCount}
                 <small>{activeAlerts > 0 ? "条" : "行"}</small>

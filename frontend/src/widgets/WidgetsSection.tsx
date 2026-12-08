@@ -10,7 +10,7 @@ import "react-grid-layout/css/styles.css";
 
 import { manifestOf } from "./registry";
 import { IconGrip, IconPlus } from "../components/icons";
-import { computeWidgetRowHeight, WIDGET_GRID_MARGIN, widgetSizeToWH } from "../lib/widgetLayout";
+import { computeWidgetRowHeight, deriveResponsiveWidgetLayout, WIDGET_GRID_MARGIN, widgetSizeToWH } from "../lib/widgetLayout";
 import { formatWidgetSizeBadge } from "../lib/navInteraction";
 import type { WidgetInstance, WidgetSize, WidgetType } from "../types";
 
@@ -110,38 +110,21 @@ export function WidgetsSection(props: {
 
   // 基于桌面 8 列布局安全派生平板（4 列）与移动端（2 列）布局，避免压缩坐标反向覆写桌面配置
   const layouts = useMemo(() => {
-    const derive = (cols: number): LayoutItem[] => {
-      let curX = 0;
-      let curY = 0;
-      let rowH = 0;
-      const ordered = [...lgLayout].sort((a, b) => a.y - b.y || a.x - b.x);
-      return ordered.map((it) => {
-        const w = cols === 4
-          ? Math.max(1, Math.min(4, Math.round(it.w / 2)))
-          : it.w >= 4 ? 2 : 1;
-        const h = cols === 2 ? Math.min(it.h, 4) : it.h;
-        if (curX + w > cols) {
-          curX = 0;
-          curY += rowH || 2;
-          rowH = 0;
-        }
-        const item: LayoutItem = {
-          i: it.i,
-          x: curX,
-          y: curY,
-          w,
-          h,
-          minW: 1,
-          minH: 1,
-          maxW: cols,
-        };
-        curX += w;
-        rowH = Math.max(rowH, h);
-        return item;
-      });
+    const typeById = new Map(props.widgets.map((w) => [w.id, w.type]));
+    const seeds = lgLayout.map((it) => ({
+      i: it.i,
+      x: it.x,
+      y: it.y,
+      w: it.w,
+      h: it.h,
+      type: typeById.get(it.i),
+    }));
+    return {
+      lg: lgLayout,
+      md: deriveResponsiveWidgetLayout(seeds, 4),
+      sm: deriveResponsiveWidgetLayout(seeds, 2),
     };
-    return { lg: lgLayout, md: derive(4), sm: derive(2) };
-  }, [lgLayout]);
+  }, [lgLayout, props.widgets]);
 
   const handleLayoutChange = (current: Layout) => {
     // 仅在桌面 8 列断点（lg）持久化坐标与尺寸，防止平板/手机窄屏布局覆写桌面配置

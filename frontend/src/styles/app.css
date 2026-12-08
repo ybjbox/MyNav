@@ -1,6 +1,9 @@
 /* ============ NAV 应用样式 ============ */
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
+html {
+  background-color: var(--wp-bg, var(--bg));
+}
 body {
   background: var(--bg);
   color: var(--fg);
@@ -8,6 +11,22 @@ body {
   font-size: var(--fs-md);
   line-height: 1.55;
   min-height: 100vh;
+  min-height: 100dvh;
+}
+html.has-wallpaper body {
+  background-color: transparent;
+}
+html.has-wallpaper body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--wp-bg, var(--bg));
+  background-image: var(--wp-image, none);
+  background-size: var(--wp-size, cover);
+  background-position: center;
+  background-repeat: var(--wp-repeat, no-repeat);
 }
 button, input, select, textarea {
   font-family: inherit;
@@ -34,11 +53,15 @@ html.has-wallpaper .alertbar,
 html.has-wallpaper .weather-card,
 html.has-wallpaper .widget,
 html.has-wallpaper .siderail-inner,
+html.has-wallpaper .net-indicator,
 html.has-wallpaper .edit-dots-btn,
 html.has-wallpaper .wetab-wtools,
 html.has-wallpaper .ctxmenu,
 html.has-wallpaper .gatebox {
   backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+html.has-wallpaper .net-indicator {
+  background: rgba(18, 22, 30, 0.78);
 }
 html.has-wallpaper .edit-dots-btn {
   background: rgba(20, 24, 30, 0.78);
@@ -2217,15 +2240,19 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 @media (max-width: 768px) {
   .devgrid { grid-template-columns: 1fr; }
   .hero { padding-top: 14px; }
-  .edit-trigger-zone { top: auto; bottom: 16px; right: 14px; }
+  .edit-trigger-zone { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); right: 12px; }
   .edit-dots-btn {
-    opacity: 0.94;
-    background: rgba(15, 23, 42, 0.9);
+    width: 34px;
+    height: 34px;
+    opacity: 0.78;
+    background: rgba(15, 23, 42, 0.78);
     color: #ffffff;
-    border-color: rgba(255, 255, 255, 0.28);
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.34), 0 0 0 1px rgba(15, 23, 42, 0.12);
+    border-color: rgba(255, 255, 255, 0.24);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.1);
   }
-  .admin-pill { top: auto; bottom: 14px; right: 12px; left: 12px; justify-content: center; padding: 7px 10px; }
+  .edit-dots-btn:active,
+  .edit-dots-btn:focus-visible { opacity: 1; }
+  .admin-pill { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); right: 12px; left: 12px; justify-content: center; padding: 7px 10px; }
   .app { padding-bottom: 72px; }
   body.admin .app { padding-bottom: 112px; }
   body.admin .toasts { bottom: 82px; }
@@ -2367,6 +2394,9 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 .widget-weather .wc-ico { width: 68px; height: 68px; }
 .widget-weather .ww-stats {
   display: none;
+  width: 100%;
+  align-self: stretch;
+  box-sizing: border-box;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
   padding: 12px 14px;
@@ -2718,6 +2748,8 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 .widget-countdown .wcd-days {
   display: flex;
   align-items: baseline;
+  flex-wrap: nowrap;
+  min-width: 0;
   gap: 6px;
   margin: 2px 0;
 }
@@ -2729,12 +2761,15 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   color: var(--wcd-num-fg);
   font-variant-numeric: tabular-nums;
   text-shadow: var(--wcd-shadow);
+  white-space: nowrap;
 }
 .widget-countdown .wcd-unit {
   font-size: 14px;
   color: var(--wcd-muted);
   font-weight: 600;
   text-shadow: var(--wcd-shadow);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .widget-countdown .wcd-today-badge {
   display: inline-flex;
@@ -3400,17 +3435,54 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   font-size: 13px;
   color: #1e293b;
 }
+.widget-todo .todo-item input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border-radius: 5px;
+  border: 1.5px solid rgba(15, 23, 42, 0.28);
+  background: #ffffff;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-content: center;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.widget-todo .todo-item input[type="checkbox"]:hover {
+  border-color: var(--accent);
+}
+.widget-todo .todo-item input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 6.2L5 8.7L9.6 3.4' stroke='%23ffffff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 11px 11px;
+}
 .widget-todo .todo-item.done { color: #94a3b8; text-decoration: line-through; }
 .widget-todo .todo-star {
   border: none;
   background: transparent;
-  color: #cbd5e1;
+  color: #94a3b8;
+  opacity: 0.72;
   cursor: pointer;
   font-size: 13px;
-  padding: 0 2px;
+  padding: 0 3px;
   line-height: 1;
+  transition: opacity 140ms ease, color 140ms ease;
 }
-.widget-todo .todo-star.on { color: #f59e0b; }
+.widget-todo .todo-star:hover { opacity: 1; color: #f59e0b; }
+.widget-todo .todo-star.on { color: #f59e0b; opacity: 1; }
+.widget-todo .todo-item .del {
+  color: #94a3b8;
+  opacity: 0.62;
+}
+.widget-todo .todo-item:hover .del,
+.widget-todo .todo-item:focus-within .del {
+  opacity: 1;
+}
 .widget-todo .todo-foot {
   display: flex;
   align-items: center;
@@ -3570,23 +3642,23 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 .widget-monitor .dev-head .tag.is-ver { color: #64748b; background: rgba(15, 23, 42, 0.04); }
 .widget-monitor .dev-head .up { margin-left: auto; font-size: 11.5px; color: #10b981; font-weight: 600; }
 .widget-monitor .dev-head .up.is-off { color: #ef4444; }
-.widget-monitor .wm-dev-body { display: flex; flex-direction: column; gap: 10px; }
-.widget-monitor .rates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
-.widget-monitor .rate { background: #f8fafc; border-radius: 12px; padding: 8px 10px; border: 1px solid rgba(15, 23, 42, 0.06); gap: 3px; }
-.widget-monitor .rate .rlbl { font-size: 11px; color: #64748b; }
-.widget-monitor .rate .rv { font-size: 16px; font-weight: 700; color: #0f172a; }
+.widget-monitor .wm-dev-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.widget-monitor .rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; min-width: 0; }
+.widget-monitor .rate { background: #f8fafc; border-radius: 12px; padding: 8px 10px; border: 1px solid rgba(15, 23, 42, 0.06); gap: 3px; min-width: 0; overflow: hidden; }
+.widget-monitor .rate .rlbl { font-size: 11px; color: #64748b; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.widget-monitor .rate .rv { font-size: 16px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .widget-monitor .rate .rv small { font-size: 10.5px; color: #64748b; margin-left: 2px; }
-.widget-monitor .kpis { display: grid; gap: 8px; margin: 0; }
-.widget-monitor .kpi { background: #f8fafc; border-radius: 12px; padding: 8px 10px; border: 1px solid rgba(15, 23, 42, 0.06); gap: 4px; }
-.widget-monitor .kpi .k { font-size: 11px; color: #64748b; }
-.widget-monitor .kpi .v { font-size: 16px; font-weight: 700; color: #0f172a; }
+.widget-monitor .kpis { display: grid; gap: 8px; margin: 0; min-width: 0; }
+.widget-monitor .kpi { background: #f8fafc; border-radius: 12px; padding: 8px 10px; border: 1px solid rgba(15, 23, 42, 0.06); gap: 4px; min-width: 0; overflow: hidden; }
+.widget-monitor .kpi .k { font-size: 11px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.widget-monitor .kpi .v { font-size: 16px; font-weight: 700; color: #0f172a; white-space: nowrap; }
 .widget-monitor .kpi .v small { font-size: 10.5px; color: #64748b; }
 .widget-monitor .kpi .bar { height: 4px; background: rgba(15, 23, 42, 0.08); }
 .widget-monitor .spark { margin: 0; }
 .widget-monitor .spark svg { height: 52px; }
-.widget-monitor .dev-foot { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: #64748b; margin: 0; padding-top: 2px; }
-.widget-monitor .dev-foot .temp { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.widget-monitor .dev-foot .trend { font-size: 12px; font-weight: 600; color: var(--accent); flex-shrink: 0; }
+.widget-monitor .dev-foot { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: #64748b; margin: 0; padding-top: 2px; gap: 6px; }
+.widget-monitor .dev-foot .temp { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.widget-monitor .dev-foot .trend { font-size: 12px; font-weight: 600; color: var(--accent); flex-shrink: 0; white-space: nowrap; }
 
 /* AI 日志诊断组件 */
 .widget-ai {
@@ -3657,7 +3729,8 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   min-width: 0;
 }
 .widget-ai .wai-mk { font-size: 11px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.widget-ai .wai-mv { font-size: 16px; font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.widget-ai .wai-mk-short { display: none; }
+.widget-ai .wai-mv { font-size: 16px; font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }
 .widget-ai .wai-mv small { font-size: 10.5px; font-weight: 500; color: #64748b; margin-left: 2px; }
 .widget-ai .wai-mv.is-alert { color: #ef4444; }
 .widget-ai .wai-report {
@@ -3682,7 +3755,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   line-height: 1.5;
   color: #64748b;
 }
-.widget-ai .wai-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.widget-ai .wai-actions { display: flex; gap: 6px; flex-shrink: 0; margin-top: auto; }
 .widget-ai .wai-run {
   flex: 1;
   padding: 8px 12px;
@@ -3693,6 +3766,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
 }
 .widget-ai .wai-run:disabled { cursor: default; opacity: 0.72; }
 .widget-ai .wai-stop {
@@ -3868,35 +3942,37 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-monitor .wm-guest-title { font-size: 13.5px; }
   .widget-monitor .wm-guest-sub { display: none; }
   .widget-monitor.is-single .wm-dev { padding: 14px 16px; gap: 8px; }
+  .widget-monitor .dev-head { flex-wrap: nowrap; }
+  .widget-monitor .dev-head .dname { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .widget-monitor .dev-head .up { white-space: nowrap; flex-shrink: 0; }
   .widget-monitor .dev-head .tag.is-kind,
   .widget-monitor .dev-head .tag.is-ver,
   .widget-monitor .spark,
   .widget-monitor .dev-foot .temp { display: none; }
-  .widget-monitor .dev-head .devico { width: 24px; height: 24px; }
-  .widget-monitor .dev-head .dname { font-size: 13px; }
+  .widget-monitor .dev-head .devico { width: 24px; height: 24px; flex-shrink: 0; }
   .widget-monitor .rate,
   .widget-monitor .kpi { padding: 7px 9px; border-radius: 9px; }
   .widget-monitor .rate .rv,
   .widget-monitor .kpi .v { font-size: 14px; }
   .widget-monitor .dev-foot { justify-content: flex-end; }
 
-  /* AI 诊断 1×1：精简标题 + 一键按钮 */
-  .widget-ai { padding: 14px 16px; gap: 8px; }
+  /* AI 诊断 1×1：精简标题 + 底部沉底一键按钮 */
+  .widget-ai { padding: 14px 16px; gap: 10px; }
   .widget-ai .wai-title { font-size: 13px; }
   .widget-ai .wai-expand,
   .widget-ai .wai-hint,
   .widget-ai .wai-guest-desc { display: none; }
   .widget-ai .wai-guest-short { display: inline; font-size: 12px; color: #64748b; }
-  .widget-ai .wai-metrics { gap: 5px; }
-  .widget-ai .wai-metric { padding: 6px 6px; border-radius: 8px; }
-  .widget-ai .wai-mk { font-size: 10px; }
-  .widget-ai .wai-mv { font-size: 13.5px; }
+  .widget-ai .wai-metrics { gap: 6px; margin: auto 0; }
+  .widget-ai .wai-metric { padding: 8px 8px; border-radius: 9px; }
+  .widget-ai .wai-mk { font-size: 10.5px; }
+  .widget-ai .wai-mv { font-size: 14px; }
   .widget-ai .wai-run,
-  .widget-ai .wai-stop { padding: 7px 10px; font-size: 12px; }
+  .widget-ai .wai-stop { padding: 8px 10px; font-size: 12px; }
 }
 
-/* ==================== 档位 2：窄高卡片 1×2（约 264×569px） ==================== */
-@container wcard (max-width: 320px) and (min-height: 310px) {
+/* ==================== 档位 2：窄高卡片 1×2（约 264×569px / 172×385px） ==================== */
+@container wcard (max-width: 320px) and (min-height: 301px) {
   .widget-calendar .wcal-month {
     display: flex;
     padding: 0 12px 12px;
@@ -3924,14 +4000,17 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 
   .widget-todo .todo-localhead,
   .widget-todo .todo-foot { display: flex; }
-  .widget-frequent .wf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
+  .widget-frequent .wf-head { display: flex; }
+  .widget-frequent .wf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; align-content: start; }
   .widget-frequent .wf-item { --ico-size: 42px; }
+  .widget-frequent .wf-item:nth-child(n+7) { display: flex; }
   .widget-monitor .spark { display: block; }
+  .widget-ai .wai-metrics { margin: 0; }
   .widget-ai .wai-hint { display: flex; }
 }
 
-/* ==================== 档位 3：宽条 2×1（约 543×265px 桌面 / 347×167px 平板 / 358×173px 手机） ==================== */
-@container wcard (min-width: 330px) and (max-height: 290px) {
+/* ==================== 档位 3：宽条 2×1（≥321px 宽 × ≤300px 高，彻底消除 321–329px / 291–309px 盲区） ==================== */
+@container wcard (min-width: 321px) and (max-height: 300px) {
   /* 天气 2×1：放大温度与图标，均衡排布消除中间留白 */
   .widget-weather { padding: 22px 30px; }
   .widget-weather .wc-temp { font-size: 54px; }
@@ -3948,23 +4027,17 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-countdown .wcd-num { font-size: 50px; }
   .widget-countdown .wcd-clock { width: 118px; height: 118px; }
 
-  /* 热搜 2×1：双列紧凑排布，充分利用宽幅高度 */
+  /* 热搜 2×1：窄幅单列保可读，≥450px 桌面端下方扩展为双列 */
   .widget-hotsearch { padding: 16px 20px; gap: 8px; }
-  .widget-hotsearch .whs-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 18px;
-    row-gap: 5px;
-    align-content: start;
-  }
   .widget-hotsearch .whs-link { font-size: 12.5px; padding: 3px 4px; }
   .widget-hotsearch .whs-hot { display: none; }
 
-  /* 番茄钟 2×1：大字计时横向舒展 */
+  /* 番茄钟 2×1：大字计时居中舒展，消除右侧空洞 */
   .widget-pomodoro { padding: 18px 24px; gap: 10px; }
-  .widget-pomodoro .wpm-time { font-size: 48px; }
+  .widget-pomodoro .wpm-compact-body { gap: 12px; }
+  .widget-pomodoro .wpm-time { font-size: 52px; text-align: center; }
 
-  /* 常用图标 2×1：桌面 6 列双行舒适矩阵（265px 高度下从容呈现 46px 图标与完整标签） */
+  /* 常用图标 2×1：桌面 6 列双行舒适矩阵 */
   .widget-frequent { padding: 16px 20px; gap: 10px; }
   .widget-frequent .wf-title { font-size: 14px; }
   .widget-frequent .wf-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 10px; }
@@ -3980,15 +4053,27 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-monitor .rate .rv,
   .widget-monitor .kpi .v { font-size: 15px; }
 
-  /* AI 诊断 2×1：隐藏冗长说明，指标 + 按钮紧凑同屏 */
-  .widget-ai { padding: 14px 18px; gap: 9px; }
+  /* AI 诊断 2×1：隐藏冗长说明，指标居中 + 按钮沉底平衡 */
+  .widget-ai { padding: 16px 20px; gap: 10px; }
   .widget-ai .wai-hint { display: none; }
-  .widget-ai .wai-metric { padding: 7px 10px; flex-direction: row; align-items: baseline; justify-content: space-between; }
-  .widget-ai .wai-mv { font-size: 14.5px; }
+  .widget-ai .wai-metrics { margin: auto 0; }
+  .widget-ai .wai-metric { padding: 9px 12px; flex-direction: row; align-items: baseline; justify-content: space-between; gap: 6px; }
+  .widget-ai .wai-mv { font-size: 15px; }
 }
 
-/* ==================== 档位 4：大方形 2×2 仪表卡片（约 543×569px 桌面 / 347×373px 平板 / 358×385px 手机） ==================== */
-@container wcard (min-width: 330px) and (min-height: 310px) {
+/* 桌面宽幅 2×1（≥450px 宽）：热搜启用双列排布 */
+@container wcard (min-width: 450px) and (max-height: 300px) {
+  .widget-hotsearch .whs-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 18px;
+    row-gap: 5px;
+    align-content: start;
+  }
+}
+
+/* ==================== 档位 4：大方形 2×2 仪表卡片（≥321px 宽 × ≥301px 高） ==================== */
+@container wcard (min-width: 321px) and (min-height: 301px) {
   /* 日历 2×2：完整当月 7 列月历视图 */
   .widget-calendar {
     padding: 20px 24px;
@@ -4022,7 +4107,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-countdown .wcd-sublist { display: grid; }
   .widget-countdown .wcd-dots { display: none; }
 
-  /* 天气 2×2：超大温度 + 大气象图标 + 底部四列气象详情栏 */
+  /* 天气 2×2：超大温度 + 大气象图标 + 底部通栏四列气象详情栏 */
   .widget-weather { padding: 26px 28px; gap: 18px; }
   .widget-weather .wc-temp { font-size: 64px; }
   .widget-weather .wc-cond { font-size: 18px; margin-top: 4px; }
@@ -4083,8 +4168,8 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-ai .wai-stop { padding: 10px 14px; font-size: 13px; }
 }
 
-/* ==================== 档位 5：超宽展板 4×2（约 1100×569px） ==================== */
-@container wcard (min-width: 720px) and (min-height: 310px) {
+/* ==================== 档位 5：超宽展板 4×2（≥720px 宽 × ≥301px 高） ==================== */
+@container wcard (min-width: 720px) and (min-height: 301px) {
   /* 日历 4×2：左今日大展示 + 右 7 列月历双栏 */
   .widget-calendar {
     flex-direction: row;
@@ -4130,33 +4215,64 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-weather { padding: 28px 40px; }
   .widget-weather .wc-temp { font-size: 74px; }
   .widget-weather .wc-ico { width: 120px; height: 120px; }
+  .widget-weather .ww-stats { padding: 16px 22px; gap: 18px; }
+  .widget-weather .ww-sv { font-size: 16px; }
   .widget-countdown { padding: 26px 38px; }
   .widget-countdown .wcd-num { font-size: 70px; }
   .widget-countdown .wcd-clock { width: 160px; height: 160px; }
-  .widget-countdown .wcd-sublist { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .widget-countdown .wcd-sublist { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 
   /* 常用图标 4×2：6 列大图标矩阵 */
   .widget-frequent .wf-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 20px 14px; }
   .widget-frequent .wf-item { --ico-size: 54px; }
 }
 
-/* ==================== 平板/移动端 2×1 窄宽条微调（约 347×167px / 358×173px） ==================== */
-@container wcard (min-width: 330px) and (max-width: 420px) and (max-height: 290px) {
-  .widget-weather { padding: 14px 20px; }
+/* ==================== 平板/移动端 2×1 窄宽条微调（321–440px 宽 × ≤300px 高，覆盖 360px/390px/430px 手机与平板） ==================== */
+@container wcard (min-width: 321px) and (max-width: 440px) and (max-height: 300px) {
+  .widget-weather { padding: 14px 18px; }
   .widget-weather .wc-temp { font-size: 40px; }
   .widget-weather .wc-cond { font-size: 14px; }
   .widget-weather .wc-sub { font-size: 12px; }
   .widget-weather .wc-ico { width: 68px; height: 68px; }
 
-  .widget-calendar { padding: 14px 16px; gap: 12px; }
-  .widget-countdown { padding: 14px 18px; }
-  .widget-countdown .wcd-num { font-size: 38px; }
-  .widget-countdown .wcd-clock { width: 88px; height: 88px; }
+  .widget-calendar { padding: 12px 14px; gap: 10px; }
+  .widget-calendar .wc-day { font-size: 34px; }
+  .widget-calendar .wc-ym { font-size: 13px; }
+  .widget-calendar .wc-lunar { font-size: 11px; }
+  .widget-calendar .wcal-wcell { padding: 4px 1px; gap: 3px; }
+  .widget-calendar .wcal-wnum { font-size: 12px; }
+
+  .widget-countdown { padding: 13px 16px; }
+  .widget-countdown .wcd-num { font-size: 36px; }
+  .widget-countdown .wcd-clock { width: 84px; height: 84px; }
 
   .widget-pomodoro { padding: 12px 16px; gap: 6px; }
   .widget-pomodoro .wpm-time { font-size: 36px; }
 
-  /* 5 列×2 行：32px 图标 + 紧致间距，确保 167px 高度内两行标签完整无裁切 */
+  /* 热搜手机 2×1：单列 4 行完整呈现，无半截切字 */
+  .widget-hotsearch { padding: 10px 14px; gap: 5px; }
+  .widget-hotsearch .whs-head { padding-bottom: 5px; }
+  .widget-hotsearch .whs-cur { font-size: 13px; }
+  .widget-hotsearch .whs-tab { padding: 2px 6px; font-size: 11px; }
+  .widget-hotsearch .whs-list { gap: 2px; }
+  .widget-hotsearch .whs-link { padding: 2.5px 3px; font-size: 12px; line-height: 1.32; }
+
+  /* 待办手机 2×1：隐藏底栏腾出列表空间，完整显示 2–3 条 */
+  .widget-todo { padding: 10px 14px; gap: 6px; }
+  .widget-todo .todo-foot { display: none; }
+  .widget-todo .todo-head-title { font-size: 13px; }
+  .widget-todo .todo-count-text { font-size: 11px; }
+  .widget-todo .todo-input { height: 30px; padding: 0 9px; font-size: 12px; border-radius: 8px; }
+  .widget-todo .todo-addbtn { height: 30px; padding: 0 11px; font-size: 12px; border-radius: 8px; }
+  .widget-todo .todo-list { gap: 4px; }
+  .widget-todo .todo-item { padding: 5px 8px; font-size: 12px; gap: 6px; border-radius: 8px; }
+
+  /* 便签手机 2×1：紧凑头部给编辑区留足空间 */
+  .widget-notes { padding: 11px 14px; gap: 6px; }
+  .widget-notes .notes-title { font-size: 13px; }
+  .widget-notes .tiptap-scroll { padding: 7px 9px; }
+
+  /* 常用图标手机 2×1：5 列×2 行，32px 图标无裁切 */
   .widget-frequent { padding: 9px 12px; gap: 5px; }
   .widget-frequent .wf-title { font-size: 12px; }
   .widget-frequent .wf-sub { display: none; }
@@ -4164,10 +4280,45 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item { --ico-size: 32px; --ico-radius: 9px; gap: 2px; }
   .widget-frequent .wf-name { font-size: 10.5px; line-height: 1.2; }
   .widget-frequent .wf-item:nth-child(n+11) { display: none; }
+
+  /* 监控手机 2×1：速率与 KPI 同排并列，底栏「查看趋势」完整同屏不裁切 */
+  .widget-monitor.is-single .wm-dev { padding: 10px 12px; gap: 6px; }
+  .widget-monitor .dev-head { flex-wrap: nowrap; gap: 5px; }
+  .widget-monitor .dev-head .devico { width: 22px; height: 22px; border-radius: 7px; flex-shrink: 0; }
+  .widget-monitor .dev-head .dname { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .widget-monitor .dev-head .tag.is-kind,
+  .widget-monitor .dev-head .tag.is-ver { display: none; }
+  .widget-monitor .dev-head .up { font-size: 11px; white-space: nowrap; flex-shrink: 0; }
+  .widget-monitor .wm-dev-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 6px; align-items: stretch; }
+  .widget-monitor .rates { gap: 5px; }
+  .widget-monitor .rate { padding: 5px 7px; border-radius: 9px; gap: 2px; }
+  .widget-monitor .rate .r-iface { display: none; }
+  .widget-monitor .rate .rlbl { font-size: 10px; gap: 3px; }
+  .widget-monitor .rate .rv { font-size: 13px; }
+  .widget-monitor .rate .rv small { font-size: 9.5px; }
+  .widget-monitor .kpis { gap: 5px; }
+  .widget-monitor .kpi { padding: 5px 6px; border-radius: 9px; gap: 2px; }
+  .widget-monitor .kpi .k { font-size: 10px; }
+  .widget-monitor .kpi .v { font-size: 13px; }
+  .widget-monitor .kpi .v small { font-size: 9.5px; }
+  .widget-monitor .dev-foot { font-size: 10.5px; padding-top: 0; }
+  .widget-monitor .dev-foot .trend { font-size: 11px; }
+
+  /* AI 诊断手机 2×1：短标签单行数值，消除数字与单位折行 */
+  .widget-ai { padding: 10px 13px; gap: 7px; }
+  .widget-ai .wai-brand { font-size: 13px; }
+  .widget-ai .wai-metrics { gap: 6px; }
+  .widget-ai .wai-metric { padding: 6px 8px; border-radius: 9px; gap: 4px; }
+  .widget-ai .wai-mk-full { display: none; }
+  .widget-ai .wai-mk-short { display: inline; }
+  .widget-ai .wai-mk { font-size: 10.5px; }
+  .widget-ai .wai-mv { font-size: 13px; }
+  .widget-ai .wai-run,
+  .widget-ai .wai-stop { padding: 6px 10px; font-size: 12px; border-radius: 9px; }
 }
 
-/* ==================== 平板/移动端 2×2 窄幅大方卡微调（约 347×373px / 358×385px） ==================== */
-@container wcard (min-width: 330px) and (max-width: 420px) and (min-height: 310px) {
+/* ==================== 平板/移动端 2×2 窄幅大方卡微调（321–440px 宽 × ≥301px 高） ==================== */
+@container wcard (min-width: 321px) and (max-width: 440px) and (min-height: 301px) {
   .widget-calendar { padding: 14px 16px; gap: 8px; }
   .widget-calendar .wcal-hero { padding-bottom: 8px; }
   .widget-calendar .wc-day { font-size: 32px; }
@@ -4202,10 +4353,12 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-name { font-size: 11px; }
 
   .widget-monitor.is-single .wm-dev { padding: 14px 16px; gap: 8px; }
+  .widget-monitor .rate .rv { font-size: 16px; }
+  .widget-monitor .kpi .v { font-size: 15.5px; }
   .widget-ai { padding: 14px 16px; gap: 8px; }
 }
 
-/* ==================== 平板/移动端 1×1 紧凑方卡微调（约 166×167px / 172×173px） ==================== */
+/* ==================== 平板/移动端 1×1 紧凑方卡微调（156–210px 宽） ==================== */
 @container wcard (min-width: 156px) and (max-width: 210px) {
   .widget-calendar .wcal-banner { padding: 6px 10px; font-size: 10.5px; }
   .widget-calendar .wcal-hero { padding: 8px 10px 10px; gap: 4px; }
@@ -4231,15 +4384,62 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-pomodoro .wpm-reset { width: 24px; height: 24px; }
   .widget-pomodoro .wpm-time { font-size: 28px; }
 
-  .widget-todo { padding: 10px 10px; gap: 6px; }
-  .widget-todo .todo-localhead { display: none; }
-  .widget-todo .todo-input { height: 28px; padding: 0 7px; font-size: 11.5px; }
-  .widget-todo .todo-addbtn { height: 28px; padding: 0 7px; font-size: 11px; }
+  .widget-todo { padding: 9px 9px; gap: 5px; }
+  .widget-todo .todo-inputrow { gap: 4px; }
+  .widget-todo .todo-input { height: 27px; padding: 0 6px; font-size: 11px; }
+  .widget-todo .todo-addbtn { height: 27px; padding: 0 7px; font-size: 11px; }
+  .widget-todo .todo-list { gap: 4px; }
+  .widget-todo .todo-item { padding: 5px 6px; font-size: 11.5px; gap: 5px; }
 
-  .widget-frequent { padding: 10px 10px; gap: 6px; }
-  .widget-frequent .wf-grid { gap: 6px 4px; }
-  .widget-frequent .wf-item { --ico-size: 34px; --ico-radius: 9px; gap: 3px; }
+  /* 常用图标手机 1×1 / 1×2 紧凑图标尺寸 */
+  .widget-frequent { padding: 9px 9px; gap: 4px; }
+  .widget-frequent .wf-grid { gap: 8px 4px; }
+  .widget-frequent .wf-item { --ico-size: 36px; --ico-radius: 10px; gap: 3px; }
   .widget-frequent .wf-name { font-size: 10px; }
+
+  /* 监控手机/平板 1×1 & 1×2：去除网口名前缀防溢出，精简 2 列核心 KPI 完整不裁切 */
+  .widget-monitor.is-single .wm-dev { padding: 10px 11px; gap: 6px; }
+  .widget-monitor .dev-head { flex-wrap: nowrap; gap: 5px; }
+  .widget-monitor .dev-head .devico { width: 20px; height: 20px; border-radius: 6px; }
+  .widget-monitor .dev-head .dname { font-size: 12px; }
+  .widget-monitor .dev-head .up { font-size: 10px; }
+  .widget-monitor .wm-dev-body { gap: 5px; }
+  .widget-monitor .rates { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .widget-monitor .rate { padding: 5px 6px; border-radius: 8px; gap: 1px; }
+  .widget-monitor .rate .r-iface { display: none; }
+  .widget-monitor .rate .rlbl { font-size: 10px; gap: 2px; }
+  .widget-monitor .rate .rv { font-size: 11.5px; }
+  .widget-monitor .rate .rv small { font-size: 8.5px; margin-left: 1px; }
+  .widget-monitor .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 5px; }
+  .widget-monitor .kpi { padding: 5px 6px; border-radius: 8px; gap: 2px; }
+  .widget-monitor .kpi .k { font-size: 10px; }
+  .widget-monitor .kpi .v { font-size: 12px; }
+  .widget-monitor .kpi .v small { font-size: 9px; }
+  .widget-monitor .dev-foot { padding-top: 0; }
+  .widget-monitor .dev-foot .trend { font-size: 10.5px; }
+
+  /* AI 诊断手机 1×1：短标签双列指标 + 单行数值，告别 Ope... 与数字折行 */
+  .widget-ai { padding: 10px 11px; gap: 6px; }
+  .widget-ai .wai-icon { width: 20px; height: 20px; border-radius: 6px; }
+  .widget-ai .wai-title { font-size: 12px; }
+  .widget-ai .wai-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .widget-ai .wai-metric { padding: 6px 7px; border-radius: 8px; }
+  .widget-ai .wai-mk-full { display: none; }
+  .widget-ai .wai-mk-short { display: inline; }
+  .widget-ai .wai-mk { font-size: 10px; }
+  .widget-ai .wai-mv { font-size: 12.5px; }
+  .widget-ai .wai-run,
+  .widget-ai .wai-stop { padding: 6px 8px; font-size: 11.5px; border-radius: 8px; }
+}
+
+/* 手机 1×1 矮方卡（≤210px 宽 × ≤230px 高）：精简头部与次要项，满屏不裁切；高卡 1×2 保留完整内容 */
+@container wcard (max-width: 210px) and (max-height: 230px) {
+  .widget-todo .todo-localhead,
+  .widget-frequent .wf-head,
+  .widget-frequent .wf-item:nth-child(n+7),
+  .widget-monitor .kpi:nth-child(n+3),
+  .widget-ai .wai-metric:nth-child(3) { display: none; }
+  .widget-frequent .wf-grid { align-content: center; }
 }
 
 /* ==================== 极小自由缩放兜底（微缩列 w=1 约 125px / 单行扁条 h=1） ==================== */
@@ -4273,8 +4473,15 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-pomodoro .wpm-reset { width: 22px; height: 22px; }
   .widget-pomodoro .wpm-time { font-size: 22px; }
 
-  .widget-frequent .wf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 4px; }
+  .widget-frequent .wf-head { display: none; }
+  .widget-frequent .wf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 4px; align-content: center; }
   .widget-frequent .wf-item { --ico-size: 30px; --ico-radius: 8px; }
+  .widget-frequent .wf-item:nth-child(n+5) { display: none; }
+
+  .widget-monitor.is-single .wm-dev { padding: 8px 9px; gap: 5px; }
+  .widget-monitor .rates { grid-template-columns: 1fr; gap: 4px; }
+  .widget-monitor .rate .r-iface { display: none; }
+  .widget-monitor .kpis { display: none; }
 
   .widget-ai .wai-metrics { display: none; }
 }
@@ -4290,13 +4497,19 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-calendar .wc-week { display: block; margin-top: 0; font-size: 11px; }
   .widget-calendar .wc-meta { display: none; }
 
-  .widget-countdown { padding: 6px 12px; gap: 6px; }
+  .widget-countdown { padding: 6px 10px; gap: 6px; }
   .widget-countdown .wcd-clock-wrap,
   .widget-countdown .wcd-span,
   .widget-countdown .wcd-sublist,
-  .widget-countdown .wcd-foot { display: none; }
-  .widget-countdown .wcd-body { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
-  .widget-countdown .wcd-num { font-size: 24px; }
+  .widget-countdown .wcd-foot,
+  .widget-countdown .wcd-repeat-chip,
+  .widget-countdown .wcd-edit { display: none; }
+  .widget-countdown .wcd-body { flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+  .widget-countdown .wcd-head { flex: 1; min-width: 0; }
+  .widget-countdown .wcd-title { font-size: 12px; }
+  .widget-countdown .wcd-days { flex-shrink: 0; gap: 3px; margin: 0; }
+  .widget-countdown .wcd-num { font-size: 20px; }
+  .widget-countdown .wcd-unit { font-size: 11px; }
 
   .widget-weather { padding: 6px 12px; }
   .widget-weather .ww-stats,
@@ -4336,12 +4549,33 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-monitor.is-guest { padding: 6px 10px; flex-direction: row; gap: 8px; }
   .widget-monitor .wm-guest-ico,
   .widget-monitor .wm-guest-sub { display: none; }
-  .widget-ai { padding: 6px 10px; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+  .widget-monitor.is-single .wm-dev { padding: 6px 10px; gap: 4px; justify-content: center; }
+  .widget-monitor .dev-head .tag,
+  .widget-monitor .kpis,
+  .widget-monitor .spark,
+  .widget-monitor .dev-foot { display: none; }
+  .widget-monitor .dev-head .devico { width: 18px; height: 18px; border-radius: 5px; }
+  .widget-monitor .dev-head .dname { font-size: 11.5px; }
+  .widget-monitor .rates { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .widget-monitor .rate { padding: 2px 6px; border-radius: 6px; flex-direction: row; align-items: baseline; justify-content: space-between; gap: 3px; }
+  .widget-monitor .rate .r-iface { display: none; }
+  .widget-monitor .rate .rlbl { font-size: 9.5px; gap: 1px; }
+  .widget-monitor .rate .rv { font-size: 11px; }
+  .widget-monitor .rate .rv small { font-size: 8.5px; }
+
+  .widget-ai { padding: 6px 9px; flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; }
+  .widget-ai .wai-head { min-width: 0; flex: 1; }
+  .widget-ai .wai-icon { width: 20px; height: 20px; border-radius: 6px; }
+  .widget-ai .wai-title { font-size: 11.5px; }
+  .widget-ai .wai-expand,
   .widget-ai .wai-metrics,
   .widget-ai .wai-hint,
   .widget-ai .wai-guest-desc,
   .widget-ai .wai-guest-short { display: none; }
   .widget-ai .wai-guest { flex: 0 0 auto; }
+  .widget-ai .wai-actions { margin-top: 0; flex-shrink: 0; }
+  .widget-ai .wai-run,
+  .widget-ai .wai-stop { flex: 0 0 auto; padding: 5px 8px; font-size: 11px; border-radius: 8px; }
 }
 
 /* 加载骨架：整卡 shimmer + 占位条 */
@@ -5420,10 +5654,13 @@ html.has-wallpaper .siderail-inner { background: rgba(18, 22, 30, 0.78); border-
   .app { padding-left: clamp(94px, 8vw, 112px); }
 }
 
-/* 窄屏（<=768px）：侧栏改为顶部横向可滚动条，绝不遮挡内容，溢出时显示边缘渐隐引导 */
+/* 窄屏（<=768px）：侧栏改为顶部横向可滚动条，避让 iOS 状态栏安全区，绝不遮挡内容 */
 @media (max-width: 768px) {
+  .app {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
   .siderail {
-    position: sticky; left: auto; top: 8px; bottom: auto;
+    position: sticky; left: auto; top: calc(env(safe-area-inset-top, 0px) + 8px); bottom: auto;
     display: block; pointer-events: auto;
     transform: none; z-index: 12;
     margin: 0 calc(-1 * clamp(16px, 4vw, 40px)) 6px;

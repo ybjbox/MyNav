@@ -1,5 +1,6 @@
 /* ============ NAV 设计 token（与 原型/NAV.html 同源） ============ */
 :root {
+  color-scheme: dark;
   /* 中性层（冷调深色，非纯黑） */
   --bg: #0b0f14;
   --bg-raise: #0f151c;
@@ -109,6 +110,7 @@ html.has-wallpaper[data-theme="light"] {
 }
 
 html[data-theme="light"] {
+  color-scheme: light;
   --bg: #f4f6f8;
   --bg-raise: #ffffff;
   --surface: rgba(255, 255, 255, 0.72);
