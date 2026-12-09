@@ -1,9 +1,10 @@
 /* MyNav Service Worker：App Shell 离线秒开 + 局域网书签离线兜底 + Web Push 原生推送 + Badging 角标 */
-const SHELL_CACHE = "mynav-shell-v1";
+const SHELL_CACHE = "mynav-shell-v2";
 const API_CACHE = "mynav-api-v1";
 const PRECACHE_URLS = ["/", "/manifest.json", "/favicon.svg", "/apple-touch-icon.png"];
 const STATIC_PATHS = new Set(["/manifest.json", "/favicon.svg", "/apple-touch-icon.png"]);
-const CACHEABLE_API_PATHS = new Set(["/api/config", "/api/icons"]);
+const SWR_API_PATHS = new Set(["/api/icons"]);
+const NETWORK_FIRST_API_PATHS = new Set(["/api/config"]);
 
 function networkWithTimeout(req, timeoutMs) {
   return new Promise((resolve, reject) => {
@@ -99,37 +100,56 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. 页面导航请求：网络优先（2.5s 超时回退缓存的 App Shell，断外网仍可秒开）
+  // 3. 页面导航请求：Stale-While-Revalidate（命中本地缓存立即 0ms 秒开，后台静默拉取新版）
   if (req.mode === "navigate") {
     event.respondWith(
       caches.open(SHELL_CACHE).then(async (cache) => {
         const cached = await cache.match("/");
-        const netReq = fetch(req).then((res) => {
-          if (res && res.ok) {
-            cache.put("/", res.clone()).catch(() => {});
-          }
-          return res;
-        });
-        if (!cached) {
-          return netReq;
-        }
-        event.waitUntil(netReq.catch(() => {}));
-        try {
-          const res = await networkWithTimeout(req, 2500);
-          if (res && res.ok) {
-            cache.put("/", res.clone()).catch(() => {});
-          }
-          return res;
-        } catch {
+        const networkPromise = fetch(req)
+          .then((res) => {
+            if (res && res.ok) {
+              cache.put("/", res.clone()).catch(() => {});
+            }
+            return res;
+          })
+          .catch(() => null);
+        if (cached) {
+          event.waitUntil(networkPromise);
           return cached;
         }
+        const live = await networkPromise;
+        return live || Response.error();
       }),
     );
     return;
   }
 
-  // 4. 仅缓存导航配置与图标库，确保外网中断时仍可查看书签并访问内网服务
-  if (CACHEABLE_API_PATHS.has(url.pathname)) {
+  // 4a. 图标库：Stale-While-Revalidate（缓存立返 + 后台更新）
+  if (SWR_API_PATHS.has(url.pathname)) {
+    event.respondWith(
+      caches.open(API_CACHE).then(async (cache) => {
+        const cached = await cache.match(url.pathname);
+        const networkPromise = fetch(req)
+          .then((res) => {
+            if (res && res.ok) {
+              cache.put(url.pathname, res.clone()).catch(() => {});
+            }
+            return res;
+          })
+          .catch(() => null);
+        if (cached) {
+          event.waitUntil(networkPromise);
+          return cached;
+        }
+        const live = await networkPromise;
+        return live || Response.error();
+      }),
+    );
+    return;
+  }
+
+  // 4b. 导航配置：Network-First（配合首帧 bootCache，在线始终同步最新云端配置，断网 3s 回退离线缓存）
+  if (NETWORK_FIRST_API_PATHS.has(url.pathname)) {
     event.respondWith(
       caches.open(API_CACHE).then(async (cache) => {
         const cached = await cache.match(url.pathname);

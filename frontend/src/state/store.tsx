@@ -1,10 +1,19 @@
 /* 全局状态：配置、会话、监控快照、主题应用、Toast */
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, isUnauthorized } from "../api/client";
+import {
+  clearBootCache,
+  loadBootConfig,
+  loadBootMonitorSnapshot,
+  mergeNavConfig,
+  saveBootConfig,
+  saveBootMonitorSnapshot,
+  updateBootInLanHint,
+} from "../lib/bootCache";
 import { defaultConfig, cloneConfig } from "../lib/defaultConfig";
 import { mockSnapshot } from "../lib/mock";
 import { isLightTopChrome, wallpaperImage, wallpaperTopColor } from "../lib/wallpapers";
-import { computeIconCssVars, iconAppearanceToSitePatch, resolveIconAppearance } from "../lib/iconAppearance";
+import { computeIconCssVars, resolveIconAppearance } from "../lib/iconAppearance";
 import { refreshIconLibraryFromDb } from "../lib/iconLibrary";
 import { clearSwApiCache, countActiveAlerts, shouldTriggerForegroundRecheck, syncAppBadge } from "../lib/pwa";
 import {
@@ -88,21 +97,22 @@ function contrastInk(hex: string): string {
 }
 
 export function AppStoreProvider({ children }: { children: React.ReactNode }) {
-  const [ready, setReady] = useState(false);
-  const [authed, setAuthed] = useState(false);
+  const initialBoot = useMemo(() => loadBootConfig(), []);
+  const [ready, setReady] = useState<boolean>(() => Boolean(initialBoot));
+  const [authed, setAuthed] = useState<boolean>(() => Boolean(initialBoot?.authenticated));
   const [username, setUsername] = useState<string | null>(null);
   const [collectorConfigured, setCollectorConfigured] = useState(false);
-  const [config, setConfig] = useState<NavConfig>(defaultConfig);
-  const [configIsDefault, setConfigIsDefault] = useState(true);
+  const [config, setConfig] = useState<NavConfig>(() => (initialBoot ? initialBoot.config : defaultConfig));
+  const [configIsDefault, setConfigIsDefault] = useState<boolean>(() => !initialBoot);
   const [previewSite, setPreviewSite] = useState<Partial<NavConfig["site"]> | null>(null);
   const [admin, setAdmin] = useState(false);
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(() => (initialBoot?.authenticated ? loadBootMonitorSnapshot() : null));
   const [demoMode, setDemoMode] = useState(false);
   const [history, setHistory] = useState<Record<string, HistoryResp>>({});
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastSeq = useRef(1);
   const [networkPref, setNetworkPrefState] = useState<NetworkPreference>(() => loadNetworkPreference());
-  const [inLanHint, setInLanHint] = useState(false);
+  const [inLanHint, setInLanHint] = useState<boolean>(() => Boolean(initialBoot?.inLanHint));
   const [probeHit, setProbeHit] = useState(false);
   const [netDetecting, setNetDetecting] = useState(false);
   const lastForegroundAtRef = useRef(0);
@@ -131,8 +141,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     return () => { document.body.classList.remove("admin"); };
   }, [admin]);
 
-  /* 主题与强调色、壁纸（支持设置抽屉实时预览 & 跟随系统实时切换） */
-  useEffect(() => {
+  /* 主题与强调色、壁纸（首帧绘制前同步注入，避免闪出默认背景与无壁纸状态） */
+  useLayoutEffect(() => {
     const site = previewSite ? { ...config.site, ...previewSite } : config.site;
     const mql = window.matchMedia("(prefers-color-scheme: light)");
 
@@ -222,63 +232,57 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     return () => mql.removeEventListener?.("change", onSchemeChange);
   }, [config.site, previewSite]);
 
-  /* 初始化 */
+  /* 初始化：有本地快照时第 0 毫秒直接展示页面，后台静默并行校验配置、图标库与会话 */
   const loadConfig = useCallback(async () => {
-    const r = await api.getConfig();
-    setAuthed(r.authenticated);
-    // 云端旧配置可能缺少新增字段：用默认值补齐，避免 undefined
-    if (r.config) {
-      const merged: NavConfig = {
-        ...defaultConfig,
-        ...r.config,
-        monitor: {
-          ...defaultConfig.monitor,
-          ...(r.config.monitor || {}),
-          thresholds: { ...defaultConfig.monitor.thresholds, ...(r.config.monitor?.thresholds || {}) },
-          aiCustom: { ...defaultConfig.monitor.aiCustom!, ...(r.config.monitor?.aiCustom || {}) },
-        },
-        site: {
-          ...defaultConfig.site,
-          ...(r.config.site || {}),
-          ...iconAppearanceToSitePatch(resolveIconAppearance(r.config.site)),
-          weather: { ...defaultConfig.site.weather, ...(r.config.site?.weather || {}) },
-          network: { ...defaultConfig.site.network!, ...(r.config.site?.network || {}) },
-        },
-        privacy: { ...defaultConfig.privacy, ...(r.config.privacy || {}) },
-        search: { ...defaultConfig.search, ...(r.config.search || {}) },
-        widgets: Array.isArray(r.config.widgets) ? r.config.widgets : defaultConfig.widgets,
-      };
-      setConfig(merged);
-    } else {
-      setConfig(defaultConfig);
+    try {
+      const r = await api.getConfig();
+      setAuthed(r.authenticated);
+      if (r.config) {
+        const merged = mergeNavConfig(r.config);
+        setConfig(merged);
+        saveBootConfig({ config: merged, authenticated: r.authenticated });
+      } else {
+        setConfig(defaultConfig);
+      }
+      setConfigIsDefault(false);
+    } catch (e) {
+      if (isUnauthorized(e)) {
+        clearBootCache();
+        setAuthed(false);
+        setSnapshot(null);
+      }
+      throw e;
     }
-    setConfigIsDefault(false);
   }, []);
 
   useEffect(() => {
+    void refreshIconLibraryFromDb().catch(() => []);
     (async () => {
       try {
-        await Promise.all([
-          loadConfig(),
-          refreshIconLibraryFromDb().catch(() => []),
-        ]);
-        const s = await api.session();
-        setCollectorConfigured(s.collectorConfigured);
-        setUsername(s.username || null);
-        setInLanHint(Boolean(s.inLanHint));
-      } catch (e) {
-        if (!isUnauthorized(e)) console.warn(e);
-        // 401 时 config 接口已返回公开配置或抛错（全站私有场景）
-        try {
-          await loadConfig();
-        } catch {
-          setConfigIsDefault(true);
+        const [cfgRes, sessRes] = await Promise.allSettled([loadConfig(), api.session()]);
+        if (sessRes.status === "fulfilled") {
+          const s = sessRes.value;
+          setCollectorConfigured(s.collectorConfigured);
+          setUsername(s.username || null);
+          setInLanHint(Boolean(s.inLanHint));
+          updateBootInLanHint(Boolean(s.inLanHint));
+          if (!s.authenticated) {
+            setAuthed(false);
+            setSnapshot(null);
+          }
+        }
+        if (cfgRes.status === "rejected") {
+          const e = cfgRes.reason;
+          if (!isUnauthorized(e)) console.warn(e);
+          if (!initialBoot) {
+            setConfigIsDefault(true);
+          }
         }
       } finally {
         setReady(true);
       }
     })();
-  }, [loadConfig]);
+  }, [loadConfig, initialBoot]);
 
   const activeSite = previewSite ? { ...config.site, ...previewSite } : config.site;
   const autoDetectEnabled = activeSite.network?.autoDetect ?? true;
@@ -348,8 +352,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       setSnapshot(snap);
       setDemoMode(false);
       setCollectorConfigured(true);
+      saveBootMonitorSnapshot(snap);
     } catch (e) {
       if (isUnauthorized(e)) {
+        clearBootCache();
         setAuthed(false);
         setAdmin(false);
         setSnapshot(null);
@@ -438,6 +444,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     try { await api.logout(); } catch { /* ignore */ }
+    clearBootCache();
     setAuthed(false);
     setUsername(null);
     setAdmin(false);
@@ -451,10 +458,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   const saveConfig = useCallback(async (next: NavConfig) => {
     const r = await api.putConfig(next);
-    setConfig({ ...next, version: r.version });
+    const saved = { ...next, version: r.version };
+    setConfig(saved);
     setConfigIsDefault(false);
+    saveBootConfig({ config: saved, authenticated: true, inLanHint });
     toast("配置已保存");
-  }, [toast]);
+  }, [toast, inLanHint]);
 
   const resetConfig = useCallback(async () => {
     const base = cloneConfig(defaultConfig);

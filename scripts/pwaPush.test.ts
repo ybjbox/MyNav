@@ -21,6 +21,16 @@ import {
   shouldTriggerForegroundRecheck,
   urlBase64ToUint8Array,
 } from "../frontend/src/lib/pwa";
+import {
+  BOOT_CONFIG_KEY,
+  BOOT_MONITOR_KEY,
+  clearBootCache,
+  loadBootConfig,
+  saveBootConfig,
+  sanitizeConfigForBootCache,
+  updateBootInLanHint,
+} from "../frontend/src/lib/bootCache";
+import { cloneConfig, defaultConfig } from "../frontend/src/lib/defaultConfig";
 
 const cryptoSubtle = webcrypto.subtle;
 
@@ -362,8 +372,10 @@ test("pushSubscribe, pushStatus, sendWebPushToAll (including 410 prune), and pus
 
 test("Service Worker script covers App Shell, safe API cache only, push & notificationclick", () => {
   const sw = fs.readFileSync(path.resolve("frontend/public/sw.js"), "utf8");
+  assert.ok(sw.includes('SHELL_CACHE = "mynav-shell-v2"'));
   assert.ok(sw.includes('PRECACHE_URLS = ["/", "/manifest.json", "/favicon.svg", "/apple-touch-icon.png"]'));
-  assert.ok(sw.includes('CACHEABLE_API_PATHS = new Set(["/api/config", "/api/icons"])'));
+  assert.ok(sw.includes('SWR_API_PATHS = new Set(["/api/icons"])'));
+  assert.ok(sw.includes('NETWORK_FIRST_API_PATHS = new Set(["/api/config"])'));
   assert.ok(sw.includes('"/assets/"'));
   assert.ok(sw.includes("CLEAR_API_CACHE"));
   assert.ok(sw.includes('self.addEventListener("push"'));
@@ -372,6 +384,71 @@ test("Service Worker script covers App Shell, safe API cache only, push & notifi
   assert.ok(sw.includes("clearAppBadge"));
   assert.equal(sw.includes('"/api/login"'), false);
   assert.equal(sw.includes('"/api/latest"'), false);
+});
+
+test("bootCache strips secrets, respects private nav gate, and wipes cleanly on clearBootCache", () => {
+  const storeMap = new Map<string, string>();
+  const origStorage = (globalThis as { localStorage?: Storage }).localStorage;
+  (globalThis as { localStorage?: Storage }).localStorage = {
+    get length() {
+      return storeMap.size;
+    },
+    clear: () => storeMap.clear(),
+    getItem: (k: string) => storeMap.get(k) ?? null,
+    key: (i: number) => [...storeMap.keys()][i] ?? null,
+    removeItem: (k: string) => {
+      storeMap.delete(k);
+    },
+    setItem: (k: string, v: string) => {
+      storeMap.set(k, String(v));
+    },
+  };
+
+  try {
+    const sample = cloneConfig(defaultConfig);
+    sample.site.wallpaper = "sunset";
+    sample.site.weather.qweatherKey = "secret-qweather-key";
+    sample.monitor.aiCustom = { baseUrl: "https://ai.example.com/v1", apiKey: "sk-secret", model: "gpt-4.1" };
+    sample.monitor.staleAlert = {
+      enabled: true,
+      bark: { url: "https://api.day.app", key: "secret-bark-key" },
+      telegram: { token: "123:secret-tg-token", chatId: "1001" },
+      webhook: { url: "https://hooks.example.com/secret-token", template: "{}" },
+    };
+
+    const sanitized = sanitizeConfigForBootCache(sample);
+    assert.equal(sanitized.site.wallpaper, "sunset");
+    assert.equal(sanitized.site.weather.qweatherKey, "");
+    assert.equal(sanitized.monitor.aiCustom?.apiKey, "");
+    assert.equal(sanitized.monitor.staleAlert?.bark.key, "");
+    assert.equal(sanitized.monitor.staleAlert?.telegram.token, "");
+    assert.equal(sanitized.monitor.staleAlert?.webhook.url, "");
+
+    saveBootConfig({ config: sample, authenticated: true, inLanHint: false });
+    updateBootInLanHint(true);
+    const loaded = loadBootConfig();
+    assert.ok(loaded);
+    assert.equal(loaded.authenticated, true);
+    assert.equal(loaded.inLanHint, true);
+    assert.equal(loaded.config.site.wallpaper, "sunset");
+    assert.equal(loaded.config.monitor.aiCustom?.apiKey, "");
+
+    // 私密站点未认证记录绝不直接绕过登录墙
+    sample.privacy.publicNav = false;
+    saveBootConfig({ config: sample, authenticated: false });
+    assert.equal(loadBootConfig(), null);
+
+    storeMap.set(BOOT_MONITOR_KEY, JSON.stringify({ ts: 1, devices: [], services: [], alerts: [] }));
+    clearBootCache();
+    assert.equal(storeMap.has(BOOT_CONFIG_KEY), false);
+    assert.equal(storeMap.has(BOOT_MONITOR_KEY), false);
+  } finally {
+    if (origStorage === undefined) {
+      delete (globalThis as { localStorage?: Storage }).localStorage;
+    } else {
+      (globalThis as { localStorage?: Storage }).localStorage = origStorage;
+    }
+  }
 });
 
 test("PWA helpers compute active badge counts, foreground throttle, and VAPID key decoding", () => {
