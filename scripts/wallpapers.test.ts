@@ -122,7 +122,13 @@ test("search engine icons integrate with icon library and edit/network controls 
 
   assert.ok(heroTsx.includes("engine-dot-ico"));
   assert.ok(heroTsx.includes("<IconBlock"));
+  assert.ok(heroTsx.includes('用 ${activeEngine?.name || "默认引擎"} 搜索或筛选书签'));
   assert.ok(settingsTsx.includes("setEngineIconPickerTarget"));
+
+  const css = fs.readFileSync(path.resolve("frontend/src/styles/app.css"), "utf8");
+  assert.ok(css.includes(".engine-dot.engine-dot-ico.ico-site img"));
+  assert.ok(css.includes("filter: none !important;"));
+  assert.ok(css.includes(".widget-weather .wc-ico { width: 60px; height: 60px; }"));
   assert.ok(settingsTsx.includes("...(icon ? { icon } : {})"));
   assert.ok(handlersTs.includes("eng?.icon"));
 
@@ -132,6 +138,13 @@ test("search engine icons integrate with icon library and edit/network controls 
   assert.ok(appTsx.includes("onToggleEdit"));
   assert.ok(railTsx.includes("props.onToggleEdit"));
   assert.ok(railTsx.includes("siderail-fab-net"));
+  assert.ok(railTsx.includes("siderail-net-pill"));
+  assert.ok(railTsx.includes("netPillState"));
+  assert.ok(railTsx.includes("Math.abs(window.scrollY - shownScrollYRef.current)"));
+
+  const cssCheck = fs.readFileSync(path.resolve("frontend/src/styles/app.css"), "utf8");
+  assert.ok(cssCheck.includes(".siderail-net-pill {"));
+  assert.ok(cssCheck.includes(".siderail-net-pill.is-leaving {"));
 });
 
 test("true dark mode covers AntdShell, tokens, search bar, widgets, settings, modals, and drawers", () => {

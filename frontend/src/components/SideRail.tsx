@@ -1,6 +1,6 @@
 /* 左侧分类导航（HyperOS 悬浮暗色磨砂胶囊竖排；移动端 <=768px 改为顶部横向可滚动胶囊条）。
  * 点击分类直接切换当前视图（主页 / 分组），底部为告警与设置。 */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   IconBell, IconBox, IconEdit, IconFolder, IconGlobe, IconGrid, IconLayers,
   IconPlus, IconServer, IconSliders, IconStar, IconX,
@@ -39,6 +39,89 @@ export function SideRail(props: {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollEdge, setScrollEdge] = useState<{ left: boolean; right: boolean }>({ left: false, right: false });
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [netPillState, setNetPillState] = useState<"hidden" | "visible" | "leaving">("hidden");
+  const hideTimerRef = useRef<number | null>(null);
+  const leaveTimerRef = useRef<number | null>(null);
+  const shownScrollYRef = useRef(0);
+  const hasShownInitialRef = useRef(false);
+  const prevNetKeyRef = useRef<string | null>(null);
+
+  const clearPillTimers = useCallback(() => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    if (leaveTimerRef.current !== null) {
+      window.clearTimeout(leaveTimerRef.current);
+      leaveTimerRef.current = null;
+    }
+  }, []);
+
+  const dismissNetPill = useCallback(() => {
+    clearPillTimers();
+    setNetPillState((cur) => {
+      if (cur !== "visible") return cur;
+      leaveTimerRef.current = window.setTimeout(() => {
+        leaveTimerRef.current = null;
+        setNetPillState("hidden");
+      }, 220);
+      return "leaving";
+    });
+  }, [clearPillTimers]);
+
+  const triggerNetPill = useCallback(() => {
+    clearPillTimers();
+    shownScrollYRef.current = typeof window !== "undefined" ? window.scrollY : 0;
+    setNetPillState("visible");
+    hideTimerRef.current = window.setTimeout(() => {
+      hideTimerRef.current = null;
+      dismissNetPill();
+    }, 3800);
+  }, [clearPillTimers, dismissNetPill]);
+
+  useEffect(() => clearPillTimers, [clearPillTimers]);
+
+  // 每次刷新/首次加载就绪后，在导航按钮旁弹出内外网状态胶囊（稍延时更顺滑）
+  useEffect(() => {
+    if (!props.showNetworkToggle || props.netDetecting || hasShownInitialRef.current) return;
+    hasShownInitialRef.current = true;
+    prevNetKeyRef.current = `${props.effectiveNet || "wan"}:${props.networkPref || "auto"}`;
+    const t = window.setTimeout(() => {
+      triggerNetPill();
+    }, 180);
+    return () => window.clearTimeout(t);
+  }, [props.showNetworkToggle, props.netDetecting, props.effectiveNet, props.networkPref, triggerNetPill]);
+
+  // 网络状态发生变化（如自动重检或手动切换）且未打开菜单时，再次弹出提示
+  useEffect(() => {
+    if (!props.showNetworkToggle || !hasShownInitialRef.current) return;
+    const key = `${props.effectiveNet || "wan"}:${props.networkPref || "auto"}`;
+    if (prevNetKeyRef.current === key) return;
+    prevNetKeyRef.current = key;
+    if (!mobileOpen && !props.netDetecting) {
+      triggerNetPill();
+    }
+  }, [props.showNetworkToggle, props.effectiveNet, props.networkPref, props.netDetecting, mobileOpen, triggerNetPill]);
+
+  // 展开导航浮层时立即隐藏提示胶囊，避免视觉干扰
+  useEffect(() => {
+    if (mobileOpen) {
+      clearPillTimers();
+      setNetPillState("hidden");
+    }
+  }, [mobileOpen, clearPillTimers]);
+
+  // 页面开始向下/向上滚动超过 8px 后自动收起胶囊提示
+  useEffect(() => {
+    if (netPillState !== "visible") return;
+    const onScroll = () => {
+      if (Math.abs(window.scrollY - shownScrollYRef.current) > 8) {
+        dismissNetPill();
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [netPillState, dismissNetPill]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -201,25 +284,47 @@ export function SideRail(props: {
           </button>
         </div>
 
-        <button
-          type="button"
-          className={`siderail-fab${mobileOpen ? " is-open" : ""}`}
-          aria-expanded={mobileOpen}
-          aria-controls="siderail-nav-panel"
-          aria-label={mobileOpen ? "收起导航菜单" : "展开导航菜单"}
-          onClick={() => setMobileOpen((v) => !v)}
-        >
-          {mobileOpen ? <IconX size={19} /> : <IconGrid size={19} />}
-          {!mobileOpen && props.showNetworkToggle && (
-            <span
-              className={`siderail-fab-net${props.netDetecting ? " is-detecting" : isLan ? " is-lan" : " is-wan"}`}
-              aria-hidden="true"
-            />
+        <div className="siderail-fab-row">
+          <button
+            type="button"
+            className={`siderail-fab${mobileOpen ? " is-open" : ""}`}
+            aria-expanded={mobileOpen}
+            aria-controls="siderail-nav-panel"
+            aria-label={mobileOpen ? "收起导航菜单" : "展开导航菜单"}
+            onClick={() => setMobileOpen((v) => !v)}
+          >
+            {mobileOpen ? <IconX size={19} /> : <IconGrid size={19} />}
+            {!mobileOpen && props.showNetworkToggle && (
+              <span
+                className={`siderail-fab-net${props.netDetecting ? " is-detecting" : isLan ? " is-lan" : " is-wan"}`}
+                aria-hidden="true"
+              />
+            )}
+            {!mobileOpen && (props.activeAlerts || 0) > 0 && (
+              <span className="rail-badge">{props.activeAlerts}</span>
+            )}
+          </button>
+
+          {props.showNetworkToggle && !mobileOpen && netPillState !== "hidden" && (
+            <button
+              type="button"
+              role="status"
+              aria-live="polite"
+              className={`siderail-net-pill${isLan ? " is-lan" : " is-wan"}${isManual ? " is-manual" : ""}${props.netDetecting ? " is-detecting" : ""}${netPillState === "leaving" ? " is-leaving" : ""}`}
+              title={netTitle}
+              onClick={() => {
+                props.onToggleNetwork?.();
+                triggerNetPill();
+              }}
+            >
+              <span className="siderail-net-pill-dot" aria-hidden="true" />
+              <span className="siderail-net-pill-label">
+                {props.netDetecting ? "检测网络…" : isLan ? "内网模式" : "外网模式"}
+              </span>
+              <span className="siderail-net-pill-mode">{isManual ? "手动" : "自动"}</span>
+            </button>
           )}
-          {!mobileOpen && (props.activeAlerts || 0) > 0 && (
-            <span className="rail-badge">{props.activeAlerts}</span>
-          )}
-        </button>
+        </div>
       </nav>
     </>
   );

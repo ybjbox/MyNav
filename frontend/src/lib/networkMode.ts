@@ -8,6 +8,7 @@ export type NetworkDetectSource =
   | "manual-wan"
   | "hostname"
   | "collector-ip"
+  | "direct-ip"
   | "probe"
   | "default-wan";
 
@@ -94,12 +95,13 @@ export function hasAnyLanUrl(groups: ReadonlyArray<Group>): boolean {
   return false;
 }
 
-/** 综合本机偏好、自动识别开关、页面域名、Worker 同出口提示与客户端探针结果，得出最终网络模式 */
+/** 综合本机偏好、自动识别开关、页面域名、Worker 同出口提示、直连公网 IP 校验与客户端探针结果，得出最终网络模式 */
 export function resolveNetworkState(input: {
   preference: NetworkPreference;
   autoDetect: boolean;
   hostname: string;
   inLanHint?: boolean;
+  directIpHit?: boolean;
   probeHit?: boolean;
 }): { effective: EffectiveNetwork; source: NetworkDetectSource } {
   if (input.preference === "lan") return { effective: "lan", source: "manual-lan" };
@@ -107,6 +109,7 @@ export function resolveNetworkState(input: {
   if (!input.autoDetect) return { effective: "wan", source: "default-wan" };
   if (isPrivateHostname(input.hostname)) return { effective: "lan", source: "hostname" };
   if (input.inLanHint) return { effective: "lan", source: "collector-ip" };
+  if (input.directIpHit) return { effective: "lan", source: "direct-ip" };
   if (input.probeHit) return { effective: "lan", source: "probe" };
   return { effective: "wan", source: "default-wan" };
 }
@@ -118,6 +121,7 @@ export function describeNetworkSource(source: NetworkDetectSource): string {
     case "manual-wan": return "手动锁定外网";
     case "hostname": return "局域网域名直连";
     case "collector-ip": return "同宽带出口自动匹配";
+    case "direct-ip": return "国内直连出口匹配";
     case "probe": return "内网探针连通";
     default: return "公网环境";
   }
@@ -171,4 +175,68 @@ export function probeLanEndpoint(rawUrl: string, timeoutMs = 1500): Promise<bool
     const sep = parsed.search ? "&" : "?";
     img.src = `${parsed.toString()}${sep}_nav_probe=${Date.now()}`;
   });
+}
+
+/** 经实测在代理规则分流下稳定直连、支持 CORS 且无掩码的国内公网 IPv4 查询接口 */
+export const DIRECT_IP_ENDPOINTS = [
+  "https://ipv4.gdt.qq.com/get_client_ip",
+  "https://myip.ipip.net/json",
+] as const;
+
+function validatePublicIpv4(raw: string): string | null {
+  const s = raw.trim();
+  const m = s.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return null;
+  const [a, b, c, d] = m.slice(1).map(Number);
+  if ([a, b, c, d].some((n) => n < 0 || n > 255)) return null;
+  if (a === 0 || (a === 198 && (b === 18 || b === 19))) return null; // 0.0.0.0/8 与 OpenClash Fake-IP 198.18.0.0/15
+  if (isPrivateHostname(s)) return null;
+  return `${a}.${b}.${c}.${d}`;
+}
+
+/** 解析国内直连出口接口返回文本（支持纯文本 IPv4 或 JSON `{ data: { ip } }` / `{ ip }`） */
+export function parseDirectIpResponse(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const plain = validatePublicIpv4(trimmed);
+  if (plain) return plain;
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as { ip?: unknown; data?: { ip?: unknown } };
+      const cand = typeof parsed?.data?.ip === "string"
+        ? parsed.data.ip
+        : typeof parsed?.ip === "string"
+          ? parsed.ip
+          : "";
+      if (cand) return validatePublicIpv4(cand);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** 绕过代理规则探测当前设备直连宽带 IPv4（简单 CORS GET，不附带自定义头以跳过预检） */
+export async function fetchDirectDomesticIp(timeoutMs = 2500): Promise<string | null> {
+  if (typeof fetch !== "function") return null;
+  for (const url of DIRECT_IP_ENDPOINTS) {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(url, {
+        mode: "cors",
+        cache: "no-store",
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+      });
+      if (!res.ok) continue;
+      const text = await res.text();
+      const ip = parseDirectIpResponse(text);
+      if (ip) return ip;
+    } catch {
+      /* 尝试下一备用接口 */
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  return null;
 }

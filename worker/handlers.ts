@@ -104,10 +104,55 @@ function normalizeIpCandidate(raw: unknown): string | null {
   return null;
 }
 
+function isPublicIpCandidate(ip: string): boolean {
+  const ipv4 = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [a, b, c, d] = ipv4.slice(1).map(Number);
+    if ([a, b, c, d].some((n) => n < 0 || n > 255)) return false;
+    if (a === 0 || a === 10 || a === 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 198 && (b === 18 || b === 19)) return false;
+    return true;
+  }
+  if (ip.includes(":")) {
+    const lower = ip.toLowerCase();
+    if (lower === "::" || lower === "::1" || lower === "0:0:0:0:0:0:0:1") return false;
+    const first = lower.split(":")[0] || "";
+    if (/^f[cd][0-9a-f]{2}$/.test(first)) return false;
+    if (/^fe[89ab][0-9a-f]$/.test(first)) return false;
+    return true;
+  }
+  return false;
+}
+
 async function hashClientIp(ip: string, secret: string): Promise<string> {
   const data = new TextEncoder().encode(`${secret || "mynav"}:lan-ip:${ip}`);
   const digest = await crypto.subtle.digest("SHA-256", data);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function matchLanIpHash(
+  ip: string,
+  rows: Array<{ updated_at: number; lan_ip_hashes?: string | null }>,
+  now: number,
+  secret: string,
+): Promise<boolean> {
+  const clientHash = await hashClientIp(ip, secret);
+  for (const r of rows) {
+    if (now - r.updated_at > LAN_IP_TTL_MS || !r.lan_ip_hashes) continue;
+    try {
+      const hashes = JSON.parse(r.lan_ip_hashes) as unknown;
+      if (Array.isArray(hashes) && hashes.includes(clientHash)) {
+        return true;
+      }
+    } catch {
+      /* 忽略单条解析异常 */
+    }
+  }
+  return false;
 }
 
 /* ---------- /api/session ---------- */
@@ -125,22 +170,10 @@ export async function session(req: Request, env: Env): Promise<Response> {
     const now = Date.now();
     collectorConfigured = list.some((r) => now - r.updated_at < 86400_000);
 
-    if (authed && list.length > 0) {
+    if (list.length > 0) {
       const clientIp = normalizeIpCandidate(req.headers.get("cf-connecting-ip"));
       if (clientIp) {
-        const clientHash = await hashClientIp(clientIp, env.JWT_SECRET);
-        for (const r of list) {
-          if (now - r.updated_at > LAN_IP_TTL_MS || !r.lan_ip_hashes) continue;
-          try {
-            const hashes = JSON.parse(r.lan_ip_hashes) as unknown;
-            if (Array.isArray(hashes) && hashes.includes(clientHash)) {
-              inLanHint = true;
-              break;
-            }
-          } catch {
-            /* 忽略单条解析异常 */
-          }
-        }
+        inLanHint = await matchLanIpHash(clientIp, list, now, env.JWT_SECRET);
       }
     }
   } catch {
@@ -148,6 +181,36 @@ export async function session(req: Request, env: Env): Promise<Response> {
     inLanHint = false;
   }
   return json({ authenticated: authed, username: username || null, role: role || null, collectorConfigured, inLanHint });
+}
+
+/* ---------- /api/network/verify（代理分流环境下校验直连公网 IP 是否与家宽同出口） ---------- */
+export async function verifyNetwork(req: Request, env: Env): Promise<Response> {
+  if (await rateLimited(env, req, "rl:netverify", 30)) {
+    return err(429, "请求过于频繁，请稍后再试");
+  }
+  let body: { ip?: unknown };
+  try {
+    body = (await requestJson(req)) as { ip?: unknown };
+  } catch {
+    return err(400, "请求格式错误");
+  }
+  const candidate = normalizeIpCandidate(body?.ip);
+  if (!candidate || !isPublicIpCandidate(candidate)) {
+    return json({ inLan: false });
+  }
+  try {
+    await ensureLatestLanIpColumn(env);
+    const rows = await env.DB.prepare("SELECT updated_at, lan_ip_hashes FROM latest").all<{
+      updated_at: number;
+      lan_ip_hashes?: string | null;
+    }>();
+    const list = rows.results || [];
+    if (list.length === 0) return json({ inLan: false });
+    const inLan = await matchLanIpHash(candidate, list, Date.now(), env.JWT_SECRET);
+    return json({ inLan });
+  } catch {
+    return json({ inLan: false });
+  }
 }
 
 /* ---------- /api/account（修改当前账号名或密码，并轮换 token_version） ---------- */

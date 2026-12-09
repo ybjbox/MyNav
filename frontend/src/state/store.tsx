@@ -17,6 +17,7 @@ import { computeIconCssVars, resolveIconAppearance } from "../lib/iconAppearance
 import { refreshIconLibraryFromDb } from "../lib/iconLibrary";
 import { clearSwApiCache, countActiveAlerts, shouldTriggerForegroundRecheck, syncAppBadge } from "../lib/pwa";
 import {
+  fetchDirectDomesticIp,
   isPrivateHostname,
   loadNetworkPreference,
   probeLanEndpoint,
@@ -113,8 +114,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const toastSeq = useRef(1);
   const [networkPref, setNetworkPrefState] = useState<NetworkPreference>(() => loadNetworkPreference());
   const [inLanHint, setInLanHint] = useState<boolean>(() => Boolean(initialBoot?.inLanHint));
+  const [directIpHit, setDirectIpHit] = useState(false);
   const [probeHit, setProbeHit] = useState(false);
   const [netDetecting, setNetDetecting] = useState(false);
+  const netCheckSeqRef = useRef(0);
   const lastForegroundAtRef = useRef(0);
 
   const setNetworkPref = useCallback((pref: NetworkPreference) => {
@@ -265,7 +268,11 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           setCollectorConfigured(s.collectorConfigured);
           setUsername(s.username || null);
           setInLanHint(Boolean(s.inLanHint));
-          updateBootInLanHint(Boolean(s.inLanHint));
+          if (s.inLanHint) {
+            updateBootInLanHint(true);
+          } else if (!s.collectorConfigured) {
+            updateBootInLanHint(false);
+          }
           if (!s.authenticated) {
             setAuthed(false);
             setSnapshot(null);
@@ -288,42 +295,89 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const autoDetectEnabled = activeSite.network?.autoDetect ?? true;
   const probeUrl = (activeSite.network?.probeUrl || "").trim();
 
+  const runClientFallbackProbe = useCallback(async (opts: {
+    canUseDirectIp: boolean;
+    probeUrl: string;
+  }): Promise<{ directHit: boolean; probeHit: boolean }> => {
+    if (opts.canUseDirectIp) {
+      const ip = await fetchDirectDomesticIp(2500);
+      if (ip) {
+        try {
+          const res = await api.verifyNetwork(ip);
+          if (res.inLan) {
+            return { directHit: true, probeHit: false };
+          }
+        } catch { /* ignore and fallback to optional probeUrl */ }
+      }
+    }
+    if (opts.probeUrl) {
+      const hit = await probeLanEndpoint(opts.probeUrl, 1600);
+      return { directHit: false, probeHit: hit };
+    }
+    return { directHit: false, probeHit: false };
+  }, []);
+
   const recheckNetwork = useCallback(async () => {
+    const seq = ++netCheckSeqRef.current;
     setNetDetecting(true);
     try {
       let nextHint = inLanHint;
+      let nextCollectorConfigured = collectorConfigured;
       try {
         const s = await api.session();
+        if (seq !== netCheckSeqRef.current) return;
         nextHint = Boolean(s.inLanHint);
+        nextCollectorConfigured = Boolean(s.collectorConfigured);
+        setCollectorConfigured(nextCollectorConfigured);
         setInLanHint(nextHint);
       } catch { /* ignore */ }
 
       const hostname = typeof window !== "undefined" ? window.location.hostname : "";
-      if (autoDetectEnabled && !isPrivateHostname(hostname) && !nextHint && probeUrl) {
-        const hit = await probeLanEndpoint(probeUrl, 1600);
-        setProbeHit(hit);
+      if (autoDetectEnabled && !isPrivateHostname(hostname) && !nextHint && (nextCollectorConfigured || probeUrl)) {
+        const res = await runClientFallbackProbe({ canUseDirectIp: nextCollectorConfigured, probeUrl });
+        if (seq !== netCheckSeqRef.current) return;
+        setDirectIpHit(res.directHit);
+        setProbeHit(res.probeHit);
+        updateBootInLanHint(res.directHit || res.probeHit);
       } else {
+        setDirectIpHit(false);
         setProbeHit(false);
+        updateBootInLanHint(Boolean(nextHint));
       }
     } finally {
-      setNetDetecting(false);
+      if (seq === netCheckSeqRef.current) setNetDetecting(false);
     }
-  }, [autoDetectEnabled, inLanHint, probeUrl]);
+  }, [autoDetectEnabled, collectorConfigured, inLanHint, probeUrl, runClientFallbackProbe]);
 
-  // 自动识别开启且需要探针时（非内网域名、未命中采集器出口 IP 且填了 probeUrl），执行一次客户端探针
+  // 自动识别开启且第 1 层未命中时：优先走国内直连出口校验（兼容代理分流），再回退可选内网探针
   useEffect(() => {
     const hostname = typeof window !== "undefined" ? window.location.hostname : "";
-    if (!ready || networkPref !== "auto" || !autoDetectEnabled || isPrivateHostname(hostname) || inLanHint || !probeUrl) {
+    if (!ready || networkPref !== "auto" || !autoDetectEnabled || isPrivateHostname(hostname) || inLanHint) {
+      setDirectIpHit(false);
       setProbeHit(false);
       return;
     }
+    if (!collectorConfigured && !probeUrl) {
+      setDirectIpHit(false);
+      setProbeHit(false);
+      updateBootInLanHint(false);
+      return;
+    }
     let alive = true;
+    const seq = ++netCheckSeqRef.current;
     setNetDetecting(true);
-    probeLanEndpoint(probeUrl, 1600)
-      .then((hit) => { if (alive) setProbeHit(hit); })
-      .finally(() => { if (alive) setNetDetecting(false); });
+    runClientFallbackProbe({ canUseDirectIp: collectorConfigured, probeUrl })
+      .then((res) => {
+        if (!alive || seq !== netCheckSeqRef.current) return;
+        setDirectIpHit(res.directHit);
+        setProbeHit(res.probeHit);
+        updateBootInLanHint(res.directHit || res.probeHit);
+      })
+      .finally(() => {
+        if (alive && seq === netCheckSeqRef.current) setNetDetecting(false);
+      });
     return () => { alive = false; };
-  }, [ready, networkPref, autoDetectEnabled, inLanHint, probeUrl]);
+  }, [ready, networkPref, autoDetectEnabled, collectorConfigured, inLanHint, probeUrl, runClientFallbackProbe]);
 
   // 网络恢复（如从 5G 切回家里 Wi-Fi）时自动重检一次内外网状态
   useEffect(() => {
@@ -340,9 +394,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         autoDetect: autoDetectEnabled,
         hostname: typeof window !== "undefined" ? window.location.hostname : "",
         inLanHint,
+        directIpHit,
         probeHit,
       }),
-    [networkPref, autoDetectEnabled, inLanHint, probeHit],
+    [networkPref, autoDetectEnabled, inLanHint, directIpHit, probeHit],
   );
 
   /* 快照轮询（登录后） */
@@ -448,7 +503,6 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     setAuthed(false);
     setUsername(null);
     setAdmin(false);
-    setInLanHint(false);
     setSnapshot(null);
     setDemoMode(false);
     void syncAppBadge(0);

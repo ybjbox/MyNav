@@ -284,7 +284,7 @@ export function Hero(props: {
             <input
               ref={inputRef}
               type="search"
-              placeholder={`输入搜索内容，或按回车用 ${activeEngine?.name || "默认引擎"} 搜索`}
+              placeholder={`用 ${activeEngine?.name || "默认引擎"} 搜索或筛选书签`}
               aria-label="输入搜索内容"
               aria-autocomplete="list"
               aria-expanded={historyVisible}

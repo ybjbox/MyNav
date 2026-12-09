@@ -15,7 +15,7 @@ function withSecurityHeaders(res: Response): Response {
   r.headers.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
   r.headers.set(
     "content-security-policy",
-    "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://ipv4.gdt.qq.com https://myip.ipip.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
   );
   if (r.headers.get("content-type")?.includes("text/html")) {
     r.headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
@@ -28,6 +28,7 @@ const ROUTES: Record<string, Partial<Record<string, (req: Request, env: Env) => 
   "/api/collector/login": { POST: h.collectorLogin },
   "/api/logout": { POST: (req) => h.logout(req) },
   "/api/session": { GET: h.session },
+  "/api/network/verify": { POST: h.verifyNetwork },
   "/api/account": { PUT: h.updateAccount },
   "/api/config": { GET: h.getConfig, PUT: h.putConfig },
   "/api/collector-config": { GET: h.collectorConfig },

@@ -1,10 +1,13 @@
 /* 内外网自动识别与双地址解析单元测试 */
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   describeNetworkSource,
   hasAnyLanUrl,
   isPrivateHostname,
+  parseDirectIpResponse,
   resolveAltServiceUrl,
   resolveNetworkState,
   resolveServiceUrl,
@@ -96,18 +99,44 @@ test("resolveNetworkState obeys manual override, autoDetect toggle, and 3-layer 
     { effective: "lan", source: "hostname" },
   );
   assert.deepEqual(
-    resolveNetworkState({ preference: "auto", autoDetect: true, hostname: "nav.example.com", inLanHint: true }),
+    resolveNetworkState({ preference: "auto", autoDetect: true, hostname: "nav.example.com", inLanHint: true, directIpHit: true, probeHit: true }),
     { effective: "lan", source: "collector-ip" },
   );
   assert.deepEqual(
-    resolveNetworkState({ preference: "auto", autoDetect: true, hostname: "nav.example.com", inLanHint: false, probeHit: true }),
+    resolveNetworkState({ preference: "auto", autoDetect: true, hostname: "nav.example.com", inLanHint: false, directIpHit: true, probeHit: true }),
+    { effective: "lan", source: "direct-ip" },
+  );
+  assert.deepEqual(
+    resolveNetworkState({ preference: "auto", autoDetect: true, hostname: "nav.example.com", inLanHint: false, directIpHit: false, probeHit: true }),
     { effective: "lan", source: "probe" },
   );
   assert.deepEqual(
-    resolveNetworkState({ preference: "auto", autoDetect: true, hostname: "nav.example.com", inLanHint: false, probeHit: false }),
+    resolveNetworkState({ preference: "auto", autoDetect: true, hostname: "nav.example.com", inLanHint: false, directIpHit: false, probeHit: false }),
     { effective: "wan", source: "default-wan" },
   );
   assert.equal(describeNetworkSource("collector-ip"), "同宽带出口自动匹配");
+  assert.equal(describeNetworkSource("direct-ip"), "国内直连出口匹配");
+});
+
+test("parseDirectIpResponse parses plain IPv4 and JSON payloads while rejecting private and Fake-IPs", () => {
+  assert.equal(parseDirectIpResponse("180.140.129.66\n"), "180.140.129.66");
+  assert.equal(parseDirectIpResponse('{"ret":"ok","data":{"ip":"180.140.129.66","location":["中国"]}}'), "180.140.129.66");
+  assert.equal(parseDirectIpResponse('{"ip":"180.140.129.66"}'), "180.140.129.66");
+
+  assert.equal(parseDirectIpResponse(""), null);
+  assert.equal(parseDirectIpResponse("not-an-ip"), null);
+  assert.equal(parseDirectIpResponse("999.1.1.1"), null);
+  assert.equal(parseDirectIpResponse("10.0.0.1"), null);
+  assert.equal(parseDirectIpResponse("192.168.1.1"), null);
+  assert.equal(parseDirectIpResponse("198.18.0.230"), null);
+  assert.equal(parseDirectIpResponse("0.0.0.0"), null);
+  assert.equal(parseDirectIpResponse('{"data":{"ip":"198.18.5.43"}}'), null);
+});
+
+test("worker CSP connect-src whitelists domestic direct IP endpoints", () => {
+  const entry = fs.readFileSync(path.join(process.cwd(), "worker", "entry.ts"), "utf8");
+  assert.match(entry, /connect-src[^"]*https:\/\/ipv4\.gdt\.qq\.com/);
+  assert.match(entry, /connect-src[^"]*https:\/\/myip\.ipip\.net/);
 });
 
 test("hasAnyLanUrl checks top-level services and folder children", () => {
