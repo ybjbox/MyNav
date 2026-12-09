@@ -1006,8 +1006,8 @@ export function SettingsDrawer(props: {
                   </div>
 
                   <div className="settings-card">
-                    <div className="settings-block" style={{ padding: "14px 18px", borderBottom: "1px solid rgba(16,26,36,0.06)" }}>
-                      <label style={{ display: "block", fontSize: 14, fontWeight: 500, color: "#1e293b", marginBottom: 10 }}>壁纸</label>
+                    <div className="settings-block" style={{ padding: "14px 18px", borderBottom: "1px solid var(--panel-border)" }}>
+                      <label style={{ display: "block", fontSize: 14, fontWeight: 500, color: "var(--panel-fg)", marginBottom: 10 }}>壁纸</label>
                       <div className="wp-grid">
                         {wallpapers.map((w) => (
                           <button
@@ -1050,11 +1050,11 @@ export function SettingsDrawer(props: {
 
                   <div className="settings-card">
                     <div className="settings-card-title">天气与访问控制</div>
-                    <div className="settings-block" style={{ padding: "12px 18px 14px", borderBottom: "1px solid rgba(16,26,36,0.06)" }}>
+                    <div className="settings-block" style={{ padding: "12px 18px 14px", borderBottom: "1px solid var(--panel-border)" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
                         <div>
-                          <label style={{ fontSize: 14, fontWeight: 500, color: "#1e293b" }}>天气小组件</label>
-                          <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>在首页组件区显示城市实时天气与高低温预报</div>
+                          <label style={{ fontSize: 14, fontWeight: 500, color: "var(--panel-fg)" }}>天气小组件</label>
+                          <div style={{ fontSize: 12, color: "var(--panel-muted)", marginTop: 2 }}>在首页组件区显示城市实时天气与高低温预报</div>
                         </div>
                         <Switch
                           aria-label="开关天气小组件"
@@ -1166,7 +1166,7 @@ export function SettingsDrawer(props: {
                       />
                     </div>
                     <div className="settings-block" style={{ padding: "12px 18px 14px" }}>
-                      <label htmlFor="settings-net-probe" style={{ display: "block", fontSize: 13.5, fontWeight: 500, color: "#1e293b", marginBottom: 4 }}>
+                      <label htmlFor="settings-net-probe" style={{ display: "block", fontSize: 13.5, fontWeight: 500, color: "var(--panel-fg)", marginBottom: 4 }}>
                         内网探针图片地址（可选）
                       </label>
                       <Input
@@ -1572,8 +1572,8 @@ export function SettingsDrawer(props: {
                       </DragOverlay>
                     </DndContext>
 
-                    <div className="settings-block" style={{ borderTop: "1px solid rgba(16,26,36,0.06)" }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 600, color: "#475569" }}>添加自定义引擎（点击左侧图标可从图标库选取）</div>
+                    <div className="settings-block" style={{ borderTop: "1px solid var(--panel-border)" }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--panel-muted)" }}>添加自定义引擎（点击左侧图标可从图标库选取）</div>
                       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                         <EngineIconPickerThumb
                           eng={{ name: newEngineName || "新", url: newEngineUrl, icon: newEngineIcon }}
@@ -1613,7 +1613,7 @@ export function SettingsDrawer(props: {
                       </div>
 
                       <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 2 }}>
-                        <span style={{ fontSize: 12, color: "#64748b" }}>快捷预设：</span>
+                        <span style={{ fontSize: 12, color: "var(--panel-muted)" }}>快捷预设：</span>
                         {PRESET_ENGINES.filter((p) => !draft.search.engines.some((e) => e.id === p.id)).map((p) => (
                           <Button
                             key={p.id}
@@ -1716,7 +1716,7 @@ export function SettingsDrawer(props: {
                   <div className="settings-card">
                     <div className="settings-block-head with-border">
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                           PWA 原生系统推送（iPhone / 桌面）
                           {authed && (
                             <span
@@ -1725,8 +1725,8 @@ export function SettingsDrawer(props: {
                                 fontWeight: 500,
                                 padding: "1px 8px",
                                 borderRadius: 999,
-                                background: pushDeviceSubscribed ? "rgba(16, 185, 129, 0.12)" : "rgba(100, 116, 139, 0.12)",
-                                color: pushDeviceSubscribed ? "#059669" : "#475569",
+                                background: pushDeviceSubscribed ? "rgba(16, 185, 129, 0.14)" : "rgba(100, 116, 139, 0.16)",
+                                color: pushDeviceSubscribed ? "#10b981" : "var(--panel-muted)",
                               }}
                             >
                               {pushLoading ? "检测中…" : pushDeviceSubscribed ? "本机已订阅" : "本机未开启"} · 已绑定 {pushSubscribedCount} 台设备
@@ -1745,17 +1745,7 @@ export function SettingsDrawer(props: {
                           请先前往「账户安全」登录后再绑定本机系统推送。
                         </div>
                       ) : isIosDevice() && !isStandalonePwa() ? (
-                        <div
-                          style={{
-                            padding: "10px 12px",
-                            borderRadius: 10,
-                            background: "rgba(245, 158, 11, 0.10)",
-                            border: "1px solid rgba(245, 158, 11, 0.28)",
-                            color: "#92400e",
-                            fontSize: 12.5,
-                            lineHeight: 1.6,
-                          }}
-                        >
+                        <div className="settings-ios-hint">
                           在 iPhone / iPad 上需先点击 Safari 底部 <strong>「分享 → 添加到主屏幕」</strong>，再从桌面图标打开 MyNav，即可在此开启原生锁屏推送通知（iOS 16.4+）。
                         </div>
                       ) : !isWebPushSupported() ? (
@@ -1789,7 +1779,7 @@ export function SettingsDrawer(props: {
                   <div className="settings-card">
                     <div className={`settings-block-head${sa.enabled ? " with-border" : ""}`}>
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b" }}>失联告警（云端 Cron）</div>
+                        <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)" }}>失联告警（云端 Cron）</div>
                         <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
                           采集器停止推送超过 10 分钟时，由 Cloudflare Workers 定时任务直接推送通知；恢复时推送“已恢复”
                         </div>
@@ -1798,23 +1788,23 @@ export function SettingsDrawer(props: {
                     </div>
                     {sa.enabled && (
                       <>
-                        <div className="settings-block" style={{ borderBottom: "1px solid rgba(16,26,36,0.06)", gap: 8 }}>
-                          <div style={{ fontSize: 13, fontWeight: 600, color: "#1e293b" }}>Bark（iOS 推送）</div>
+                        <div className="settings-block" style={{ borderBottom: "1px solid var(--panel-border)", gap: 8 }}>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--panel-fg)" }}>Bark（iOS 推送）</div>
                           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                             <Input status={barkUrlErr ? "error" : undefined} value={sa.bark.url} onChange={(e) => patchStale({ bark: { ...sa.bark, url: e.target.value } })} placeholder="服务器地址（如 https://api.day.app）" style={{ flex: 1, minWidth: 180 }} />
                             <Input value={sa.bark.key} onChange={(e) => patchStale({ bark: { ...sa.bark, key: e.target.value } })} placeholder="设备 Key" style={{ flex: 1, minWidth: 160 }} />
                           </div>
                           {barkUrlErr && <div className="settings-field-err">{barkUrlErr}</div>}
                         </div>
-                        <div className="settings-block" style={{ borderBottom: "1px solid rgba(16,26,36,0.06)", gap: 8 }}>
-                          <div style={{ fontSize: 13, fontWeight: 600, color: "#1e293b" }}>Telegram Bot</div>
+                        <div className="settings-block" style={{ borderBottom: "1px solid var(--panel-border)", gap: 8 }}>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--panel-fg)" }}>Telegram Bot</div>
                           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                             <Input.Password value={sa.telegram.token} onChange={(e) => patchStale({ telegram: { ...sa.telegram, token: e.target.value } })} placeholder="Bot Token" style={{ flex: 1, minWidth: 180 }} />
                             <Input value={sa.telegram.chatId} onChange={(e) => patchStale({ telegram: { ...sa.telegram, chatId: e.target.value } })} placeholder="Chat ID" style={{ flex: 1, minWidth: 140 }} />
                           </div>
                         </div>
                         <div className="settings-block" style={{ gap: 8 }}>
-                          <div style={{ fontSize: 13, fontWeight: 600, color: "#1e293b" }}>通用 Webhook</div>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--panel-fg)" }}>通用 Webhook</div>
                           <Input status={webhookUrlErr ? "error" : undefined} value={sa.webhook.url} onChange={(e) => patchStale({ webhook: { ...sa.webhook, url: e.target.value } })} placeholder="https://example.com/webhook（支持飞书 / 企业微信 / 钉钉）" />
                           {webhookUrlErr && <div className="settings-field-err">{webhookUrlErr}</div>}
                           <Input.TextArea
@@ -1862,7 +1852,7 @@ export function SettingsDrawer(props: {
                       <div className="settings-card">
                         <div className="settings-block-head with-border">
                           <div>
-                            <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b" }}>AI 服务提供方</div>
+                            <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)" }}>AI 服务提供方</div>
                             <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
                               默认使用 Cloudflare 免费 Workers AI；也可切换为你自己的 OpenAI 兼容接口（如 OpenAI / DeepSeek / OpenRouter / New-API）
                             </div>
@@ -1908,7 +1898,7 @@ export function SettingsDrawer(props: {
                         <div className="settings-card">
                           <div className="settings-block-head with-border">
                             <div>
-                              <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b" }}>自定义 OpenAI 兼容接口</div>
+                              <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)" }}>自定义 OpenAI 兼容接口</div>
                               <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
                                 支持标准 <code>/v1/chat/completions</code> 协议（兼容 9router / OpenAI / DeepSeek / OpenRouter / New-API 等，支持流式输出与推理模型）
                               </div>
@@ -2002,7 +1992,7 @@ export function SettingsDrawer(props: {
                             </div>
                           </div>
 
-                          <div className="settings-block" style={{ padding: "12px 18px", background: "rgba(248, 250, 252, 0.7)", fontSize: 12, color: "#475569" }}>
+                          <div className="settings-block" style={{ padding: "12px 18px", background: "var(--panel-soft)", fontSize: 12, color: "var(--panel-muted)" }}>
                             提示：填写完成后请点击右下角「保存配置」，主界面 AI 诊断小组件与诊断弹窗都会自动使用该自定义模型；若服务端同时设置了环境变量 <code>AI_BASE_URL</code> / <code>AI_API_KEY</code>，此处留空时会自动回退读取环境变量。
                           </div>
                         </div>
@@ -2011,7 +2001,7 @@ export function SettingsDrawer(props: {
                       <div className="settings-card">
                         <div className={`settings-block-head${aiUsage?.available ? " with-border" : ""}`}>
                           <div>
-                            <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b" }}>今日 Workers AI 额度（UTC）</div>
+                            <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)" }}>今日 Workers AI 额度（UTC）</div>
                             <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
                               {aiUsageLoading && !aiUsage
                                 ? "正在读取 Cloudflare Workers AI 今日用量…"
@@ -2039,14 +2029,14 @@ export function SettingsDrawer(props: {
                           <div className="settings-block" style={{ padding: "14px 18px", gap: 10 }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 6, fontSize: 13 }}>
                               <span>
-                                已用 <strong style={{ color: "#0f172a", fontSize: 15 }}>{used}</strong> / {limit.toLocaleString()} Neurons
-                                <span style={{ color: "#64748b", marginLeft: 8 }}>({pct}%)</span>
+                                已用 <strong style={{ color: "var(--panel-fg)", fontSize: 15 }}>{used}</strong> / {limit.toLocaleString()} Neurons
+                                <span style={{ color: "var(--panel-muted)", marginLeft: 8 }}>({pct}%)</span>
                               </span>
-                              <span style={{ color: "#64748b", fontSize: 12 }}>
+                              <span style={{ color: "var(--panel-muted)", fontSize: 12 }}>
                                 今日 {aiUsage.requests || 0} 次 · 入 {(aiUsage.inputTokens || 0).toLocaleString()} / 出 {(aiUsage.outputTokens || 0).toLocaleString()} tokens
                               </span>
                             </div>
-                            <div style={{ height: 7, borderRadius: 999, background: "rgba(15, 23, 42, 0.08)", overflow: "hidden" }}>
+                            <div style={{ height: 7, borderRadius: 999, background: "var(--panel-border)", overflow: "hidden" }}>
                               <div style={{ width: `${pct}%`, height: "100%", borderRadius: 999, background: barColor, transition: "width 0.3s ease" }} />
                             </div>
                             {aiUsage.byModel && aiUsage.byModel.length > 0 && (
@@ -2058,9 +2048,9 @@ export function SettingsDrawer(props: {
                                       fontSize: 11.5,
                                       padding: "3px 8px",
                                       borderRadius: 999,
-                                      background: "rgba(15, 23, 42, 0.04)",
-                                      border: "1px solid rgba(15, 23, 42, 0.07)",
-                                      color: "#334155",
+                                      background: "var(--panel-soft)",
+                                      border: "1px solid var(--panel-border)",
+                                      color: "var(--panel-muted)",
                                     }}
                                   >
                                     {row.modelId.replace(/^@(?:cf|hf)\/[^/]+\//, "")}: {row.neurons} N ({row.requests}次)
@@ -2075,7 +2065,7 @@ export function SettingsDrawer(props: {
                       <div className="settings-card">
                         <div className="settings-block-head with-border">
                           <div>
-                            <div style={{ fontWeight: 600, fontSize: 14, color: "#1e293b", display: "flex", alignItems: "center", gap: 8 }}>
+                            <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)", display: "flex", alignItems: "center", gap: 8 }}>
                               诊断模型配置
                               <span
                                 style={{
@@ -2083,8 +2073,8 @@ export function SettingsDrawer(props: {
                                   fontWeight: 500,
                                   padding: "1px 7px",
                                   borderRadius: 999,
-                                  background: aiModelsSrc === "online" ? "rgba(16, 185, 129, 0.12)" : "rgba(100, 116, 139, 0.12)",
-                                  color: aiModelsSrc === "online" ? "#059669" : "#475569",
+                                  background: aiModelsSrc === "online" ? "rgba(16, 185, 129, 0.14)" : "rgba(100, 116, 139, 0.16)",
+                                  color: aiModelsSrc === "online" ? "#10b981" : "var(--panel-muted)",
                                 }}
                               >
                                 {aiModelsSrc === "online" ? `在线目录 (${catalog.length})` : "内置精选"}
@@ -2157,8 +2147,8 @@ export function SettingsDrawer(props: {
                         </div>
 
                         {selectedModel && (
-                          <div className="settings-block" style={{ padding: "12px 18px", borderBottom: compareList.length > 0 ? "1px solid rgba(16,26,36,0.06)" : "none", background: "rgba(248, 250, 252, 0.7)" }}>
-                            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", fontSize: 12, color: "#334155" }}>
+                          <div className="settings-block" style={{ padding: "12px 18px", borderBottom: compareList.length > 0 ? "1px solid var(--panel-border)" : "none", background: "var(--panel-soft)" }}>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", fontSize: 12, color: "var(--panel-muted)" }}>
                               <span>上下文：<strong>{fmtCtx(selectedModel.contextWindow)}</strong></span>
                               {typeof selectedModel.inputUsdPerM === "number" && (
                                 <span>输入：<strong>${selectedModel.inputUsdPerM}/M</strong> ({selectedModel.inputNeuronsPer1K ?? "—"} N/1K)</span>
@@ -2179,7 +2169,7 @@ export function SettingsDrawer(props: {
 
                         {compareList.length > 0 && (
                           <div className="settings-block" style={{ padding: "12px 18px", gap: 8 }}>
-                            <div style={{ fontSize: 12, fontWeight: 600, color: "#475569" }}>免费可用模型快速切换与消耗对比</div>
+                            <div style={{ fontSize: 12, fontWeight: 600, color: "var(--panel-muted)" }}>免费可用模型快速切换与消耗对比</div>
                             <div className="ai-model-grid">
                               {compareList.map((m) => {
                                 const on = m.id === activeId;
@@ -2199,7 +2189,7 @@ export function SettingsDrawer(props: {
                                         {m.costMultiplier}x
                                       </span>
                                     </div>
-                                    <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
+                                    <div style={{ fontSize: 11, color: "var(--panel-muted)", marginTop: 2 }}>
                                       {fmtCtx(m.contextWindow)} · 出 ${m.outputUsdPerM}/M · {m.reasoning ? "推理" : "快速"}
                                     </div>
                                   </button>
@@ -2235,8 +2225,8 @@ export function SettingsDrawer(props: {
                     <div className="settings-block" style={{ padding: "14px 18px" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
                         <div>
-                          <label htmlFor="settings-import-json" style={{ display: "block", fontSize: 14, fontWeight: 500, color: "#1e293b" }}>导入配置</label>
-                          <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>可直接选择导出的 JSON 文件，或粘贴 JSON 文本后保存覆盖云端配置</div>
+                          <label htmlFor="settings-import-json" style={{ display: "block", fontSize: 14, fontWeight: 500, color: "var(--panel-fg)" }}>导入配置</label>
+                          <div style={{ fontSize: 12, color: "var(--panel-muted)", marginTop: 2 }}>可直接选择导出的 JSON 文件，或粘贴 JSON 文本后保存覆盖云端配置</div>
                         </div>
                         <input
                           ref={importFileRef}
@@ -2393,7 +2383,7 @@ export function SettingsDrawer(props: {
                   <div className="settings-card">
                     <div className={`settings-block-head${msStatus?.connected && msLists.length > 0 ? " with-border" : ""}`}>
                       <div>
-                        <div style={{ fontSize: 14, fontWeight: 600, color: "#1e293b" }}>Microsoft To Do 多端同步</div>
+                        <div style={{ fontSize: 14, fontWeight: 600, color: "var(--panel-fg)" }}>Microsoft To Do 多端同步</div>
                         <div className="formhint" style={{ margin: "2px 0 0" }}>
                           {msLoading && !msStatus
                             ? "正在检查连接状态…"
@@ -2494,7 +2484,7 @@ export function SettingsDrawer(props: {
                   >
                     <div className="settings-block-head with-border">
                       <div className="formhint" style={{ margin: 0 }}>
-                        当前账号：<strong style={{ color: "#0f172a" }}>{username || "admin"}</strong>（采集器亦使用账号密码登录换取短期令牌）
+                        当前账号：<strong style={{ color: "var(--panel-fg)" }}>{username || "admin"}</strong>（采集器亦使用账号密码登录换取短期令牌）
                       </div>
                       <Popconfirm
                         title="确定退出当前管理员账号？"

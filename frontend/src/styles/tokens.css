@@ -101,12 +101,14 @@ html.has-wallpaper[data-theme="light"] {
   --folder-box-shadow: 0 24px 64px rgba(16, 26, 36, 0.28);
 }
 
-/* 面板（弹层/菜单）：WeTab 式白面板，深浅主题一致 */
+/* 面板（弹层/菜单/设置中心）：随深浅主题切换 */
 :root {
-  --panel-bg: rgba(255, 255, 255, 0.96);
-  --panel-fg: #1c2530;
-  --panel-muted: #5c6b78;
-  --panel-border: rgba(16, 26, 36, 0.12);
+  --panel-bg: rgba(17, 24, 36, 0.96);
+  --panel-fg: #f1f5f9;
+  --panel-muted: #94a3b8;
+  --panel-border: rgba(255, 255, 255, 0.1);
+  --panel-surface: #161f2e;
+  --panel-soft: rgba(255, 255, 255, 0.05);
 }
 
 html[data-theme="light"] {
@@ -144,4 +146,10 @@ html[data-theme="light"] {
   --folder-item-hover: rgba(16, 26, 36, 0.06);
   --folder-drop-bg: rgba(50, 97, 227, 0.12);
   --folder-dot-ring: rgba(255, 255, 255, 0.96);
+  --panel-bg: rgba(255, 255, 255, 0.96);
+  --panel-fg: #1c2530;
+  --panel-muted: #5c6b78;
+  --panel-border: rgba(16, 26, 36, 0.12);
+  --panel-surface: #ffffff;
+  --panel-soft: rgba(248, 250, 252, 0.78);
 }

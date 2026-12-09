@@ -133,3 +133,27 @@ test("search engine icons integrate with icon library and edit/network controls 
   assert.ok(railTsx.includes("props.onToggleEdit"));
   assert.ok(railTsx.includes("siderail-fab-net"));
 });
+
+test("true dark mode covers AntdShell, tokens, search bar, widgets, settings, modals, and drawers", () => {
+  const antdShell = fs.readFileSync(path.resolve("frontend/src/components/AntdShell.tsx"), "utf8");
+  const tokens = fs.readFileSync(path.resolve("frontend/src/styles/tokens.css"), "utf8");
+  const css = fs.readFileSync(path.resolve("frontend/src/styles/app.css"), "utf8");
+
+  assert.ok(antdShell.includes("antdTheme.darkAlgorithm"));
+  assert.ok(tokens.includes("--panel-surface:"));
+  assert.ok(tokens.includes("--panel-soft:"));
+
+  for (const selector of [
+    'html[data-theme="dark"] .search.pill',
+    'html[data-theme="dark"] .widget-calendar',
+    'html[data-theme="dark"] .widget-countdown',
+    'html[data-theme="dark"] .widget-notes',
+    'html[data-theme="dark"] .widget-todo',
+    'html[data-theme="dark"] .widget-monitor',
+    'html[data-theme="dark"] .settings-modal',
+    'html[data-theme="dark"] .overlay .modal',
+    'html[data-theme="dark"] .drawer',
+  ]) {
+    assert.ok(css.includes(selector), `expected dark mode rule for ${selector}`);
+  }
+});

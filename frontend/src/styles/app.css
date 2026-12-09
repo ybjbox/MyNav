@@ -6306,5 +6306,524 @@ html[data-theme="light"].wallpaper-light .net-indicator.is-manual .net-ind-mode 
   }
 }
 
+.settings-ios-hint {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: #92400e;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+html[data-theme="dark"] .settings-ios-hint {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.34);
+  color: #fcd34d;
+}
+
+/* ============ 真深色主题（html[data-theme="dark"]） ============ */
+html[data-theme="dark"] .search.pill {
+  background: rgba(18, 24, 35, 0.78);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f1f5f9;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.36);
+}
+html[data-theme="dark"]:not(.has-wallpaper) .search.pill {
+  background: rgba(22, 30, 44, 0.94);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+}
+html[data-theme="dark"] .search.pill input {
+  color: #f8fafc;
+}
+html[data-theme="dark"] .search.pill input::placeholder {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .engine-btn,
+html[data-theme="dark"] .search-clear,
+html[data-theme="dark"] .search .go {
+  color: #cbd5e1;
+}
+html[data-theme="dark"] .engine-btn:hover,
+html[data-theme="dark"] .search-clear:hover,
+html[data-theme="dark"] .search .go:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+html[data-theme="dark"] .search-kbd {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #cbd5e1;
+}
+html[data-theme="dark"] .engine-opt:hover,
+html[data-theme="dark"] .engine-opt.active,
+html[data-theme="dark"] .engine-opt:focus-visible,
+html[data-theme="dark"] .history-row:hover,
+html[data-theme="dark"] .history-row.active {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* 桌面小组件统一深色毛玻璃卡片（保留天气及彩底倒计时主题原貌） */
+html[data-theme="dark"] .widget-calendar,
+html[data-theme="dark"] .widget-countdown:not([data-theme="sky"]):not([data-theme="glass"]):not([data-theme="mist"]),
+html[data-theme="dark"] .widget-hotsearch,
+html[data-theme="dark"] .widget-pomodoro,
+html[data-theme="dark"] .widget-todo,
+html[data-theme="dark"] .widget-notes,
+html[data-theme="dark"] .widget-frequent,
+html[data-theme="dark"] .widget-monitor,
+html[data-theme="dark"] .widget-ai {
+  background: rgba(20, 26, 38, 0.84);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  color: #f1f5f9;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+/* 日历深色适配 */
+html[data-theme="dark"] .widget-calendar .wc-ym,
+html[data-theme="dark"] .widget-calendar .wcal-wnum,
+html[data-theme="dark"] .widget-calendar .wcal-mcell {
+  color: #f1f5f9;
+}
+html[data-theme="dark"] .widget-calendar .wc-lunar,
+html[data-theme="dark"] .widget-calendar .wcal-wlbl,
+html[data-theme="dark"] .widget-calendar .wcal-mhead {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .widget-calendar .wcal-weekstrip {
+  border-left-color: rgba(255, 255, 255, 0.1);
+}
+html[data-theme="dark"] .widget-calendar .wcal-mhead {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="dark"] .widget-calendar .wcal-mcell.is-other {
+  color: rgba(148, 163, 184, 0.35);
+}
+html[data-theme="dark"] .widget-calendar .wcal-mcell.is-today,
+html[data-theme="dark"] .widget-calendar .wcal-wcell.is-today .wcal-wlbl,
+html[data-theme="dark"] .widget-calendar .wcal-wcell.is-today .wcal-wnum {
+  color: #ffffff;
+}
+
+/* 纪念日 / 倒数日深色适配（纯白/磨砂/日历红顶主题） */
+html[data-theme="dark"] .widget-countdown:not([data-theme="sky"]):not([data-theme="glass"]):not([data-theme="mist"]) {
+  --wcd-fg: #f1f5f9;
+  --wcd-num-fg: #60a5fa;
+  --wcd-muted: #94a3b8;
+  --wcd-soft: rgba(96, 165, 250, 0.14);
+  --wcd-soft-hover: rgba(96, 165, 250, 0.22);
+  --wcd-soft-border: rgba(96, 165, 250, 0.28);
+  --wcd-chip-fg: #93c5fd;
+  --wcd-clock-bg: rgba(255, 255, 255, 0.05);
+  --wcd-clock-stroke: rgba(255, 255, 255, 0.22);
+  --wcd-clock-hand: #e2e8f0;
+  --wcd-clock-sec: #60a5fa;
+}
+html[data-theme="dark"] .widget-countdown[data-theme="calendar"] {
+  --wcd-num-fg: #f87171;
+  --wcd-soft: rgba(239, 68, 68, 0.14);
+  --wcd-soft-hover: rgba(239, 68, 68, 0.24);
+  --wcd-soft-border: rgba(239, 68, 68, 0.3);
+  --wcd-chip-fg: #fca5a5;
+  --wcd-clock-bg: rgba(239, 68, 68, 0.08);
+  --wcd-clock-sec: #f87171;
+}
+html[data-theme="dark"] .widget-countdown[data-theme="frosted"] {
+  background: rgba(18, 24, 36, 0.72);
+}
+@container wcard (max-width: 240px) and (max-height: 240px) {
+  html[data-theme="dark"] .widget-countdown[data-theme="calendar"] .wcd-num {
+    color: #f8fafc;
+  }
+}
+
+/* 热搜深色适配 */
+html[data-theme="dark"] .widget-hotsearch .whs-head {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="dark"] .widget-hotsearch .whs-cur,
+html[data-theme="dark"] .widget-hotsearch .whs-link {
+  color: #f1f5f9;
+}
+html[data-theme="dark"] .widget-hotsearch .whs-link:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+html[data-theme="dark"] .widget-hotsearch .whs-tab,
+html[data-theme="dark"] .widget-hotsearch .whs-refresh,
+html[data-theme="dark"] .widget-hotsearch .whs-empty,
+html[data-theme="dark"] .widget-hotsearch .whs-hot {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .widget-hotsearch .whs-skel {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="dark"] .widget-hotsearch .whs-retry {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f1f5f9;
+}
+
+/* 番茄钟深色适配 */
+html[data-theme="dark"] .widget-pomodoro .wpm-time,
+html[data-theme="dark"] .widget-pomodoro .wpm-ring-time {
+  color: #f8fafc;
+}
+html[data-theme="dark"] .widget-pomodoro .wpm-mode-btn,
+html[data-theme="dark"] .widget-pomodoro .wpm-ring-sub {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .widget-pomodoro .wpm-bar {
+  background: rgba(255, 255, 255, 0.1);
+}
+html[data-theme="dark"] .widget-pomodoro .wpm-reset,
+html[data-theme="dark"] .widget-pomodoro .wpm-lg-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+}
+html[data-theme="dark"] .widget-pomodoro .wpm-lg-secondary:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+/* 待办深色适配 */
+html[data-theme="dark"] .widget-todo .todo-head-title {
+  color: #f1f5f9;
+}
+html[data-theme="dark"] .widget-todo .todo-count-text,
+html[data-theme="dark"] .widget-todo .todo-sync-btn,
+html[data-theme="dark"] .widget-todo .todo-empty-title,
+html[data-theme="dark"] .widget-todo .todo-foot {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .widget-todo .todo-ms-select {
+  color: #cbd5e1;
+}
+html[data-theme="dark"] .widget-todo .todo-input {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f1f5f9;
+}
+html[data-theme="dark"] .widget-todo .todo-input::placeholder {
+  color: #64748b;
+}
+html[data-theme="dark"] .widget-todo .todo-addbtn:not(.active) {
+  background: rgba(255, 255, 255, 0.08);
+  color: #64748b;
+}
+html[data-theme="dark"] .widget-todo .todo-item {
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+}
+html[data-theme="dark"] .widget-todo .todo-item.done {
+  color: #64748b;
+}
+html[data-theme="dark"] .widget-todo .todo-item input[type="checkbox"] {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+html[data-theme="dark"] .widget-todo .todo-foot {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+/* 随手便签与富文本编辑器深色适配 */
+html[data-theme="dark"] .widget-notes .notes-title {
+  color: #f1f5f9;
+}
+html[data-theme="dark"] .widget-notes .notes-saved {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .notes-expand-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+}
+html[data-theme="light"] .notes-expand-btn {
+  background: rgba(248, 250, 252, 0.9);
+  border-color: rgba(15, 23, 42, 0.08);
+  color: #64748b;
+}
+html[data-theme="dark"] .notes-expand-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+}
+html[data-theme="dark"] .tiptap-wrap {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+html[data-theme="dark"] .tiptap-wrap:focus-within {
+  background: rgba(15, 23, 42, 0.55);
+}
+html[data-theme="dark"] .tiptap-toolbar {
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="dark"] .tiptap-sep {
+  background: rgba(255, 255, 255, 0.12);
+}
+html[data-theme="dark"] .tiptap-btn {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .tiptap-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+}
+html[data-theme="dark"] .tiptap-scroll .tiptap {
+  color: #e2e8f0;
+}
+html[data-theme="dark"] .tiptap-scroll .tiptap h1,
+html[data-theme="dark"] .tiptap-scroll .tiptap h2,
+html[data-theme="dark"] .tiptap-scroll .tiptap h3 {
+  color: #f8fafc;
+}
+html[data-theme="dark"] .tiptap-scroll .tiptap blockquote {
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.05);
+}
+html[data-theme="dark"] .tiptap-scroll .tiptap code {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+}
+
+/* 常用图标与监控 / AI 组件深色适配 */
+html[data-theme="dark"] .widget-frequent .wf-title {
+  color: #f1f5f9;
+}
+html[data-theme="dark"] .widget-frequent .wf-sub,
+html[data-theme="dark"] .widget-frequent .wf-empty {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .widget-frequent .wf-item {
+  color: #e2e8f0;
+}
+html[data-theme="dark"] .widget-monitor .wm-guest-title,
+html[data-theme="dark"] .widget-monitor .dev-head .dname,
+html[data-theme="dark"] .widget-monitor .rate .rv,
+html[data-theme="dark"] .widget-monitor .kpi .v,
+html[data-theme="dark"] .widget-ai .wai-brand,
+html[data-theme="dark"] .widget-ai .wai-mv {
+  color: #f8fafc;
+}
+html[data-theme="dark"] .widget-monitor .wm-guest-sub,
+html[data-theme="dark"] .widget-monitor .rate .rlbl,
+html[data-theme="dark"] .widget-monitor .rate .rv small,
+html[data-theme="dark"] .widget-monitor .kpi .k,
+html[data-theme="dark"] .widget-monitor .kpi .v small,
+html[data-theme="dark"] .widget-monitor .dev-foot,
+html[data-theme="dark"] .widget-ai .wai-guest,
+html[data-theme="dark"] .widget-ai .wai-mk,
+html[data-theme="dark"] .widget-ai .wai-mv small {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .widget-monitor.is-multi .wm-dev {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #f1f5f9;
+}
+html[data-theme="dark"] .widget-monitor .rate,
+html[data-theme="dark"] .widget-monitor .kpi,
+html[data-theme="dark"] .widget-ai .wai-metric,
+html[data-theme="dark"] .widget-ai .wai-report {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.09);
+  color: #e2e8f0;
+}
+html[data-theme="dark"] .widget-monitor .dev-head .tag,
+html[data-theme="dark"] .widget-monitor .dev-head .tag.is-ver {
+  background: rgba(255, 255, 255, 0.09);
+  color: #cbd5e1;
+}
+html[data-theme="dark"] .widget-monitor .kpi .bar,
+html[data-theme="dark"] .widget-monitor .wm-skel {
+  background: rgba(255, 255, 255, 0.1);
+}
+html[data-theme="dark"] .widget-ai .wai-expand {
+  background: rgba(255, 255, 255, 0.09);
+  color: #cbd5e1;
+}
+html[data-theme="dark"] .widget-ai .wai-expand:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+/* 设置中心、弹窗、告警抽屉深色适配 */
+html[data-theme="dark"] .settings-modal,
+html[data-theme="dark"] .overlay .modal {
+  background: #141c28 !important;
+  color: #f1f5f9 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.56);
+}
+html[data-theme="dark"] .overlay .modal.modal-flex .modal-head-sticky,
+html[data-theme="dark"] .overlay .modal.modal-flex .modal-foot-sticky {
+  background: #141c28;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+html[data-theme="dark"] .settings-nav {
+  background: #0f1621;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="dark"] .settings-nav-title,
+html[data-theme="dark"] .settings-head .t,
+html[data-theme="dark"] .settings-body-head .t,
+html[data-theme="dark"] .modal-head .t,
+html[data-theme="dark"] .settings-row label,
+html[data-theme="dark"] .settings-row .sr-label,
+html[data-theme="dark"] .wcd-sec-label {
+  color: #f1f5f9;
+}
+html[data-theme="dark"] .settings-nav-item {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .settings-nav-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #f8fafc;
+}
+html[data-theme="dark"] .settings-nav-item.on {
+  background: #1a2434;
+  color: #60a5fa;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+html[data-theme="dark"] .settings-body,
+html[data-theme="dark"] .settings-body-scroll {
+  background: #141c28;
+}
+html[data-theme="dark"] .settings-head,
+html[data-theme="dark"] .settings-body-head,
+html[data-theme="dark"] .settings-foot {
+  background: #141c28;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="dark"] .settings-card,
+html[data-theme="dark"] .wstore-card,
+html[data-theme="dark"] .ai-model-card,
+html[data-theme="dark"] .engine-row,
+html[data-theme="dark"] .wcd-theme-swatch {
+  background: #1a2434;
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+}
+html[data-theme="dark"] .settings-card-title,
+html[data-theme="dark"] .settings-row,
+html[data-theme="dark"] .settings-block-head.with-border,
+html[data-theme="dark"] .engine-row,
+html[data-theme="dark"] .wcd-modal .modal-head {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="dark"] .settings-card-title,
+html[data-theme="dark"] .settings-row .sr-desc,
+html[data-theme="dark"] .settings-foot .clean-hint,
+html[data-theme="dark"] .overlay .modal .field > label,
+html[data-theme="dark"] .overlay .modal .formhint {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .wcd-scope-tip,
+html[data-theme="dark"] .overlay .modal .daystats .d {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+}
+html[data-theme="dark"] .wcd-theme-swatch.on {
+  background: rgba(50, 97, 227, 0.22);
+  color: #ffffff;
+}
+html[data-theme="dark"] .ai-model-card:hover,
+html[data-theme="dark"] .wstore-card:hover {
+  background: #202c3f;
+  border-color: rgba(96, 165, 250, 0.45);
+}
+html[data-theme="dark"] .engine-ico-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+html[data-theme="dark"] .engine-ico-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+html[data-theme="dark"] .engine-ico-clear {
+  background: #1e293b;
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #cbd5e1;
+}
+html[data-theme="dark"] .settings-body .field > input:not([class*="ant-"]),
+html[data-theme="dark"] .settings-body .field > select,
+html[data-theme="dark"] .settings-body .field > textarea:not([class*="ant-"]),
+html[data-theme="dark"] .overlay .modal input:not([class*="ant-"]),
+html[data-theme="dark"] .overlay .modal select,
+html[data-theme="dark"] .overlay .modal textarea:not([class*="ant-"]) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f1f5f9;
+}
+html[data-theme="dark"] .settings-head .close,
+html[data-theme="dark"] .settings-head .iconbtn.close,
+html[data-theme="dark"] .settings-body-head .close,
+html[data-theme="dark"] .settings-body-head .iconbtn.close,
+html[data-theme="dark"] .modal-head .close,
+html[data-theme="dark"] .modal-head .iconbtn.close,
+html[data-theme="dark"] .drawer .close,
+html[data-theme="dark"] .drawer .iconbtn.close {
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+}
+html[data-theme="dark"] .settings-head .close:hover,
+html[data-theme="dark"] .settings-head .iconbtn.close:hover,
+html[data-theme="dark"] .settings-body-head .close:hover,
+html[data-theme="dark"] .settings-body-head .iconbtn.close:hover,
+html[data-theme="dark"] .modal-head .close:hover,
+html[data-theme="dark"] .modal-head .iconbtn.close:hover,
+html[data-theme="dark"] .drawer .close:hover,
+html[data-theme="dark"] .drawer .iconbtn.close:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+html[data-theme="dark"] .settings-modal .chip,
+html[data-theme="dark"] .modal .chip,
+html[data-theme="dark"] .settings-modal .btn,
+html[data-theme="dark"] .modal .btn {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+}
+html[data-theme="dark"] .settings-modal .chip:hover,
+html[data-theme="dark"] .modal .chip:hover,
+html[data-theme="dark"] .settings-modal .btn:hover,
+html[data-theme="dark"] .modal .btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+}
+html[data-theme="dark"] .settings-modal .btn.primary,
+html[data-theme="dark"] .modal .btn.primary {
+  background: var(--accent);
+  color: var(--accent-ink, #ffffff);
+  border-color: transparent;
+}
+html[data-theme="dark"] .drawer {
+  background: #141c28;
+  color: #f1f5f9;
+  border-left-color: rgba(255, 255, 255, 0.12);
+}
+html[data-theme="dark"] .drawer .dhead {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="dark"] .drawer .dhead .t,
+html[data-theme="dark"] .drawer .group-head .title {
+  color: #f1f5f9;
+}
+html[data-theme="dark"] .drawer .group-head .count,
+html[data-theme="dark"] .drawer .empty {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #94a3b8;
+}
+html[data-theme="dark"] .iconlib-item {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+}
+html[data-theme="dark"] .iconlib-item:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
 
 
