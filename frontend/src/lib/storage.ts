@@ -27,7 +27,13 @@ export function savePreferredEngine(engineId: string): void {
 }
 
 /* ---------- 待办（组件区，本机存储） ---------- */
-export interface TodoItem { id: string; text: string; done: boolean; ts: number }
+export interface TodoItem { id: string; text: string; done: boolean; starred?: boolean; ts: number }
+
+/** 按「未完成且标星 → 未完成 → 已完成且标星 → 已完成」稳定排序，同组内保持原顺序 */
+export function sortTodoItems<T extends { done: boolean; starred?: boolean }>(items: readonly T[]): T[] {
+  const rank = (item: T) => (item.done ? 2 : 0) + (item.starred ? 0 : 1);
+  return [...items].sort((a, b) => rank(a) - rank(b));
+}
 
 export function loadTodos(): TodoItem[] {
   try { return JSON.parse(localStorage.getItem(TODOS_KEY) || "[]") as TodoItem[]; } catch { return []; }

@@ -1,8 +1,8 @@
 /* 待办 WeTab 风格组件：已连接微软 To Do 走微软同步；已登录走 Cloudflare KV 云端同步；未登录使用本机 localStorage */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useStore } from "../state/store";
-import { loadTodos, saveTodos, type TodoItem } from "../lib/storage";
+import { loadTodos, saveTodos, sortTodoItems, type TodoItem } from "../lib/storage";
 import { newId } from "../lib/defaultConfig";
 import type { WidgetProps } from "./registry";
 
@@ -30,6 +30,8 @@ export function WidgetTodo(_props: WidgetProps) {
   const { authed, toast } = useStore();
   const [localTodos, setLocalTodos] = useState<TodoItem[]>(() => loadTodos());
   const [cloudTodos, setCloudTodos] = useState<CloudTodo[]>([]);
+  const cloudTodosRef = useRef<CloudTodo[]>([]);
+  const cloudSaveSeqRef = useRef(0);
   const [cloudLoading, setCloudLoading] = useState(false);
   const [text, setText] = useState("");
 
@@ -67,13 +69,16 @@ export function WidgetTodo(_props: WidgetProps) {
       if (res.todos.length === 0) {
         const cached = loadTodos();
         if (cached.length > 0) {
-          const migrated: CloudTodo[] = cached.map((t) => ({ ...t, starred: false }));
-          await api.putTodos(migrated);
+          const migrated: CloudTodo[] = cached.map((t) => ({ ...t, starred: Boolean(t.starred) }));
+          cloudTodosRef.current = migrated;
           setCloudTodos(migrated);
+          await api.putTodos(migrated);
           return;
         }
       }
-      setCloudTodos(res.todos);
+      const next = res.todos || [];
+      cloudTodosRef.current = next;
+      setCloudTodos(next);
     } catch (e) {
       toast(`云端待办同步失败：${(e as Error).message}`, true);
     } finally {
@@ -108,18 +113,27 @@ export function WidgetTodo(_props: WidgetProps) {
 
   const syncMode: "mstodo" | "cloud" | "local" = !authed ? "local" : msConnected ? "mstodo" : "cloud";
 
-  const mutateLocal = (next: TodoItem[]) => {
-    saveTodos(next);
-    setLocalTodos(next);
+  const mutateLocal = (updater: TodoItem[] | ((prev: TodoItem[]) => TodoItem[])) => {
+    setLocalTodos((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      saveTodos(next);
+      return next;
+    });
   };
 
-  const mutateCloud = async (next: CloudTodo[]) => {
-    const prev = cloudTodos;
+  const mutateCloud = async (updater: (prev: CloudTodo[]) => CloudTodo[]) => {
+    const prev = cloudTodosRef.current;
+    const next = updater(prev);
+    const seq = ++cloudSaveSeqRef.current;
+    cloudTodosRef.current = next;
     setCloudTodos(next);
     try {
       await api.putTodos(next);
     } catch (e) {
-      setCloudTodos(prev);
+      if (seq === cloudSaveSeqRef.current) {
+        cloudTodosRef.current = prev;
+        setCloudTodos(prev);
+      }
       toast(`云端保存失败：${(e as Error).message}`, true);
     }
   };
@@ -128,13 +142,13 @@ export function WidgetTodo(_props: WidgetProps) {
     const t = text.trim();
     if (!t) return;
     if (syncMode === "local") {
-      mutateLocal([{ id: newId("t"), text: t, done: false, ts: Date.now() }, ...localTodos]);
+      mutateLocal((list) => [{ id: newId("t"), text: t, done: false, starred: false, ts: Date.now() }, ...list]);
       setText("");
       return;
     }
     if (syncMode === "cloud") {
       setText("");
-      await mutateCloud([{ id: newId("t"), text: t, done: false, starred: false, ts: Date.now() }, ...cloudTodos]);
+      await mutateCloud((list) => [{ id: newId("t"), text: t, done: false, starred: false, ts: Date.now() }, ...list]);
       return;
     }
     setMsBusy(true);
@@ -151,11 +165,11 @@ export function WidgetTodo(_props: WidgetProps) {
 
   const toggle = async (id: string) => {
     if (syncMode === "local") {
-      mutateLocal(localTodos.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
+      mutateLocal((list) => list.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
       return;
     }
     if (syncMode === "cloud") {
-      await mutateCloud(cloudTodos.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
+      await mutateCloud((list) => list.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
       return;
     }
     const target = msTasks.find((t) => t.id === id);
@@ -172,9 +186,12 @@ export function WidgetTodo(_props: WidgetProps) {
   };
 
   const toggleStar = async (id: string) => {
-    if (syncMode === "local") return;
+    if (syncMode === "local") {
+      mutateLocal((list) => list.map((t) => (t.id === id ? { ...t, starred: !t.starred } : t)));
+      return;
+    }
     if (syncMode === "cloud") {
-      await mutateCloud(cloudTodos.map((t) => (t.id === id ? { ...t, starred: !t.starred } : t)));
+      await mutateCloud((list) => list.map((t) => (t.id === id ? { ...t, starred: !t.starred } : t)));
       return;
     }
     const target = msTasks.find((t) => t.id === id);
@@ -192,11 +209,11 @@ export function WidgetTodo(_props: WidgetProps) {
 
   const remove = async (id: string) => {
     if (syncMode === "local") {
-      mutateLocal(localTodos.filter((t) => t.id !== id));
+      mutateLocal((list) => list.filter((t) => t.id !== id));
       return;
     }
     if (syncMode === "cloud") {
-      await mutateCloud(cloudTodos.filter((t) => t.id !== id));
+      await mutateCloud((list) => list.filter((t) => t.id !== id));
       return;
     }
     const prev = msTasks;
@@ -210,8 +227,8 @@ export function WidgetTodo(_props: WidgetProps) {
   };
 
   const clearDone = () => {
-    if (syncMode === "local") mutateLocal(localTodos.filter((t) => !t.done));
-    else if (syncMode === "cloud") void mutateCloud(cloudTodos.filter((t) => !t.done));
+    if (syncMode === "local") mutateLocal((list) => list.filter((t) => !t.done));
+    else if (syncMode === "cloud") void mutateCloud((list) => list.filter((t) => !t.done));
   };
 
   const switchList = async (nextId: string) => {
@@ -227,7 +244,7 @@ export function WidgetTodo(_props: WidgetProps) {
     }
   };
 
-  const viewItems =
+  const viewItems = sortTodoItems(
     syncMode === "mstodo"
       ? msTasks.map((t) => ({
           id: t.id,
@@ -237,7 +254,8 @@ export function WidgetTodo(_props: WidgetProps) {
         }))
       : syncMode === "cloud"
         ? cloudTodos.map((t) => ({ id: t.id, text: t.text, done: t.done, starred: !!t.starred }))
-        : localTodos.map((t) => ({ id: t.id, text: t.text, done: t.done, starred: false }));
+        : localTodos.map((t) => ({ id: t.id, text: t.text, done: t.done, starred: !!t.starred })),
+  );
 
   const doneCount = viewItems.filter((t) => t.done).length;
   const openCount = viewItems.length - doneCount;
@@ -334,20 +352,19 @@ export function WidgetTodo(_props: WidgetProps) {
       ) : (
         <ul className="todo-list">
           {viewItems.map((t) => (
-            <li key={t.id} className={`todo-item${t.done ? " done" : ""}`}>
+            <li key={t.id} className={`todo-item${t.done ? " done" : ""}${t.starred && !t.done ? " is-starred" : ""}`}>
               <input type="checkbox" checked={t.done} onChange={() => void toggle(t.id)} aria-label={`完成 ${t.text}`} />
               <span className="t">{t.text}</span>
-              {syncMode !== "local" && (
-                <button
-                  type="button"
-                  className={`todo-star${t.starred ? " on" : ""}`}
-                  onClick={() => void toggleStar(t.id)}
-                  title={t.starred ? "取消重要" : "标为重要"}
-                  aria-label={`标星 ${t.text}`}
-                >
-                  ★
-                </button>
-              )}
+              <button
+                type="button"
+                className={`todo-star${t.starred ? " on" : ""}`}
+                onClick={() => void toggleStar(t.id)}
+                title={t.starred ? "取消重要" : "标为重要（自动置顶）"}
+                aria-label={t.starred ? `取消标星 ${t.text}` : `标星置顶 ${t.text}`}
+                aria-pressed={t.starred}
+              >
+                {t.starred ? "★" : "☆"}
+              </button>
               <button
                 type="button"
                 className="del"
