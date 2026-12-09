@@ -32,6 +32,18 @@ html.has-wallpaper body::before {
   background-position: center;
   background-repeat: var(--wp-repeat, no-repeat);
 }
+@media (max-width: 768px) {
+  html.has-wallpaper:not(.pwa-standalone) {
+    min-height: 100%;
+    background-image: var(--wp-image, none);
+    background-size: var(--wp-size, cover);
+    background-position: center top;
+    background-repeat: var(--wp-repeat, no-repeat);
+  }
+  html.has-wallpaper:not(.pwa-standalone) body::before {
+    display: none;
+  }
+}
 button, input, select, textarea {
   font-family: inherit;
 }

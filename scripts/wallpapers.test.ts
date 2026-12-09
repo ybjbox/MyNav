@@ -102,3 +102,10 @@ test("mobile SideRail defaults to collapsed FAB with standalone top clearance on
   assert.ok(css.includes(".siderail.is-open .siderail-inner {"));
   assert.ok(css.includes("@media (max-width: 768px) and (display-mode: standalone)"));
 });
+
+test("mobile browser mode paints wallpaper on html root canvas instead of clipped fixed body::before", () => {
+  const css = fs.readFileSync(path.resolve("frontend/src/styles/app.css"), "utf8");
+  assert.ok(css.includes("html.has-wallpaper:not(.pwa-standalone) {"));
+  assert.ok(css.includes("html.has-wallpaper:not(.pwa-standalone) body::before {"));
+  assert.equal(css.includes("background-attachment: fixed"), false);
+});
