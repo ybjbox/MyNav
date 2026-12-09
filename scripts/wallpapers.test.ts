@@ -107,5 +107,8 @@ test("mobile browser mode paints wallpaper on html root canvas instead of clippe
   const css = fs.readFileSync(path.resolve("frontend/src/styles/app.css"), "utf8");
   assert.ok(css.includes("html.has-wallpaper:not(.pwa-standalone) {"));
   assert.ok(css.includes("html.has-wallpaper:not(.pwa-standalone) body::before {"));
+  assert.ok(css.includes("html.has-wallpaper:not(.pwa-standalone) body.has-wallpaper-scrim,"));
+  assert.ok(css.includes("var(--wp-bg, var(--bg)) 0%,"));
+  assert.ok(css.includes("var(--wp-bg, var(--bg)) 100%"));
   assert.equal(css.includes("background-attachment: fixed"), false);
 });

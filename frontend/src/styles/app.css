@@ -104,16 +104,28 @@ html.has-wallpaper:not(.wallpaper-light) .alertbar.crit {
 body.has-wallpaper-scrim {
   background-color: transparent;
   background-image: linear-gradient(180deg,
-    rgba(11, 15, 20, 0.18) 0%,
+    rgba(11, 15, 20, 0) 0%,
     rgba(11, 15, 20, 0.06) 55%,
     rgba(11, 15, 20, 0.24) 100%);
 }
 html[data-theme="light"] body.has-wallpaper-scrim {
   background-color: transparent;
   background-image: linear-gradient(180deg,
-    rgba(11, 15, 20, 0.12) 0%,
+    rgba(11, 15, 20, 0) 0%,
     rgba(11, 15, 20, 0.04) 55%,
     rgba(11, 15, 20, 0.18) 100%);
+}
+@media (max-width: 768px) {
+  html.has-wallpaper:not(.pwa-standalone) body.has-wallpaper-scrim,
+  html[data-theme="light"].has-wallpaper:not(.pwa-standalone) body.has-wallpaper-scrim {
+    background-image: linear-gradient(
+      180deg,
+      var(--wp-bg, var(--bg)) 0%,
+      rgba(11, 15, 20, 0.04) 96px,
+      rgba(11, 15, 20, 0.04) calc(100% - 120px),
+      var(--wp-bg, var(--bg)) 100%
+    );
+  }
 }
 
 /* ============ 极光环境层（静态渐变，叠于壁纸之上） ============ */
