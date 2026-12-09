@@ -17,7 +17,7 @@ function withSecurityHeaders(res: Response): Response {
   r.headers.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
   r.headers.set(
     "content-security-policy",
-    "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' wss: https://ipv4.gdt.qq.com https://myip.ipip.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' https://challenges.cloudflare.com; frame-src 'self' https://challenges.cloudflare.com; connect-src 'self' wss: https://challenges.cloudflare.com https://ipv4.gdt.qq.com https://myip.ipip.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
   );
   if (r.headers.get("content-type")?.includes("text/html")) {
     r.headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");

@@ -20,6 +20,12 @@ import {
 import { saveIngestedLogs } from "./ai";
 import { hasPushSubscriptions, sendWebPushToAll } from "./webpush";
 import { notifyNavHub } from "./hub";
+import {
+  TURNSTILE_ACTION_LOGIN,
+  getPublicTurnstileSiteKey,
+  isTurnstileEnabled,
+  verifyTurnstileToken,
+} from "./turnstile";
 
 /* ---------- /api/login ---------- */
 const COOKIE = "nav_session";
@@ -32,25 +38,39 @@ function isHttpsReq(req: Request): boolean {
 }
 
 export async function login(req: Request, env: Env): Promise<Response> {
+  const extOrigin = isExtensionOrigin(req.headers.get("origin"));
+  if (extOrigin && (await rateLimited(env, req, "rl:login:ext", 5))) {
+    return err(429, "扩展登录尝试过于频繁，请 15 分钟后再试");
+  }
   if (await rateLimited(env, req, "rl:login", 8)) {
     return err(429, "尝试过于频繁，请 15 分钟后再试");
   }
   let username = "";
   let password = "";
+  let turnstileToken: unknown = undefined;
   try {
-    const body = (await requestJson(req)) as { username?: string; password?: string };
+    const body = (await requestJson(req)) as {
+      username?: string;
+      password?: string;
+      "cf-turnstile-response"?: unknown;
+      turnstileToken?: unknown;
+    };
     username = String(body.username || "").trim();
     password = String(body.password || "");
+    turnstileToken = body["cf-turnstile-response"] ?? body.turnstileToken;
   } catch {
     return err(400, "请求格式错误");
   }
   if (!username || !password) return err(400, "请输入账号和密码");
+  if (!extOrigin && isTurnstileEnabled(env)) {
+    const check = await verifyTurnstileToken(env, req, turnstileToken, TURNSTILE_ACTION_LOGIN);
+    if (!check.ok) return err(403, check.error || "人机验证未通过，请重新验证");
+  }
   const auth = await verifyAccountCredentials(env, username, password);
   if (auth.uninitialized) return err(503, "尚未初始化账号凭据（请配置 USERNAME / PASSWORD 或 D1 users 表）");
   if (!auth.ok || !auth.user) return err(401, "账号或密码错误");
   const token = await signSession(env, auth.user);
   const sec = isHttpsReq(req) ? " Secure;" : "";
-  const extOrigin = isExtensionOrigin(req.headers.get("origin"));
   return json(
     { ok: true, username: auth.user.username, role: auth.user.role, ...(extOrigin ? { token } : {}) },
     200,
@@ -190,7 +210,14 @@ export async function session(req: Request, env: Env): Promise<Response> {
     collectorConfigured = false;
     inLanHint = false;
   }
-  return json({ authenticated: authed, username: username || null, role: role || null, collectorConfigured, inLanHint });
+  return json({
+    authenticated: authed,
+    username: username || null,
+    role: role || null,
+    collectorConfigured,
+    inLanHint,
+    turnstileSiteKey: getPublicTurnstileSiteKey(env),
+  });
 }
 
 /* ---------- /api/network/verify（代理分流环境下校验直连公网 IP 是否与家宽同出口） ---------- */

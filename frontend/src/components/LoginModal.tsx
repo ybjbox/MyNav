@@ -1,15 +1,28 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Input } from "antd";
+import { isExtensionRuntime } from "../api/client";
 import { IconX, IconActivity } from "./icons";
+import { TurnstileBox } from "./TurnstileBox";
 import { useStore } from "../state/store";
 
 /** 账号密码登录弹窗 */
 export function LoginModal(props: { onClose: () => void }) {
-  const { login, toast } = useStore();
+  const { login, toast, turnstileSiteKey } = useStore();
   const [user, setUser] = useState("");
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetSeq, setTurnstileResetSeq] = useState(0);
+
+  const needTurnstile = Boolean(turnstileSiteKey) && !isExtensionRuntime();
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const onCloseRef = useRef(props.onClose);
   onCloseRef.current = props.onClose;
@@ -25,17 +38,25 @@ export function LoginModal(props: { onClose: () => void }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const u = user.trim();
-    if (!u || !pw) return;
+    if (!u || !pw || (needTurnstile && !turnstileToken)) return;
     setBusy(true);
     setErr("");
     try {
-      await login(u, pw);
+      await login(u, pw, needTurnstile ? turnstileToken : undefined);
       toast("已登录");
       props.onClose();
     } catch (ex) {
-      setErr((ex as Error).message || "登录失败");
+      if (mountedRef.current) {
+        setErr((ex as Error).message || "登录失败");
+      }
     } finally {
-      setBusy(false);
+      if (mountedRef.current) {
+        setBusy(false);
+        if (needTurnstile) {
+          setTurnstileToken("");
+          setTurnstileResetSeq((n) => n + 1);
+        }
+      }
     }
   };
 
@@ -69,9 +90,17 @@ export function LoginModal(props: { onClose: () => void }) {
             onChange={(e) => { if (err) setErr(""); setPw(e.target.value); }}
           />
         </div>
+        {needTurnstile && turnstileSiteKey && (
+          <TurnstileBox
+            siteKey={turnstileSiteKey}
+            action="login"
+            resetSeq={turnstileResetSeq}
+            onToken={setTurnstileToken}
+          />
+        )}
         <div className="formfoot">
           <Button onClick={props.onClose}>取消</Button>
-          <Button type="primary" htmlType="submit" loading={busy} disabled={!user.trim() || !pw}>登录</Button>
+          <Button type="primary" htmlType="submit" loading={busy} disabled={!user.trim() || !pw || (needTurnstile && !turnstileToken)}>登录</Button>
         </div>
       </form>
     </div>

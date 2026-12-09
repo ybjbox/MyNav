@@ -2132,6 +2132,22 @@ body:has(.drawer.open) {
 .formerr { color: var(--danger); font-size: var(--fs-sm); margin: -4px 0 10px; }
 .formhint { color: var(--faint); font-size: var(--fs-xs); margin: -4px 0 10px; }
 .formfoot { display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px; }
+.turnstile-wrap { margin: 4px 0 12px; min-height: 66px; }
+.turnstile-status {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 64px; padding: 8px 12px; border-radius: 10px;
+  border: 1px dashed rgba(16, 26, 36, 0.14);
+  background: rgba(15, 23, 42, 0.03);
+  color: var(--faint); font-size: var(--fs-xs);
+}
+html[data-theme="dark"] .turnstile-status {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+}
+.turnstile-retry {
+  border: 0; background: transparent; padding: 0;
+  color: var(--accent); font: inherit; font-weight: 500; cursor: pointer; text-decoration: underline;
+}
 .checkrow { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--fg); cursor: pointer; user-select: none; }
 .checkrow input { accent-color: var(--accent); width: 15px; height: 15px; }
 

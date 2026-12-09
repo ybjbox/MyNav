@@ -44,6 +44,11 @@ new_sqlite_classes = ["NavHub"]
 [ai]
 binding = "AI"
 
+# Cloudflare Turnstile（公钥与允许的线上主机名；密钥 TURNSTILE_SECRET 已通过 wrangler secret put 注入）
+[vars]
+TURNSTILE_SITE_KEY = "0x4AAAAAAGoX390UgQQ1YoKM"
+TURNSTILE_HOSTNAMES = "nav.403333.xyz"
+
 # 密钥通过 `wrangler secret put` 注入生产（JWT_SECRET / COLLECTOR_TOKEN / ADMIN_PASSWORD_HASH）
 # 本地开发变量放 .dev.vars（不入库）
 

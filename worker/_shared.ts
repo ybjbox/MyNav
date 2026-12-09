@@ -39,6 +39,10 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  // 可选：Cloudflare Turnstile 人机验证（启用后网页登录强制校验，浏览器扩展豁免并保留严格限流）
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET?: string;
+  TURNSTILE_HOSTNAMES?: string;
 }
 
 export interface AuthUser {

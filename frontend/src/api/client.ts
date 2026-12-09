@@ -89,16 +89,28 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  session: () => req<{ authenticated: boolean; username?: string | null; role?: string | null; collectorConfigured: boolean; inLanHint?: boolean }>("/api/session"),
+  session: () =>
+    req<{
+      authenticated: boolean;
+      username?: string | null;
+      role?: string | null;
+      collectorConfigured: boolean;
+      inLanHint?: boolean;
+      turnstileSiteKey?: string | null;
+    }>("/api/session"),
   verifyNetwork: (ip: string) =>
     req<{ inLan: boolean }>("/api/network/verify", { method: "POST", body: JSON.stringify({ ip }) }),
   getConfig: () => req<{ config: import("../types").NavConfig; authenticated: boolean }>("/api/config"),
   putConfig: (config: import("../types").NavConfig) =>
     req<{ ok: true; version: number }>("/api/config", { method: "PUT", body: JSON.stringify({ config }) }),
-  login: async (username: string, password: string) => {
+  login: async (username: string, password: string, turnstileToken?: string) => {
     const r = await req<{ ok: true; username: string; role: string; token?: string }>("/api/login", {
       method: "POST",
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({
+        username,
+        password,
+        ...(turnstileToken ? { "cf-turnstile-response": turnstileToken } : {}),
+      }),
     });
     if (r.token && isExtensionRuntime()) setExtToken(r.token);
     return { ok: r.ok, username: r.username, role: r.role };

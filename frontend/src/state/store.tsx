@@ -46,7 +46,8 @@ interface Store {
   snapshot: Snapshot | null;
   demoMode: boolean; // 无采集器数据时用示例快照渲染
   history: Record<string, HistoryResp>; // key: device|range
-  login: (username: string, password: string) => Promise<void>;
+  turnstileSiteKey: string | null;
+  login: (username: string, password: string, turnstileToken?: string) => Promise<void>;
   logout: () => Promise<void>;
   updateAccount: (payload: { currentPassword: string; newUsername?: string; newPassword?: string }) => Promise<string>;
   saveConfig: (next: NavConfig) => Promise<void>;
@@ -124,6 +125,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [probeHit, setProbeHit] = useState(false);
   const [netDetecting, setNetDetecting] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
   const netCheckSeqRef = useRef(0);
   const lastForegroundAtRef = useRef(0);
   const latestConfigVerRef = useRef<number>(config.version || 0);
@@ -277,6 +279,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           setCollectorConfigured(s.collectorConfigured);
           setUsername(s.username || null);
           setInLanHint(Boolean(s.inLanHint));
+          setTurnstileSiteKey(s.turnstileSiteKey || null);
           if (s.inLanHint) {
             updateBootInLanHint(true);
           } else if (!s.collectorConfigured) {
@@ -517,8 +520,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     return r;
   }, [history]);
 
-  const login = useCallback(async (user: string, password: string) => {
-    const r = await api.login(user, password);
+  const login = useCallback(async (user: string, password: string, turnstileToken?: string) => {
+    const r = await api.login(user, password, turnstileToken);
     setAuthed(true);
     setUsername(r.username || user);
     await loadConfig();
@@ -566,11 +569,11 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<Store>(
     () => ({
       ready, authed, username, collectorConfigured, config, configIsDefault, previewSite, setPreviewSite, admin, setAdmin,
-      snapshot, demoMode, history, login, logout, updateAccount, saveConfig, resetConfig,
+      snapshot, demoMode, history, turnstileSiteKey, login, logout, updateAccount, saveConfig, resetConfig,
       refreshLatest, fetchHistory, toast, dismissToast, toasts,
       networkPref, setNetworkPref, effectiveNet, netSource, netDetecting, recheckNetwork,
     }),
-    [ready, authed, username, collectorConfigured, config, configIsDefault, previewSite, admin, snapshot, demoMode, history,
+    [ready, authed, username, collectorConfigured, config, configIsDefault, previewSite, admin, snapshot, demoMode, history, turnstileSiteKey,
       login, logout, updateAccount, saveConfig, resetConfig, refreshLatest, fetchHistory, toast, dismissToast, toasts,
       networkPref, setNetworkPref, effectiveNet, netSource, netDetecting, recheckNetwork],
   );
