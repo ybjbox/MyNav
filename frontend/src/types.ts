@@ -74,6 +74,7 @@ export interface NavConfig {
     weather: {
       enabled: boolean;
       city: string;
+      autoLocate?: boolean; // 是否开启 Cloudflare request.cf 边缘 IP 自动定位城市（默认关闭）
       provider: "open-meteo" | "qweather"; // 天气源：Open-Meteo 免密钥兜底 / 和风天气（国内更准）
       qweatherHost: string; // 和风专属 API Host（Console → 设置 中查看，形如 abc123.re.qweather.com）
       qweatherKey: string; // 和风 API Key

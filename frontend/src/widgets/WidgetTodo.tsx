@@ -32,6 +32,7 @@ export function WidgetTodo(_props: WidgetProps) {
   const [cloudTodos, setCloudTodos] = useState<CloudTodo[]>([]);
   const cloudTodosRef = useRef<CloudTodo[]>([]);
   const cloudSaveSeqRef = useRef(0);
+  const cloudSavingRef = useRef(0);
   const [cloudLoading, setCloudLoading] = useState(false);
   const [text, setText] = useState("");
 
@@ -113,6 +114,21 @@ export function WidgetTodo(_props: WidgetProps) {
 
   const syncMode: "mstodo" | "cloud" | "local" = !authed ? "local" : msConnected ? "mstodo" : "cloud";
 
+  // 订阅 Durable Object 推送的云端待办实时更新，实现电脑/手机/MV3 扩展毫秒级同步
+  useEffect(() => {
+    if (syncMode !== "cloud") return;
+    const onTodosUpdated = (ev: Event) => {
+      if (cloudSavingRef.current > 0) return;
+      const detail = (ev as CustomEvent<{ todos?: CloudTodo[] }>).detail;
+      if (Array.isArray(detail?.todos)) {
+        cloudTodosRef.current = detail.todos;
+        setCloudTodos(detail.todos);
+      }
+    };
+    window.addEventListener("nav:todos-updated", onTodosUpdated);
+    return () => window.removeEventListener("nav:todos-updated", onTodosUpdated);
+  }, [syncMode]);
+
   const mutateLocal = (updater: TodoItem[] | ((prev: TodoItem[]) => TodoItem[])) => {
     setLocalTodos((prev) => {
       const next = typeof updater === "function" ? updater(prev) : updater;
@@ -125,6 +141,7 @@ export function WidgetTodo(_props: WidgetProps) {
     const prev = cloudTodosRef.current;
     const next = updater(prev);
     const seq = ++cloudSaveSeqRef.current;
+    cloudSavingRef.current += 1;
     cloudTodosRef.current = next;
     setCloudTodos(next);
     try {
@@ -135,6 +152,8 @@ export function WidgetTodo(_props: WidgetProps) {
         setCloudTodos(prev);
       }
       toast(`云端保存失败：${(e as Error).message}`, true);
+    } finally {
+      cloudSavingRef.current = Math.max(0, cloudSavingRef.current - 1);
     }
   };
 

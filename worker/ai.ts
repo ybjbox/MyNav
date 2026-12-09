@@ -1,5 +1,5 @@
 /* Cloudflare Workers AI：路由器与 OpenClash 日志脱敏、存储与智能诊断 */
-import { Env, err, json, rateLimited, requireAdmin } from "./_shared";
+import { Env, edgeCacheGet, edgeCachePut, err, json, rateLimited, requireAdmin } from "./_shared";
 
 const KV_LOGS_KEY = "logs:latest";
 const KV_MODELS_KEY = "ai:models:cache:v4";
@@ -102,7 +102,7 @@ export async function getAiModels(req: Request, env: Env): Promise<Response> {
   const refresh = url.searchParams.get("refresh") === "1";
 
   if (!refresh) {
-    const cached = await env.KV.get<{ models: AiModelOption[]; source: "online" | "builtin"; updatedAt: number }>(KV_MODELS_KEY, "json");
+    const cached = await edgeCacheGet<{ models: AiModelOption[]; source: "online" | "builtin"; updatedAt: number }>(KV_MODELS_KEY);
     if (cached?.models?.length) return json(cached);
   }
 
@@ -140,7 +140,7 @@ export async function getAiModels(req: Request, env: Env): Promise<Response> {
             });
           if (onlineModels.length > 0) {
             const payload = { models: onlineModels, source: "online" as const, updatedAt: Date.now() };
-            await env.KV.put(KV_MODELS_KEY, JSON.stringify(payload), { expirationTtl: 3600 });
+            await edgeCachePut(KV_MODELS_KEY, payload, 3600);
             return json(payload);
           }
         }
@@ -193,7 +193,7 @@ export async function getAiUsage(req: Request, env: Env): Promise<Response> {
   const dateUtc = new Date().toISOString().slice(0, 10);
 
   if (!refresh) {
-    const cached = await env.KV.get<AiUsageResp>(KV_USAGE_KEY, "json");
+    const cached = await edgeCacheGet<AiUsageResp>(KV_USAGE_KEY);
     if (cached?.available && cached.dateUtc === dateUtc && Date.now() - (cached.updatedAt || 0) < 60_000) {
       return json(cached);
     }
@@ -287,7 +287,7 @@ export async function getAiUsage(req: Request, env: Env): Promise<Response> {
       byModel,
       updatedAt: Date.now(),
     };
-    await env.KV.put(KV_USAGE_KEY, JSON.stringify(payload), { expirationTtl: 120 });
+    await edgeCachePut(KV_USAGE_KEY, payload, 120);
     return json(payload);
   } catch (e) {
     return json({ available: false, reason: (e as Error).message || "用量查询失败" } satisfies AiUsageResp);

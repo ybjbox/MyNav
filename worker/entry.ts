@@ -1,11 +1,13 @@
 /* NAV Worker 入口：API 路由 + 静态资产（安全头统一注入）+ Cron 定时任务 */
-import { Env, err, isExtensionOrigin, json, rateLimited, requireAdmin } from "./_shared";
+import { Env, err, getNavHub, isExtensionOrigin, json, rateLimited, requireAdmin } from "./_shared";
 import * as h from "./handlers";
 import * as msTodo from "./mstodo";
 import * as ai from "./ai";
 import * as icons from "./icons";
 import * as webpush from "./webpush";
+import * as media from "./media";
 import { runScheduled, stalenessAlert, CRON_STALE, CRON_DAILY } from "./scheduled";
+export { NavHub } from "./hub";
 
 function withSecurityHeaders(res: Response): Response {
   const r = new Response(res.body, res);
@@ -15,7 +17,7 @@ function withSecurityHeaders(res: Response): Response {
   r.headers.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
   r.headers.set(
     "content-security-policy",
-    "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://ipv4.gdt.qq.com https://myip.ipip.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' wss: https://ipv4.gdt.qq.com https://myip.ipip.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
   );
   if (r.headers.get("content-type")?.includes("text/html")) {
     r.headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
@@ -51,14 +53,18 @@ const ROUTES: Record<string, Partial<Record<string, (req: Request, env: Env) => 
   // 管理员手动触发失联检测（与 Cron 相同逻辑；便于验证与即时告警）
   "/api/weather": { GET: async (req, env) => {
     const url = new URL(req.url);
-    const city = (url.searchParams.get("city") || "").trim();
+    const auto = url.searchParams.get("auto") === "1";
+    const rawCity = (url.searchParams.get("city") || "").trim();
     // 城市名白名单：中英文/数字/空格及 , . - ' （覆盖"南宁"/"New York"/"Springfield, IL"）。
-    // 防止超长串或控制字符进入第三方 API URL 与 KV cacheKey（匿名可访问，必须收紧）。
-    if (!city || city.length > 64 || !/^[\p{L}\p{N} ,.'\-]+$/u.test(city)) return err(400, "城市参数不合法");
-    // 免费接口被匿名刷会打爆三方配额与 KV 写次数：按 IP 限速 20 次/15 分钟。
-    // 前端有 localStorage 缓存，正常用户几乎不会触顶。
+    // 开启 auto=1 时优先用 Cloudflare request.cf 坐标直查，city 作为兜底可省略或按同样规则校验。
+    if (!auto) {
+      if (!rawCity || rawCity.length > 64 || !/^[\p{L}\p{N} ,.'\-]+$/u.test(rawCity)) return err(400, "城市参数不合法");
+    } else if (rawCity && (rawCity.length > 64 || !/^[\p{L}\p{N} ,.'\-]+$/u.test(rawCity))) {
+      return err(400, "城市参数不合法");
+    }
+    // 免费接口按 IP 限速 20 次/15 分钟；前端有 localStorage 缓存，正常用户几乎不会触顶。
     if (await rateLimited(env, req, "rl:weather", 20)) return err(429, "请求过于频繁，请稍后再试");
-    return h.weather(env, city);
+    return h.weather(env, rawCity || "南宁", { auto, req });
   } },
   "/api/hotsearch": { GET: async (req, env) => {
     const url = new URL(req.url);
@@ -103,12 +109,33 @@ const ROUTES: Record<string, Partial<Record<string, (req: Request, env: Env) => 
   "/api/push/subscribe": { POST: webpush.pushSubscribe },
   "/api/push/unsubscribe": { POST: webpush.pushUnsubscribe },
   "/api/push/test": { POST: webpush.pushTest },
+  "/api/media/upload": { POST: media.uploadMedia },
+  "/api/media/list": { GET: media.listMedia },
+  "/api/media": { DELETE: media.deleteMedia },
+  "/api/backups": { GET: media.listBackups, POST: media.createBackupHandler, DELETE: media.deleteBackupHandler },
+  "/api/backups/restore": { POST: media.restoreBackupHandler },
+  "/api/ws-ticket": { POST: h.issueWsTicketHandler },
 };
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname.startsWith("/api/")) {
+      if (req.method === "GET" && url.pathname === "/api/ws") {
+        const hub = getNavHub(env);
+        if (!hub) return withExtensionCors(req, withSecurityHeaders(err(503, "实时通道未启用")));
+        const ticket = (url.searchParams.get("ticket") || "").trim();
+        const adminAuth = await requireAdmin(req, env);
+        let allowed = adminAuth.authed;
+        if (!allowed && ticket) {
+          allowed = Boolean(await hub.consumeWsTicket(ticket));
+        }
+        if (!allowed) return withExtensionCors(req, withSecurityHeaders(err(401, "未登录")));
+        if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+          return withExtensionCors(req, withSecurityHeaders(err(426, "需要 WebSocket 升级请求")));
+        }
+        return hub.fetch(req);
+      }
       if (req.method === "OPTIONS" && isExtensionOrigin(req.headers.get("origin"))) {
         const preflight = new Response(null, {
           status: 204,
@@ -119,6 +146,15 @@ export default {
           },
         });
         return withExtensionCors(req, withSecurityHeaders(preflight));
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/api/media/") && url.pathname !== "/api/media/list" && url.pathname !== "/api/media/upload") {
+        let key = "";
+        try {
+          key = decodeURIComponent(url.pathname.slice("/api/media/".length));
+        } catch {
+          return withExtensionCors(req, withSecurityHeaders(err(400, "无效路径")));
+        }
+        return withExtensionCors(req, withSecurityHeaders(await media.serveMedia(req, env, key)));
       }
       const handler = ROUTES[url.pathname]?.[req.method];
       if (!handler) return withExtensionCors(req, withSecurityHeaders(err(404, "接口不存在")));

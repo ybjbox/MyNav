@@ -1,5 +1,6 @@
 /* 基于 Tiptap v3 的隔离封装富文本/Markdown 笔记编辑器（支持桌面极简+划词 BubbleMenu 与完整工具栏双模式） */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { Node, mergeAttributes } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
@@ -7,6 +8,26 @@ import Placeholder from "@tiptap/extension-placeholder";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import Highlight from "@tiptap/extension-highlight";
+
+const NoteImage = Node.create({
+  name: "image",
+  group: "block",
+  draggable: true,
+  selectable: true,
+  atom: true,
+  addAttributes() {
+    return {
+      src: { default: null },
+      alt: { default: null },
+    };
+  },
+  parseHTML() {
+    return [{ tag: "img[src]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["img", mergeAttributes({ class: "tiptap-img" }, HTMLAttributes)];
+  },
+});
 
 export type NoteEditorMode = "compact" | "full";
 
@@ -28,15 +49,21 @@ export function RichNoteEditor(props: {
   onChange: (html: string) => void;
   mode?: NoteEditorMode;
   placeholder?: string;
+  onUploadImage?: (file: File) => Promise<string | null>;
 }) {
   const mode = props.mode ?? "compact";
   const normalized = normalizeNoteContent(props.value);
+  const imgInputRef = useRef<HTMLInputElement>(null);
+  const uploadRef = useRef(props.onUploadImage);
+  uploadRef.current = props.onUploadImage;
+  const editorRef = useRef<ReturnType<typeof useEditor> | null>(null);
 
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
       }),
+      NoteImage,
       Placeholder.configure({
         placeholder: props.placeholder || "随手记录，支持 # 标题、- [ ] 待办、**加粗**…",
       }),
@@ -45,10 +72,29 @@ export function RichNoteEditor(props: {
       Highlight.configure({ multicolor: false }),
     ],
     content: normalized,
+    editorProps: {
+      handlePaste: (_view, event) => {
+        const uploader = uploadRef.current;
+        if (!uploader) return false;
+        const files = Array.from(event.clipboardData?.files || []).filter((f) => f.type.startsWith("image/"));
+        if (files.length === 0) return false;
+        event.preventDefault();
+        void (async () => {
+          for (const f of files.slice(0, 3)) {
+            const url = await uploader(f);
+            if (url && editorRef.current) {
+              editorRef.current.chain().focus().insertContent({ type: "image", attrs: { src: url, alt: f.name || "" } }).run();
+            }
+          }
+        })();
+        return true;
+      },
+    },
     onUpdate: ({ editor: ed }) => {
       props.onChange(ed.isEmpty ? "" : ed.getHTML());
     },
   });
+  editorRef.current = editor;
 
   // 外部（如弹窗与卡片之间）同步更新内容，但跳过正在输入中的编辑器自身
   useEffect(() => {
@@ -158,6 +204,34 @@ export function RichNoteEditor(props: {
           >
             代码
           </button>
+          {props.onUploadImage && (
+            <>
+              <input
+                ref={imgInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file || !props.onUploadImage) return;
+                  void props.onUploadImage(file).then((url) => {
+                    if (url) {
+                      editor.chain().focus().insertContent({ type: "image", attrs: { src: url, alt: file.name || "" } }).run();
+                    }
+                  });
+                }}
+              />
+              <button
+                type="button"
+                className="tiptap-btn"
+                onClick={() => imgInputRef.current?.click()}
+                title="插入图片（上传至 R2）"
+              >
+                🖼 图片
+              </button>
+            </>
+          )}
           <span className="tiptap-sep" />
           <button
             type="button"

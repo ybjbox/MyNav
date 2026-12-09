@@ -19,6 +19,7 @@ import {
 import { IconBlock } from "./IconBlock";
 import { IconCropModal } from "./IconCropModal";
 import { IconLibraryModal } from "./IconLibraryModal";
+import { uploadDataUrlAsIcon } from "../api/client";
 import { ICON_LIB_CATEGORIES, ICON_LIB_EVENT, getIconBySlug, loadIconLibrary, matchIconEntry } from "../lib/iconLibrary";
 import type { IconLibraryCategory } from "../lib/iconLibrary";
 import {
@@ -1339,6 +1340,11 @@ export function EditServiceModal(props: {
             setItem((prev) => ({ ...prev, icon: dataUrl }));
             setCropSrc(null);
             toast("图标已裁剪完成");
+            void uploadDataUrlAsIcon(dataUrl).then((stored) => {
+              if (stored !== dataUrl) {
+                setItem((prev) => (prev.icon === dataUrl ? { ...prev, icon: stored } : prev));
+              }
+            });
           }}
         />
       )}

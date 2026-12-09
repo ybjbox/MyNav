@@ -35,6 +35,18 @@ export function apiUrl(path: string): string {
   return `${getApiBase()}${normalized}`;
 }
 
+export function wsApiUrl(path: string): string {
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  const base = getApiBase();
+  if (base) {
+    return `${base.replace(/^http(s?):/i, "ws$1:")}${normalized}`;
+  }
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return `${window.location.origin.replace(/^http(s?):/i, "ws$1:")}${normalized}`;
+  }
+  return normalized;
+}
+
 function getExtToken(): string | null {
   try {
     return typeof localStorage !== "undefined" ? localStorage.getItem(EXT_TOKEN_KEY) : null;
@@ -381,7 +393,63 @@ export const api = {
     req<{ ok: boolean; total: number; sent: number; failed: number; pruned: number; errors: string[] }>("/api/push/test", {
       method: "POST",
     }),
+  uploadMedia: async (file: File | Blob, folder: "wallpapers" | "icons" | "notes", filename?: string) => {
+    const ext = isExtensionRuntime();
+    const tok = ext ? getExtToken() : null;
+    const fd = new FormData();
+    fd.append("folder", folder);
+    fd.append("file", file, filename || (file instanceof File ? file.name : "upload.png"));
+    const res = await fetch(apiUrl("/api/media/upload"), {
+      method: "POST",
+      credentials: ext ? "omit" : "same-origin",
+      headers: tok ? { authorization: `Bearer ${tok}` } : undefined,
+      body: fd,
+    });
+    if (res.status === 401 && ext) clearExtToken();
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error((body as { error?: string }).error || `HTTP ${res.status}`) as Error & { status?: number };
+      err.status = res.status;
+      throw err;
+    }
+    return body as { ok: true; key: string; url: string; mime: string; size: number };
+  },
+  listMedia: (folder: "wallpapers" | "icons" | "notes") =>
+    req<{
+      available: boolean;
+      folder?: string;
+      items: { key: string; url: string; size: number; uploaded: number; contentType: string }[];
+    }>(`/api/media/list?folder=${encodeURIComponent(folder)}`),
+  deleteMedia: (key: string) =>
+    req<{ ok: true; key: string }>(`/api/media?key=${encodeURIComponent(key)}`, { method: "DELETE" }),
+  listBackups: () =>
+    req<{
+      available: boolean;
+      items: { key: string; name: string; size: number; uploaded: number; trigger: "auto" | "manual" }[];
+    }>("/api/backups"),
+  createBackup: () =>
+    req<{ ok: true; key: string; size: number; createdAt: number }>("/api/backups", { method: "POST" }),
+  restoreBackup: (key: string) =>
+    req<{ ok: true; key: string; version: number; restoredTodosCount: number }>("/api/backups/restore", {
+      method: "POST",
+      body: JSON.stringify({ key }),
+    }),
+  deleteBackup: (key: string) =>
+    req<{ ok: true; key: string }>(`/api/backups?key=${encodeURIComponent(key)}`, { method: "DELETE" }),
+  wsTicket: () => req<{ ticket: string }>("/api/ws-ticket", { method: "POST" }),
 };
+
+export async function uploadDataUrlAsIcon(dataUrl: string): Promise<string> {
+  if (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(dataUrl)) return dataUrl;
+  try {
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const uploaded = await api.uploadMedia(blob, "icons", "icon.png");
+    return uploaded.url;
+  } catch {
+    return dataUrl;
+  }
+}
 
 export function isUnauthorized(e: unknown): boolean {
   return (e as { status?: number }).status === 401;

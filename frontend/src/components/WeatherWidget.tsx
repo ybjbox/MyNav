@@ -38,17 +38,19 @@ export function WeatherWidget(props: {
     ? String(props.data?.city ?? props.inst?.data?.city).trim()
     : "";
   const city = dataCity || props.city || config.site.weather?.city || "南宁";
+  const autoLocate = !dataCity && !props.city && Boolean(config.site.weather?.autoLocate);
+  const cacheKey = autoLocate ? "__auto__" : city.trim();
   const provider = config.site.weather?.provider || "open-meteo";
   const enabled = props.enabled !== undefined ? props.enabled : (config.site.weather?.enabled ?? true);
 
-  const [data, setData] = useState<WeatherData | null>(() => (enabled ? loadWeatherCache(city, provider) : null));
+  const [data, setData] = useState<WeatherData | null>(() => (enabled ? loadWeatherCache(cacheKey, provider) : null));
   const [failed, setFailed] = useState(false);
   const [retrySeq, setRetrySeq] = useState(0);
 
   useEffect(() => {
-    if (!enabled || !city.trim()) { setData(null); setFailed(false); return; }
+    if (!enabled || (!autoLocate && !city.trim())) { setData(null); setFailed(false); return; }
     if (retrySeq === 0) {
-      const cached = loadWeatherCache(city, provider);
+      const cached = loadWeatherCache(cacheKey, provider);
       if (cached) { setData(cached); setFailed(false); return; }
     }
     const ac = new AbortController();
@@ -57,18 +59,21 @@ export function WeatherWidget(props: {
     setFailed(false);
     (async () => {
       try {
-        const r = await fetch(apiUrl(`/api/weather?city=${encodeURIComponent(city.trim())}`), { signal: ac.signal });
+        const path = autoLocate
+          ? `/api/weather?auto=1${city.trim() ? `&city=${encodeURIComponent(city.trim())}` : ""}`
+          : `/api/weather?city=${encodeURIComponent(city.trim())}`;
+        const r = await fetch(apiUrl(path), { signal: ac.signal });
         if (!r.ok) throw new Error(`天气接口 ${r.status}`);
         const d = (await r.json()) as WeatherData;
         if (d?.temp === undefined) throw new Error("天气数据缺失");
-        saveWeatherCache(d);
+        saveWeatherCache({ ...d, cacheKey });
         if (alive) { setData(d); setFailed(false); }
       } catch (e) {
         if (alive && (e as Error).name !== "AbortError") setFailed(true);
       }
     })();
     return () => { alive = false; ac.abort(); };
-  }, [city, provider, enabled, retrySeq]);
+  }, [city, autoLocate, cacheKey, provider, enabled, retrySeq]);
 
   const h = new Date().getHours();
   const isDay = h >= 6 && h < 18;

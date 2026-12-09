@@ -8,7 +8,7 @@ export const defaultConfig: NavConfig = {
     wallpaper: "meadow",
     accent: null,
     theme: "light",
-    weather: { enabled: true, city: "南宁", provider: "open-meteo", qweatherHost: "", qweatherKey: "" },
+    weather: { enabled: true, city: "南宁", autoLocate: false, provider: "open-meteo", qweatherHost: "", qweatherKey: "" },
     frequentBar: true,
     iconSize: "md",
     iconRadius: 14,

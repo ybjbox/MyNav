@@ -1,7 +1,23 @@
 /* 共享工具：账号密码会话鉴权（JWT）、采集器凭据校验、PBKDF2 密码哈希、限速 */
+export interface NavHubStub {
+  checkRateLimit(key: string, max: number, windowMs?: number): Promise<boolean>;
+  issueWsTicket(username: string, ttlMs?: number): Promise<string>;
+  consumeWsTicket(ticket: string): Promise<string | null>;
+  broadcast(event: { type: string; payload?: unknown }): Promise<number>;
+  fetch(req: Request): Promise<Response>;
+}
+
+export interface NavHubNamespace {
+  getByName?(name: string): NavHubStub;
+  idFromName(name: string): unknown;
+  get(id: unknown): NavHubStub;
+}
+
 export interface Env {
   DB: D1Database;
   KV: KVNamespace;
+  MEDIA?: R2Bucket;
+  NAV_HUB?: NavHubNamespace;
   AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> };
   JWT_SECRET: string;
   // 初始管理员账号凭据（D1 users 表为空时用于首次登录引导与自动落库）
@@ -248,9 +264,25 @@ export async function verifyAccountCredentials(
   return { ok: false };
 }
 
-/* ---------- 简易限速（KV 计数，按 IP + 15 分钟窗口） ---------- */
+export function getNavHub(env: Env): NavHubStub | null {
+  if (!env.NAV_HUB) return null;
+  if (typeof env.NAV_HUB.getByName === "function") {
+    return env.NAV_HUB.getByName("main");
+  }
+  return env.NAV_HUB.get(env.NAV_HUB.idFromName("main"));
+}
+
+/* ---------- 限速（优先 Durable Object SQLite 计数，无 DO 时回退 KV 15 分钟窗口） ---------- */
 export async function rateLimited(env: Env, req: Request, key: string, max: number): Promise<boolean> {
   const ip = req.headers.get("cf-connecting-ip") || "local";
+  const hub = getNavHub(env);
+  if (hub) {
+    try {
+      return await hub.checkRateLimit(`${key}:${ip}`, max, 900_000);
+    } catch {
+      /* DO 不可用时平滑回退 KV */
+    }
+  }
   const win = Math.floor(Date.now() / 900000);
   const k = `${key}:${ip}:${win}`;
   const cur = await env.KV.get(k);
@@ -269,3 +301,38 @@ export function json(data: unknown, status = 200, headers?: Record<string, strin
 }
 
 export const err = (status: number, msg: string) => json({ error: msg }, status);
+
+/* ---------- Cloudflare Edge Cache API（零 KV 写入配额消耗） ---------- */
+function edgeCacheReq(cacheKey: string): Request {
+  return new Request(`https://edge-cache.mynav.internal/${encodeURIComponent(cacheKey)}`, { method: "GET" });
+}
+
+export async function edgeCacheGet<T>(cacheKey: string): Promise<T | null> {
+  try {
+    const cache = (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default;
+    if (!cache) return null;
+    const hit = await cache.match(edgeCacheReq(cacheKey));
+    if (!hit) return null;
+    return (await hit.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function edgeCachePut(cacheKey: string, data: unknown, ttlSec: number): Promise<void> {
+  try {
+    const cache = (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default;
+    if (!cache) return;
+    const maxAge = Math.max(1, Math.floor(ttlSec));
+    const res = new Response(JSON.stringify(data), {
+      status: 200,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": `public, max-age=${maxAge}`,
+      },
+    });
+    await cache.put(edgeCacheReq(cacheKey), res);
+  } catch {
+    /* 本地无 Cache 运行时或写入受限时静默降级 */
+  }
+}

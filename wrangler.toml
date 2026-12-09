@@ -27,6 +27,19 @@ database_id = "44d13cf8-6e5a-4705-b72d-5530708adf0c"
 binding = "KV"
 id = "42e3f7f630c049f29a633f08f0d14e73"
 
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "nav-media"
+
+# Durable Objects（Workers 免费层 SQLite 后端）：实时推送 + 多端同步 + 零 KV 限速
+[[durable_objects.bindings]]
+name = "NAV_HUB"
+class_name = "NavHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NavHub"]
+
 # Cloudflare Workers AI（免费层每日 10,000 Neurons，用于分析路由器与 OpenClash 日志）
 [ai]
 binding = "AI"

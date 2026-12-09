@@ -1,6 +1,7 @@
 /* 定时任务：失联告警（每 5 分钟）+ 每日数据清理 */
 import { Env } from "./_shared";
 import { hasPushSubscriptions, sendWebPushToAll } from "./webpush";
+import { createR2Backup } from "./media";
 
 export const CRON_STALE = "*/5 * * * *";
 export const CRON_DAILY = "40 4 * * *";
@@ -17,6 +18,7 @@ interface StaleAlertConfig {
 export async function runScheduled(event: { cron: string }, env: Env): Promise<void> {
   if (event.cron === CRON_DAILY) {
     await dailyCleanup(env);
+    await createR2Backup(env, "auto").catch((e) => console.error("daily-r2-backup 失败", e));
     return;
   }
   await stalenessAlert(env);

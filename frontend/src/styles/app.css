@@ -1037,6 +1037,14 @@ html[data-theme="light"].wallpaper-light .card .name { color: var(--fg); text-sh
 }
 .tiptap-scroll .tiptap pre code { padding: 0; background: none; }
 .tiptap-scroll .tiptap mark { background: #fef08a; color: #0f172a; border-radius: 3px; padding: 0 2px; }
+.tiptap-scroll .tiptap img.tiptap-img {
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 8px;
+  display: block;
+  margin: 6px 0;
+  object-fit: contain;
+}
 .tiptap-scroll .tiptap ul[data-type="taskList"] { list-style: none; padding-left: 0; margin: 4px 0 6px; }
 .tiptap-scroll .tiptap ul[data-type="taskList"] li {
   display: flex; align-items: flex-start; gap: 7px; margin-bottom: 4px;

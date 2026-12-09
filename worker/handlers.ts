@@ -2,8 +2,11 @@
 import {
   Env,
   USERNAME_RE,
+  edgeCacheGet,
+  edgeCachePut,
   ensureUsersTable,
   err,
+  getNavHub,
   hashPassword,
   isExtensionOrigin,
   json,
@@ -16,6 +19,7 @@ import {
 } from "./_shared";
 import { saveIngestedLogs } from "./ai";
 import { hasPushSubscriptions, sendWebPushToAll } from "./webpush";
+import { notifyNavHub } from "./hub";
 
 /* ---------- /api/login ---------- */
 const COOKIE = "nav_session";
@@ -345,7 +349,7 @@ function publicConfigView(config: NavConfigLike): NavConfigLike {
   const site = (config.site || {}) as Record<string, unknown>;
   const weather = (site.weather || {}) as Record<string, unknown>;
   const safeWeather: Record<string, unknown> = {};
-  for (const k of ["enabled", "city", "provider"]) {
+  for (const k of ["enabled", "city", "provider", "autoLocate"]) {
     if (k in weather) safeWeather[k] = weather[k];
   }
   const network = (site.network || {}) as Record<string, unknown>;
@@ -407,6 +411,7 @@ export async function putConfig(req: Request, env: Env): Promise<Response> {
   const version = prev ? ((JSON.parse(prev) as NavConfigLike).version || 0) + 1 : Date.now();
   const next = { ...config, version };
   await env.KV.put(CONFIG_KEY, JSON.stringify(next));
+  await notifyNavHub(env, { type: "config:updated", payload: { version } });
   return json({ ok: true, version });
 }
 
@@ -582,6 +587,11 @@ export async function ingest(req: Request, env: Env): Promise<Response> {
     if (raw) configVersion = (JSON.parse(raw) as { version?: number }).version || 0;
   } catch { /* ignore */ }
 
+  try {
+    const merged = await buildMergedLatestSnapshot(env);
+    if (merged) await notifyNavHub(env, { type: "snapshot", payload: merged });
+  } catch { /* 广播异常不影响主采集入库 */ }
+
   return json({ ok: true, config_version: configVersion });
 }
 
@@ -594,12 +604,10 @@ interface SourceRow {
 
 const STALE_MS = 120_000;
 
-export async function latest(req: Request, env: Env): Promise<Response> {
-  const { authed } = await requireAdmin(req, env);
-  if (!authed) return err(401, "未登录");
+export async function buildMergedLatestSnapshot(env: Env) {
   const rows = await env.DB.prepare("SELECT source, updated_at, snapshot FROM latest ORDER BY updated_at DESC").all<SourceRow>();
   const list = rows.results || [];
-  if (list.length === 0) return err(404, "尚无数据");
+  if (list.length === 0) return null;
 
   const now = Date.now();
   const sources = list.map((r) => ({
@@ -645,14 +653,32 @@ export async function latest(req: Request, env: Env): Promise<Response> {
     }
   }
 
-  return json({
+  return {
     ts: maxTs,
     devices,
     services,
     alerts,
     sources,
     stale: sources.every((s) => s.stale),
-  });
+  };
+}
+
+export async function latest(req: Request, env: Env): Promise<Response> {
+  const { authed } = await requireAdmin(req, env);
+  if (!authed) return err(401, "未登录");
+  const merged = await buildMergedLatestSnapshot(env);
+  if (!merged) return err(404, "尚无数据");
+  return json(merged);
+}
+
+/* ---------- /api/ws-ticket（MV3 扩展用短期一次性 WS 握手票据） ---------- */
+export async function issueWsTicketHandler(req: Request, env: Env): Promise<Response> {
+  const { authed, username } = await requireAdmin(req, env);
+  if (!authed) return err(401, "未登录");
+  const hub = getNavHub(env);
+  if (!hub) return err(503, "实时通道未启用");
+  const ticket = await hub.issueWsTicket(username || "admin");
+  return json({ ticket });
 }
 
 interface SnapPart {
@@ -743,7 +769,7 @@ export async function history(req: Request, env: Env): Promise<Response> {
   return json({ device, range, bucket_s: b, points, daily: days });
 }
 
-/* ---------- /api/weather（Worker 代理：和风天气优先，Open-Meteo 兜底；国内浏览器直连均不可达） ---------- */
+/* ---------- /api/weather（Worker 代理：和风天气优先，Open-Meteo 兜底；支持 Cloudflare request.cf 边缘地理自动定位） ---------- */
 interface WeatherResp {
   city: string;
   temp: number;
@@ -752,9 +778,62 @@ interface WeatherResp {
   dailyMin: number;
   fetchedAt: number;
   source?: "qweather" | "open-meteo";
+  autoLocated?: boolean;
 }
 
-export async function weather(env: Env, city: string): Promise<Response> {
+interface CfGeo {
+  lat: number;
+  lon: number;
+  city: string;
+}
+
+function extractCfGeo(req?: Request): CfGeo | null {
+  const cf = (req as (Request & { cf?: Record<string, unknown> }) | undefined)?.cf;
+  if (!cf || typeof cf !== "object") return null;
+  const lat = Number(cf.latitude);
+  const lon = Number(cf.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+    return null;
+  }
+  if (lat === 0 && lon === 0) return null;
+  const city =
+    typeof cf.city === "string" && cf.city.trim()
+      ? cf.city.trim()
+      : typeof cf.region === "string"
+        ? cf.region.trim()
+        : "";
+  return { lat, lon, city };
+}
+
+async function localizeAsciiCity(rawCity: string): Promise<string> {
+  const s = rawCity.trim();
+  if (!s || /[^\x00-\x7f]/.test(s)) return s;
+  const cacheKey = `geo-zh:${s.toLowerCase()}`;
+  const cached = await edgeCacheGet<{ name?: string }>(cacheKey);
+  if (cached?.name) return cached.name;
+  try {
+    const geoUrl =
+      "https://geocoding-api.open-meteo.com/v1/search?count=1&language=zh&format=json&name=" +
+      encodeURIComponent(s);
+    const geoRes = await fetch(geoUrl, {
+      headers: { "user-agent": "nav-worker" },
+      signal: AbortSignal.timeout(2500),
+    });
+    if (geoRes.ok) {
+      const geo = (await geoRes.json()) as { results?: { name?: string }[] };
+      const localized = geo.results?.[0]?.name?.trim();
+      if (localized) {
+        await edgeCachePut(cacheKey, { name: localized }, 7 * 86400);
+        return localized;
+      }
+    }
+  } catch {
+    /* 地名本地化失败直接回退英文原名 */
+  }
+  return s;
+}
+
+export async function weather(env: Env, city: string, opts?: { auto?: boolean; req?: Request }): Promise<Response> {
   // 天气 Key 优先从 Worker Secret 读取（不进 KV、不出现在 /api/config 或日志）；
   // 未配置 Secret 时回退 KV config，兼容现有 UI 配置路径。旧配置无 provider → Open-Meteo 兜底。
   let provider: "open-meteo" | "qweather" = "open-meteo";
@@ -776,20 +855,57 @@ export async function weather(env: Env, city: string): Promise<Response> {
     } catch { /* 配置解析失败 → 兜底 */ }
   }
 
-  const cacheKey = `weather:${provider}:${city}`;
-  const cached = await env.KV.get<WeatherResp>(cacheKey, "json");
+  const geo = opts?.auto ? extractCfGeo(opts.req) : null;
+  const cacheKey = geo
+    ? `weather:${provider}:geo:${geo.lat.toFixed(2)},${geo.lon.toFixed(2)}`
+    : `weather:${provider}:${city}`;
+  const cached = await edgeCacheGet<WeatherResp>(cacheKey);
   if (cached) return json(cached);
 
   let out: WeatherResp | null = null;
-  if (provider === "qweather") {
-    out = await fetchQWeather(qhHost, qhKey, city); // 失败时内部返回 null，落到 Open-Meteo
+  if (geo) {
+    if (provider === "qweather") {
+      out = await fetchQWeather(qhHost, qhKey, `${geo.lon.toFixed(2)},${geo.lat.toFixed(2)}`);
+    }
+    if (!out) {
+      const label = (await localizeAsciiCity(geo.city)) || city || "当前位置";
+      out = await fetchOpenMeteoByCoords(geo.lat, geo.lon, label);
+    }
+    if (out) out.autoLocated = true;
+  } else {
+    if (provider === "qweather") {
+      out = await fetchQWeather(qhHost, qhKey, city); // 失败时内部返回 null，落到 Open-Meteo
+    }
+    if (!out) out = await fetchOpenMeteo(city);
   }
-  if (!out) out = await fetchOpenMeteo(city);
   if (!out) return err(502, "天气服务不可用");
 
-  // KV 缓存 30 分钟（免费额度友好 + 多访客共享；expirationTtl 最低 60s）
-  await env.KV.put(cacheKey, JSON.stringify(out), { expirationTtl: 1800 });
+  // 边缘 Cache API 缓存 30 分钟（零 KV 写入配额消耗）
+  await edgeCachePut(cacheKey, out, 1800);
   return json(out);
+}
+
+async function fetchOpenMeteoByCoords(lat: number, lon: number, cityName: string): Promise<WeatherResp | null> {
+  const fcUrl =
+    `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+    "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto";
+  const fcRes = await fetch(fcUrl, { headers: { "user-agent": "nav-worker" } });
+  if (!fcRes.ok) return null;
+  const fc = (await fcRes.json()) as {
+    current?: { temperature_2m: number; weather_code: number };
+    daily?: { temperature_2m_max: number[]; temperature_2m_min: number[] };
+  };
+  if (!fc.current) return null;
+
+  return {
+    city: cityName,
+    temp: Math.round(fc.current.temperature_2m),
+    code: fc.current.weather_code,
+    dailyMax: Math.round(fc.daily?.temperature_2m_max?.[0] ?? fc.current.temperature_2m),
+    dailyMin: Math.round(fc.daily?.temperature_2m_min?.[0] ?? fc.current.temperature_2m),
+    fetchedAt: Date.now(),
+    source: "open-meteo",
+  };
 }
 
 /** Open-Meteo（免密钥）：地理编码 + 当前天气 + 今日高低温 */
@@ -804,27 +920,7 @@ async function fetchOpenMeteo(city: string): Promise<WeatherResp | null> {
   };
   const hit = geo.results?.[0];
   if (!hit) return null;
-
-  const fcUrl =
-    `https://api.open-meteo.com/v1/forecast?latitude=${hit.latitude}&longitude=${hit.longitude}` +
-    "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto";
-  const fcRes = await fetch(fcUrl, { headers: { "user-agent": "nav-worker" } });
-  if (!fcRes.ok) return null;
-  const fc = (await fcRes.json()) as {
-    current?: { temperature_2m: number; weather_code: number };
-    daily?: { temperature_2m_max: number[]; temperature_2m_min: number[] };
-  };
-  if (!fc.current) return null;
-
-  return {
-    city: hit.name || city,
-    temp: Math.round(fc.current.temperature_2m),
-    code: fc.current.weather_code,
-    dailyMax: Math.round(fc.daily?.temperature_2m_max?.[0] ?? fc.current.temperature_2m),
-    dailyMin: Math.round(fc.daily?.temperature_2m_min?.[0] ?? fc.current.temperature_2m),
-    fetchedAt: Date.now(),
-    source: "open-meteo",
-  };
+  return fetchOpenMeteoByCoords(hit.latitude, hit.longitude, hit.name || city);
 }
 
 /** 和风天气 QWeather（专属 API Host + Key）：GeoAPI 城市查询 → 实时 + 3日预报 */
@@ -1037,9 +1133,9 @@ async function fetchHotsearchUpstream(source: HotsearchSource): Promise<Hotsearc
     }));
 }
 
-export async function hotsearch(env: Env, source: HotsearchSource): Promise<Response> {
+export async function hotsearch(_env: Env, source: HotsearchSource): Promise<Response> {
   const cacheKey = `hotsearch:${source}`;
-  const cached = await env.KV.get<HotsearchResp>(cacheKey, "json");
+  const cached = await edgeCacheGet<HotsearchResp>(cacheKey);
   if (cached) return json(cached);
 
   const items = await fetchHotsearchUpstream(source);
@@ -1050,7 +1146,7 @@ export async function hotsearch(env: Env, source: HotsearchSource): Promise<Resp
       fallback: false,
       items,
     };
-    await env.KV.put(cacheKey, JSON.stringify(out), { expirationTtl: 600 });
+    await edgeCachePut(cacheKey, out, 600);
     return json(out);
   }
 
@@ -1133,6 +1229,7 @@ export async function putTodos(req: Request, env: Env): Promise<Response> {
   }
   const updatedAt = Date.now();
   await env.KV.put(KV_TODOS_KEY, JSON.stringify({ todos: cleaned, updatedAt }));
+  await notifyNavHub(env, { type: "todos:updated", payload: { todos: cleaned, updatedAt } });
   return json({ ok: true, todos: cleaned, updatedAt });
 }
 
@@ -1194,6 +1291,10 @@ export async function fetchFavicon(req: Request, env: Env): Promise<Response> {
   if (!host) return err(400, "请输入有效的公网网址或域名（不支持内网地址）");
   const fetchAll = u.searchParams.get("all") === "1";
 
+  const cacheKey = `favicon:${host}:${fetchAll ? "all" : "one"}`;
+  const cached = await edgeCacheGet<Record<string, unknown>>(cacheKey);
+  if (cached) return json(cached);
+
   const bareHost = host.startsWith("www.") ? host.slice(4) : host;
   const candidateSources: { label: string; url: string }[] = [];
   const seenUpstream = new Set<string>();
@@ -1238,13 +1339,15 @@ export async function fetchFavicon(req: Request, env: Env): Promise<Response> {
       results.push(item.value);
     }
     if (results.length > 0) {
-      return json({
+      const payload = {
         ok: true,
         host,
         mime_type: results[0].mime_type,
         dataUrl: results[0].dataUrl,
         candidates: results,
-      });
+      };
+      await edgeCachePut(cacheKey, payload, 86400);
+      return json(payload);
     }
     return err(404, `未能从 ${host} 抓取到图标，请改用纯色图标或本地上传`);
   }
@@ -1253,7 +1356,9 @@ export async function fetchFavicon(req: Request, env: Env): Promise<Response> {
     try {
       const hit = await pullOne(src);
       if (hit) {
-        return json({ ok: true, host, mime_type: hit.mime_type, dataUrl: hit.dataUrl });
+        const payload = { ok: true, host, mime_type: hit.mime_type, dataUrl: hit.dataUrl };
+        await edgeCachePut(cacheKey, payload, 86400);
+        return json(payload);
       }
     } catch {
       /* 尝试下一个图标源 */

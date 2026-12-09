@@ -1,6 +1,7 @@
 /* 快捷便签 WeTab 风格组件（Tiptap v3 双态混合模式）：localStorage (nav:notes) 自动保存 */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { api, apiUrl } from "../api/client";
 import { RichNoteEditor } from "../components/RichNoteEditor";
 import { IconCopy, IconX } from "../components/icons";
 import { stripHtmlToPlainText } from "../lib/modalHelpers";
@@ -18,12 +19,25 @@ function loadNotes(): string {
 }
 
 export function WidgetNotes(_props: WidgetProps) {
-  const { toast } = useStore();
+  const { authed, toast } = useStore();
   const [content, setContent] = useState(() => loadNotes());
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const mountedRef = useRef(false);
   const plainText = useMemo(() => stripHtmlToPlainText(content), [content]);
+
+  const handleUploadNoteImage = authed
+    ? async (file: File): Promise<string | null> => {
+        try {
+          const uploaded = await api.uploadMedia(file, "notes");
+          toast("图片已上传");
+          return apiUrl(uploaded.url);
+        } catch (e) {
+          toast(`图片上传失败：${(e as Error).message}`, true);
+          return null;
+        }
+      }
+    : undefined;
 
   const copyPlainText = async () => {
     if (!plainText) return;
@@ -95,7 +109,7 @@ export function WidgetNotes(_props: WidgetProps) {
           </div>
         </div>
         <div className="notes-editor-slot">
-          <RichNoteEditor value={content} onChange={setContent} mode="compact" />
+          <RichNoteEditor value={content} onChange={setContent} mode="compact" onUploadImage={handleUploadNoteImage} />
         </div>
       </div>
 
@@ -140,7 +154,7 @@ export function WidgetNotes(_props: WidgetProps) {
                 </div>
               </div>
               <div className="notes-modal-body">
-                <RichNoteEditor value={content} onChange={setContent} mode="full" />
+                <RichNoteEditor value={content} onChange={setContent} mode="full" onUploadImage={handleUploadNoteImage} />
               </div>
             </div>
           </div>,

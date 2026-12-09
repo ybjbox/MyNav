@@ -4,7 +4,7 @@ import { Button, ColorPicker, Input, Popconfirm, Segmented, Select, Spin } from 
 import { IconX, IconPlus, IconEdit, IconTrash, IconRefresh, IconUpload, IconCheck, IconSearch, DynIcon, iconKeys } from "./icons";
 import { IconBlock } from "./IconBlock";
 import { IconCropModal } from "./IconCropModal";
-import { api } from "../api/client";
+import { api, uploadDataUrlAsIcon } from "../api/client";
 import { useStore } from "../state/store";
 import { newId } from "../lib/defaultConfig";
 import {
@@ -509,8 +509,13 @@ export function IconLibraryModal(props: {
           src={cropSrc}
           onClose={() => setCropSrc(null)}
           onDone={(dataUrl) => {
-            if (editing) setEditing({ ...editing, icon_content: dataUrl, source: editing.source || "本地上传" });
+            setEditing((prev) => (prev ? { ...prev, icon_content: dataUrl, source: prev.source || "本地上传" } : prev));
             setCropSrc(null);
+            void uploadDataUrlAsIcon(dataUrl).then((stored) => {
+              if (stored !== dataUrl) {
+                setEditing((prev) => (prev && prev.icon_content === dataUrl ? { ...prev, icon_content: stored } : prev));
+              }
+            });
           }}
         />
       )}

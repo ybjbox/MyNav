@@ -1,4 +1,6 @@
-/* 预设壁纸：全部为内联 CSS 渐变（无外部图片依赖，离线可用） */
+/* 预设壁纸：全部为内联 CSS 渐变（无外部图片依赖，离线可用）；自定义壁纸支持 http(s) 或 R2 /api/media/ */
+import { apiUrl } from "../api/client";
+
 export interface WallpaperPreset {
   id: string;
   name: string;
@@ -63,6 +65,15 @@ export const wallpapers: WallpaperPreset[] = [
   },
 ];
 
+export function isCustomWallpaperUrl(idOrUrl: string | null | undefined): boolean {
+  if (!idOrUrl) return false;
+  return /^https?:\/\//i.test(idOrUrl) || /^\/api\/media\/[a-z0-9/_.-]+$/i.test(idOrUrl);
+}
+
+function resolveWallpaperUrl(idOrUrl: string): string {
+  return idOrUrl.startsWith("/api/") ? apiUrl(idOrUrl) : idOrUrl;
+}
+
 export function wallpaperStyle(idOrUrl: string | null): string {
   if (!idOrUrl || idOrUrl === "none") return "";
   const preset = wallpapers.find((w) => w.id === idOrUrl);
@@ -70,7 +81,9 @@ export function wallpaperStyle(idOrUrl: string | null): string {
     if (preset.id === "grid") return "background-image: " + preset.css + "; background-size: 28px 28px;";
     return "background-image: " + preset.css + ";";
   }
-  if (/^https?:\/\//.test(idOrUrl)) return `background-image: url('${idOrUrl}'); background-size: cover; background-position: center;`;
+  if (isCustomWallpaperUrl(idOrUrl)) {
+    return `background-image: url('${resolveWallpaperUrl(idOrUrl)}'); background-size: cover; background-position: center;`;
+  }
   return "";
 }
 
@@ -79,7 +92,7 @@ export function wallpaperImage(idOrUrl: string | null): string {
   if (!idOrUrl || idOrUrl === "none") return "";
   const preset = wallpapers.find((w) => w.id === idOrUrl);
   if (preset) return preset.css;
-  if (/^https?:\/\//.test(idOrUrl)) return `url('${idOrUrl}')`;
+  if (isCustomWallpaperUrl(idOrUrl)) return `url('${resolveWallpaperUrl(idOrUrl)}')`;
   return "";
 }
 

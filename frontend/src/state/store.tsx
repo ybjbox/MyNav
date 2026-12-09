@@ -16,6 +16,7 @@ import { isLightTopChrome, wallpaperImage, wallpaperTopColor } from "../lib/wall
 import { computeIconCssVars, resolveIconAppearance } from "../lib/iconAppearance";
 import { refreshIconLibraryFromDb } from "../lib/iconLibrary";
 import { clearSwApiCache, countActiveAlerts, shouldTriggerForegroundRecheck, syncAppBadge } from "../lib/pwa";
+import { connectRealtime } from "../lib/realtime";
 import {
   fetchDirectDomesticIp,
   isPrivateHostname,
@@ -122,8 +123,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [directIpHit, setDirectIpHit] = useState(false);
   const [probeHit, setProbeHit] = useState(false);
   const [netDetecting, setNetDetecting] = useState(false);
+  const [wsConnected, setWsConnected] = useState(false);
   const netCheckSeqRef = useRef(0);
   const lastForegroundAtRef = useRef(0);
+  const latestConfigVerRef = useRef<number>(config.version || 0);
 
   const setNetworkPref = useCallback((pref: NetworkPreference) => {
     setNetworkPrefState(pref);
@@ -247,6 +250,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       setAuthed(r.authenticated);
       if (r.config) {
         const merged = mergeNavConfig(r.config);
+        latestConfigVerRef.current = merged.version || 0;
         setConfig(merged);
         saveBootConfig({ config: merged, authenticated: r.authenticated });
       } else {
@@ -436,9 +440,38 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!authed) return;
     refreshLatest();
-    const t = window.setInterval(refreshLatest, 30000);
+    const intervalMs = wsConnected ? 60_000 : 30_000;
+    const t = window.setInterval(refreshLatest, intervalMs);
     return () => window.clearInterval(t);
-  }, [authed, refreshLatest]);
+  }, [authed, wsConnected, refreshLatest]);
+
+  // Durable Object WebSocket 实时通道：秒级推送监控快照、云端待办与配置热更新
+  useEffect(() => {
+    if (!authed) {
+      setWsConnected(false);
+      return;
+    }
+    const conn = connectRealtime({
+      onStatusChange: setWsConnected,
+      onEvent: (ev) => {
+        if (ev.type === "snapshot" && ev.payload && typeof ev.payload === "object") {
+          const snap = ev.payload as Snapshot & { stale?: boolean };
+          setSnapshot(snap);
+          setDemoMode(false);
+          setCollectorConfigured(true);
+          saveBootMonitorSnapshot(snap);
+        } else if (ev.type === "todos:updated" && ev.payload) {
+          window.dispatchEvent(new CustomEvent("nav:todos-updated", { detail: ev.payload }));
+        } else if (ev.type === "config:updated" && ev.payload && typeof ev.payload === "object") {
+          const nextVer = Number((ev.payload as { version?: number }).version || 0);
+          if (nextVer > latestConfigVerRef.current) {
+            void loadConfig();
+          }
+        }
+      },
+    });
+    return () => conn.dispose();
+  }, [authed, loadConfig]);
 
   // 同步 PWA 桌面图标数字角标（未恢复告警数 + 失联采集源数）
   useEffect(() => {
@@ -518,6 +551,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const saveConfig = useCallback(async (next: NavConfig) => {
     const r = await api.putConfig(next);
     const saved = { ...next, version: r.version };
+    latestConfigVerRef.current = r.version;
     setConfig(saved);
     setConfigIsDefault(false);
     saveBootConfig({ config: saved, authenticated: true, inLanHint });

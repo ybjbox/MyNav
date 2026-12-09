@@ -1,5 +1,6 @@
 /* 图标块：支持纯色文字图标、自定义图片/DataURL、自维护 D1 图标库、内置基础图形与首字母回退 */
 import React, { useEffect, useState } from "react";
+import { apiUrl } from "../api/client";
 import { ICON_LIB_EVENT, getIconBySlug, matchIconEntry } from "../lib/iconLibrary";
 import { contrastTextColor, parseSolidIcon, resolveSolidDisplayText, solidTextSizeRatio } from "../lib/iconStyle";
 import { DynIcon } from "./icons";
@@ -57,7 +58,7 @@ export const IconBlock = React.memo(function IconBlock(props: {
     return (
       <span className={`${cls} ico-site`.trim()}>
         <img
-          src={icon}
+          src={icon.startsWith("/api/") ? apiUrl(icon) : icon}
           alt=""
           loading="lazy"
           decoding="async"
@@ -83,7 +84,7 @@ export const IconBlock = React.memo(function IconBlock(props: {
       return (
         <span className={`${cls} ico-site`.trim()}>
           <img
-            src={content}
+            src={content.startsWith("/api/") ? apiUrl(content) : content}
             alt=""
             loading="lazy"
             decoding="async"

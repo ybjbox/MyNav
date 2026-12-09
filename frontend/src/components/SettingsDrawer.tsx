@@ -54,7 +54,7 @@ import {
   type SettingsDirtyTab,
 } from "../lib/settingsValidation";
 import { useStore } from "../state/store";
-import { api } from "../api/client";
+import { api, apiUrl } from "../api/client";
 import { AI_FALLBACK_MODELS, formatAiModelOption, resolveActiveModelId, type AiModelInfo, type AiUsageInfo } from "../lib/aiModels";
 import { describeNetworkSource, type NetworkPreference } from "../lib/networkMode";
 import { getServiceWorkerRegistration, isIosDevice, isStandalonePwa, isWebPushSupported, urlBase64ToUint8Array } from "../lib/pwa";
@@ -309,6 +309,13 @@ export function SettingsDrawer(props: {
   const [savingConfig, setSavingConfig] = useState(false);
   const [accBusy, setAccBusy] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [r2Wallpapers, setR2Wallpapers] = useState<{ key: string; url: string; size: number; uploaded: number }[]>([]);
+  const [wpUploading, setWpUploading] = useState(false);
+  const [r2Backups, setR2Backups] = useState<{ key: string; name: string; size: number; uploaded: number; trigger: "auto" | "manual" }[]>([]);
+  const [backupsLoading, setBackupsLoading] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [restoringKey, setRestoringKey] = useState<string | null>(null);
+  const wpFileRef = useRef<HTMLInputElement>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
@@ -412,6 +419,34 @@ export function SettingsDrawer(props: {
     if (!props.open || !authed || tab !== "account") return;
     let cancelled = false;
     void loadMsStatus(() => cancelled);
+    return () => { cancelled = true; };
+  }, [props.open, authed, tab]);
+
+  useEffect(() => {
+    if (!props.open || !authed || tab !== "appearance") return;
+    let cancelled = false;
+    api.listMedia("wallpapers")
+      .then((r) => { if (!cancelled && r.available) setR2Wallpapers(r.items); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [props.open, authed, tab]);
+
+  const loadR2Backups = async (isCancelled?: () => boolean) => {
+    setBackupsLoading(true);
+    try {
+      const r = await api.listBackups();
+      if (!isCancelled?.() && r.available) setR2Backups(r.items);
+    } catch {
+      /* 忽略 R2 列表读取异常 */
+    } finally {
+      if (!isCancelled?.()) setBackupsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!props.open || !authed || tab !== "data") return;
+    let cancelled = false;
+    void loadR2Backups(() => cancelled);
     return () => { cancelled = true; };
   }, [props.open, authed, tab]);
 
@@ -866,10 +901,11 @@ export function SettingsDrawer(props: {
   };
 
   const activeNav = NAV_ITEMS.find((n) => n.id === tab);
-  const customWallpaperVal = /^https?:|^\S+\.\S+/.test(draft.site.wallpaper || "") && !wallpapers.some((w) => w.id === draft.site.wallpaper)
+  const isR2Wallpaper = /^\/api\/media\/[a-z0-9/_.-]+$/i.test(draft.site.wallpaper || "");
+  const customWallpaperVal = !wallpapers.some((w) => w.id === draft.site.wallpaper) && (/^https?:|^\S+\.\S+/.test(draft.site.wallpaper || "") || isR2Wallpaper)
     ? (draft.site.wallpaper || "")
     : "";
-  const customWallpaperErr = customWallpaperVal && !isValidHttpUrl(customWallpaperVal) ? "请输入以 http:// 或 https:// 开头的有效图片地址" : null;
+  const customWallpaperErr = customWallpaperVal && !isR2Wallpaper && !isValidHttpUrl(customWallpaperVal) ? "请输入以 http:// 或 https:// 开头的有效图片地址" : null;
   const probeUrlVal = (draft.site.network?.probeUrl || "").trim();
   const probeUrlErr = probeUrlVal && !isValidHttpUrl(probeUrlVal) ? "探针地址需以 http:// 或 https:// 开头" : null;
   const newEngineUrlErr = newEngineUrl.trim() ? validateSearchEngineUrl(newEngineUrl) : null;
@@ -1033,6 +1069,101 @@ export function SettingsDrawer(props: {
                         style={{ marginTop: 10 }}
                       />
                       {customWallpaperErr && <div className="settings-field-err" style={{ marginTop: 4 }}>{customWallpaperErr}</div>}
+                      {authed && (
+                        <div style={{ marginTop: 10 }}>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                            <span style={{ fontSize: 12, color: "var(--panel-muted)" }}>R2 图床壁纸（支持 PNG / JPG / WebP / AVIF，≤ 8MB）</span>
+                            <input
+                              ref={wpFileRef}
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
+                              style={{ display: "none" }}
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = "";
+                                if (!file) return;
+                                if (file.size > 8 * 1024 * 1024) {
+                                  toast("壁纸文件不能超过 8MB", true);
+                                  return;
+                                }
+                                setWpUploading(true);
+                                try {
+                                  const res = await api.uploadMedia(file, "wallpapers");
+                                  setR2Wallpapers((prev) => [{ key: res.key, url: res.url, size: res.size, uploaded: Date.now() }, ...prev]);
+                                  patchSite({ wallpaper: res.url });
+                                  toast("壁纸已上传至 R2 并设为当前预览");
+                                } catch (ex) {
+                                  toast(`壁纸上传失败：${(ex as Error).message}`, true);
+                                } finally {
+                                  setWpUploading(false);
+                                }
+                              }}
+                            />
+                            <Button size="small" loading={wpUploading} icon={<IconUpload size={12} />} onClick={() => wpFileRef.current?.click()}>
+                              上传本地壁纸
+                            </Button>
+                          </div>
+                          {r2Wallpapers.length > 0 && (
+                            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                              {r2Wallpapers.map((item) => {
+                                const active = draft.site.wallpaper === item.url;
+                                return (
+                                  <div key={item.key} style={{ position: "relative" }}>
+                                    <button
+                                      type="button"
+                                      className={`wp${active ? " on" : ""}`}
+                                      style={{
+                                        width: 78,
+                                        height: 48,
+                                        backgroundImage: `url('${apiUrl(item.url)}')`,
+                                        backgroundSize: "cover",
+                                        backgroundPosition: "center",
+                                      }}
+                                      title={item.key}
+                                      aria-label={`使用已上传壁纸 ${item.key}`}
+                                      onClick={() => patchSite({ wallpaper: item.url })}
+                                    />
+                                    <button
+                                      type="button"
+                                      title="删除该壁纸"
+                                      aria-label={`删除壁纸 ${item.key}`}
+                                      onClick={async (ev) => {
+                                        ev.stopPropagation();
+                                        try {
+                                          await api.deleteMedia(item.key);
+                                          setR2Wallpapers((prev) => prev.filter((x) => x.key !== item.key));
+                                          if (draft.site.wallpaper === item.url) patchSite({ wallpaper: null });
+                                          toast("已删除 R2 壁纸");
+                                        } catch (ex) {
+                                          toast(`删除失败：${(ex as Error).message}`, true);
+                                        }
+                                      }}
+                                      style={{
+                                        position: "absolute",
+                                        top: -5,
+                                        right: -5,
+                                        width: 18,
+                                        height: 18,
+                                        borderRadius: "50%",
+                                        border: "1px solid rgba(255,255,255,0.28)",
+                                        background: "rgba(15,23,42,0.85)",
+                                        color: "#fff",
+                                        fontSize: 11,
+                                        lineHeight: 1,
+                                        display: "grid",
+                                        placeItems: "center",
+                                        cursor: "pointer",
+                                      }}
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div className="settings-row">
                       <div>
@@ -1064,11 +1195,25 @@ export function SettingsDrawer(props: {
                       </div>
                       {draft.site.weather.enabled && (
                         <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "6px 10px", borderRadius: 10, background: "var(--panel-soft, rgba(127,127,127,0.06))" }}>
+                            <div>
+                              <div style={{ fontSize: 13, fontWeight: 500, color: "var(--panel-fg)" }}>自动定位当前城市</div>
+                              <div style={{ fontSize: 11.5, color: "var(--panel-muted)", marginTop: 2 }}>
+                                根据 Cloudflare 边缘节点 IP 坐标自动识别（无需浏览器定位权限）；若走海外代理建议关闭
+                              </div>
+                            </div>
+                            <Switch
+                              size="small"
+                              aria-label="自动定位当前城市"
+                              checked={Boolean(draft.site.weather.autoLocate)}
+                              onChange={(checked) => patchSite({ weather: { ...draft.site.weather, autoLocate: checked } })}
+                            />
+                          </div>
                           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                             <Input
                               value={draft.site.weather.city}
                               onChange={(e) => patchSite({ weather: { ...draft.site.weather, city: e.target.value } })}
-                              placeholder="城市名（如：南宁）"
+                              placeholder={draft.site.weather.autoLocate ? "兜底城市名（如：南宁）" : "城市名（如：南宁）"}
                               style={{ flex: 1, minWidth: 140 }}
                             />
                             <Select
@@ -2214,6 +2359,118 @@ export function SettingsDrawer(props: {
                       <Button size="small" type="primary" onClick={() => setTab("account")}>去登录</Button>
                     </div>
                   )}
+                  {authed && (
+                    <div className="settings-card">
+                      <div className="settings-row">
+                        <div>
+                          <label>R2 云端备份</label>
+                          <div className="sr-desc">每日 04:40 自动备份配置、待办与自定义图标库至 Cloudflare R2（保留 30 天）</div>
+                        </div>
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <Button size="small" icon={<IconRefresh size={12} />} loading={backupsLoading} onClick={() => void loadR2Backups()}>
+                            刷新
+                          </Button>
+                          <Button
+                            type="primary"
+                            size="small"
+                            icon={<IconUpload size={12} />}
+                            loading={backupBusy}
+                            onClick={async () => {
+                              setBackupBusy(true);
+                              try {
+                                await api.createBackup();
+                                toast("已生成 R2 云端备份");
+                                await loadR2Backups();
+                              } catch (ex) {
+                                toast(`备份失败：${(ex as Error).message}`, true);
+                              } finally {
+                                setBackupBusy(false);
+                              }
+                            }}
+                          >
+                            立即备份
+                          </Button>
+                        </div>
+                      </div>
+                      {r2Backups.length > 0 ? (
+                        <div style={{ padding: "8px 18px 14px", display: "flex", flexDirection: "column", gap: 6, maxHeight: 220, overflowY: "auto" }}>
+                          {r2Backups.map((b) => (
+                            <div
+                              key={b.key}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: 10,
+                                padding: "7px 10px",
+                                borderRadius: 10,
+                                background: "var(--panel-soft, rgba(127,127,127,0.08))",
+                                fontSize: 12.5,
+                              }}
+                            >
+                              <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                                <span
+                                  style={{
+                                    padding: "1px 6px",
+                                    borderRadius: 999,
+                                    fontSize: 11,
+                                    background: b.trigger === "auto" ? "rgba(59,130,246,0.16)" : "rgba(34,197,94,0.16)",
+                                    color: b.trigger === "auto" ? "#60a5fa" : "#22c55e",
+                                  }}
+                                >
+                                  {b.trigger === "auto" ? "自动" : "手动"}
+                                </span>
+                                <span style={{ fontFamily: "var(--font-mono, monospace)", color: "var(--panel-fg)" }}>{b.name}</span>
+                                <span style={{ color: "var(--panel-muted)", fontSize: 11.5 }}>{Math.max(1, Math.round(b.size / 1024))} KB</span>
+                              </div>
+                              <div style={{ display: "flex", gap: 6, flex: "none" }}>
+                                <Popconfirm
+                                  title="恢复该云端备份？"
+                                  description="将覆盖当前站点配置与云端待办清单。"
+                                  okText="确定恢复"
+                                  cancelText="取消"
+                                  onConfirm={async () => {
+                                    setRestoringKey(b.key);
+                                    try {
+                                      await api.restoreBackup(b.key);
+                                      toast("已从 R2 备份恢复配置，正在刷新…");
+                                      window.setTimeout(() => window.location.reload(), 600);
+                                    } catch (ex) {
+                                      toast(`恢复失败：${(ex as Error).message}`, true);
+                                    } finally {
+                                      setRestoringKey(null);
+                                    }
+                                  }}
+                                >
+                                  <Button size="small" loading={restoringKey === b.key}>恢复</Button>
+                                </Popconfirm>
+                                <Button
+                                  size="small"
+                                  danger
+                                  icon={<IconTrash size={12} />}
+                                  aria-label={`删除备份 ${b.name}`}
+                                  onClick={async () => {
+                                    try {
+                                      await api.deleteBackup(b.key);
+                                      setR2Backups((prev) => prev.filter((x) => x.key !== b.key));
+                                      toast("已删除备份");
+                                    } catch (ex) {
+                                      toast(`删除失败：${(ex as Error).message}`, true);
+                                    }
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div style={{ padding: "4px 18px 14px", fontSize: 12, color: "var(--panel-muted)" }}>
+                          {backupsLoading ? "正在读取 R2 备份列表…" : "暂无云端备份，可点击上方「立即备份」生成首份快照"}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="settings-card">
                     <div className="settings-row">
                       <div>

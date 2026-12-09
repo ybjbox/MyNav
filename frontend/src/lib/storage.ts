@@ -88,14 +88,18 @@ export interface WeatherData {
   dailyMin: number;
   fetchedAt: number;
   source?: "qweather" | "open-meteo";
+  autoLocated?: boolean;
+  cacheKey?: string;
 }
 
 const WEATHER_TTL = 30 * 60 * 1000;
 
-export function loadWeatherCache(city: string, provider?: "open-meteo" | "qweather"): WeatherData | null {
+export function loadWeatherCache(cacheKey: string, provider?: "open-meteo" | "qweather"): WeatherData | null {
   try {
     const d = JSON.parse(localStorage.getItem(WEATHER_KEY) || "null") as WeatherData | null;
-    if (!d || d.city !== city || Date.now() - d.fetchedAt >= WEATHER_TTL) return null;
+    if (!d || Date.now() - d.fetchedAt >= WEATHER_TTL) return null;
+    const hitKey = d.cacheKey ?? d.city;
+    if (hitKey !== cacheKey) return null;
     if (provider && d.source && d.source !== provider) return null;
     return d;
   } catch { /* 忽略 */ }

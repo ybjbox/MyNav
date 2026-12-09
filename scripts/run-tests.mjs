@@ -23,18 +23,35 @@ if (testFiles.length === 0) {
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mynav-tests-"));
 let exitCode = 1;
 
+const cfWorkersShimPlugin = {
+  name: "cf-workers-test-shim",
+  setup(build) {
+    build.onResolve({ filter: /^cloudflare:workers$/ }, () => ({
+      path: "cloudflare:workers",
+      namespace: "cf-shim",
+    }));
+    build.onLoad({ filter: /.*/, namespace: "cf-shim" }, () => ({
+      contents: `export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }`,
+      loader: "js",
+    }));
+  },
+};
+
 try {
-  const compiled = testFiles.map((file) => {
-    const outFile = path.join(tmpDir, file.replace(/\.ts$/, ".mjs"));
-    esbuild.buildSync({
-      entryPoints: [path.join(scriptsDir, file)],
-      bundle: true,
-      platform: "node",
-      format: "esm",
-      outfile: outFile,
-    });
-    return outFile;
-  });
+  const compiled = await Promise.all(
+    testFiles.map(async (file) => {
+      const outFile = path.join(tmpDir, file.replace(/\.ts$/, ".mjs"));
+      await esbuild.build({
+        entryPoints: [path.join(scriptsDir, file)],
+        bundle: true,
+        platform: "node",
+        format: "esm",
+        outfile: outFile,
+        plugins: [cfWorkersShimPlugin],
+      });
+      return outFile;
+    }),
+  );
 
   const res = spawnSync(process.execPath, ["--test", ...compiled], {
     stdio: "inherit",
