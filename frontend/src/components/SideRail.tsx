@@ -2,7 +2,7 @@
  * 点击分类直接切换当前视图（主页 / 分组），底部为告警与设置。 */
 import { useEffect, useRef, useState } from "react";
 import {
-  IconBell, IconBox, IconFolder, IconGlobe, IconGrid, IconLayers,
+  IconBell, IconBox, IconEdit, IconFolder, IconGlobe, IconGrid, IconLayers,
   IconPlus, IconServer, IconSliders, IconStar, IconX,
 } from "./icons";
 import type { Group } from "../types";
@@ -31,8 +31,10 @@ export function SideRail(props: {
   showNetworkToggle?: boolean;
   effectiveNet?: "lan" | "wan";
   networkPref?: "auto" | "lan" | "wan";
+  netDetecting?: boolean;
   netSourceLabel?: string;
   onToggleNetwork?: () => void;
+  onToggleEdit?: () => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollEdge, setScrollEdge] = useState<{ left: boolean; right: boolean }>({ left: false, right: false });
@@ -151,14 +153,17 @@ export function SideRail(props: {
           {props.showNetworkToggle && props.onToggleNetwork && (
             <button
               type="button"
-              className={`railitem rail-net${isLan ? " is-lan" : " is-wan"}${isManual ? " is-manual" : ""}`}
+              className={`railitem rail-net${isLan ? " is-lan" : " is-wan"}${isManual ? " is-manual" : ""}${props.netDetecting ? " is-detecting" : ""}`}
               title={netTitle}
               aria-label={netTitle}
-              onClick={() => runAndClose(props.onToggleNetwork!)}
+              onClick={props.onToggleNetwork}
             >
               {isLan ? <IconServer size={18} /> : <IconGlobe size={18} />}
-              <span className="rail-label">{isLan ? "内网" : "外网"}</span>
-              <span className={`rail-net-dot${isLan ? " is-lan" : " is-wan"}`} aria-hidden="true" />
+              <span className="rail-label">{props.netDetecting ? "检测中" : isLan ? "内网" : "外网"}</span>
+              <span
+                className={`rail-net-dot${props.netDetecting ? " is-detecting" : isLan ? " is-lan" : " is-wan"}`}
+                aria-hidden="true"
+              />
             </button>
           )}
 
@@ -173,6 +178,20 @@ export function SideRail(props: {
               <IconBell size={18} />
               <span className="rail-label">告警</span>
               {(props.activeAlerts || 0) > 0 && <span className="rail-badge">{props.activeAlerts}</span>}
+            </button>
+          )}
+
+          {props.onToggleEdit && (
+            <button
+              type="button"
+              className={`railitem${props.admin ? " on" : ""}`}
+              title={props.admin ? "退出编辑模式" : "进入编辑模式"}
+              aria-label={props.admin ? "退出编辑模式" : "进入编辑模式"}
+              aria-pressed={props.admin}
+              onClick={() => runAndClose(props.onToggleEdit!)}
+            >
+              <IconEdit size={18} />
+              <span className="rail-label">{props.admin ? "完成" : "编辑"}</span>
             </button>
           )}
 
@@ -191,6 +210,12 @@ export function SideRail(props: {
           onClick={() => setMobileOpen((v) => !v)}
         >
           {mobileOpen ? <IconX size={19} /> : <IconGrid size={19} />}
+          {!mobileOpen && props.showNetworkToggle && (
+            <span
+              className={`siderail-fab-net${props.netDetecting ? " is-detecting" : isLan ? " is-lan" : " is-wan"}`}
+              aria-hidden="true"
+            />
+          )}
           {!mobileOpen && (props.activeAlerts || 0) > 0 && (
             <span className="rail-badge">{props.activeAlerts}</span>
           )}

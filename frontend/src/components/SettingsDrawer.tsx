@@ -61,6 +61,7 @@ import { getServiceWorkerRegistration, isIosDevice, isStandalonePwa, isWebPushSu
 import { WidgetStoreModal } from "../widgets/WidgetStoreModal";
 import { IconLibraryModal } from "./IconLibraryModal";
 import { IconBlock } from "./IconBlock";
+import { defaultEngineBadge } from "./Hero";
 import type { NavConfig, SearchEngine, WidgetInstance, WidgetSize, WidgetType } from "../types";
 
 export type SettingsTab = "appearance" | "iconStyle" | "search" | "widgets" | "icons" | "monitor" | "ai" | "data" | "account";
@@ -106,6 +107,57 @@ const NAV_ITEMS: { id: SettingsTab; label: string; icon: typeof IconSun; authOnl
   { id: "account", label: "账户安全", icon: IconShield },
 ];
 
+function EngineIconPickerThumb(props: {
+  eng: { id?: string; name: string; url?: string; icon?: string };
+  onPick?: () => void;
+  onClear?: () => void;
+  readonly?: boolean;
+}) {
+  const { eng, onPick, onClear, readonly } = props;
+  const customIcon = eng.icon?.trim();
+  const badge = defaultEngineBadge(eng);
+  const content = customIcon ? (
+    <IconBlock
+      name={eng.name || "引擎"}
+      url={eng.url}
+      icon={customIcon}
+      size={16}
+      className="engine-dot engine-dot-ico"
+    />
+  ) : (
+    <span className="engine-dot" style={{ background: badge.bg }}>{badge.letter}</span>
+  );
+
+  if (readonly) {
+    return <span className="engine-ico-btn is-readonly">{content}</span>;
+  }
+
+  return (
+    <div className="engine-ico-wrap">
+      <button
+        type="button"
+        className="engine-ico-btn"
+        title={customIcon ? "更换搜索引擎图标（来自图标库）" : "从图标库选择图标"}
+        aria-label={`选择 ${eng.name || "搜索引擎"} 的图标`}
+        onClick={onPick}
+      >
+        {content}
+      </button>
+      {customIcon && onClear && (
+        <button
+          type="button"
+          className="engine-ico-clear"
+          title="恢复默认字母图标"
+          aria-label={`恢复 ${eng.name || "搜索引擎"} 默认图标`}
+          onClick={onClear}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  );
+}
+
 function SortableEngineRow(props: {
   eng: SearchEngine;
   isDef: boolean;
@@ -113,6 +165,8 @@ function SortableEngineRow(props: {
   isLast: boolean;
   canDelete: boolean;
   onUpdate: (patch: Partial<SearchEngine>) => void;
+  onPickIcon: () => void;
+  onClearIcon: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
   onSetDefault: () => void;
@@ -145,6 +199,7 @@ function SortableEngineRow(props: {
         >
           <IconGrip size={15} />
         </span>
+        <EngineIconPickerThumb eng={eng} onPick={props.onPickIcon} onClear={props.onClearIcon} />
         <Input
           value={eng.name}
           status={!eng.name.trim() ? "error" : undefined}
@@ -248,6 +303,8 @@ export function SettingsDrawer(props: {
 
   const [newEngineName, setNewEngineName] = useState("");
   const [newEngineUrl, setNewEngineUrl] = useState("");
+  const [newEngineIcon, setNewEngineIcon] = useState("");
+  const [engineIconPickerTarget, setEngineIconPickerTarget] = useState<string | "new" | null>(null);
   const [activeEngineId, setActiveEngineId] = useState<string | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
   const [accBusy, setAccBusy] = useState(false);
@@ -593,7 +650,15 @@ export function SettingsDrawer(props: {
 
   const doSave = async (): Promise<boolean> => {
     const engines = draft.search.engines
-      .map((e) => ({ id: e.id.trim(), name: e.name.trim(), url: e.url.trim() }))
+      .map((e) => {
+        const icon = e.icon?.trim();
+        return {
+          id: e.id.trim(),
+          name: e.name.trim(),
+          url: e.url.trim(),
+          ...(icon ? { icon } : {}),
+        };
+      })
       .filter((e) => e.name && e.url);
     if (engines.length === 0) {
       toast("至少保留一个搜索引擎", true);
@@ -670,9 +735,10 @@ export function SettingsDrawer(props: {
     });
   };
 
-  const addEngine = (name: string, url: string, id?: string) => {
+  const addEngine = (name: string, url: string, id?: string, icon?: string) => {
     const n = name.trim();
     const u = url.trim();
+    const ic = icon?.trim() || "";
     if (!n || !u) {
       toast("请填写搜索引擎名称和搜索地址", true);
       return;
@@ -686,11 +752,15 @@ export function SettingsDrawer(props: {
       if (d.search.engines.some((e) => e.id === eid)) return d;
       return {
         ...d,
-        search: { ...d.search, engines: [...d.search.engines, { id: eid, name: n, url: u }] },
+        search: {
+          ...d.search,
+          engines: [...d.search.engines, { id: eid, name: n, url: u, ...(ic ? { icon: ic } : {}) }],
+        },
       };
     });
     setNewEngineName("");
     setNewEngineUrl("");
+    setNewEngineIcon("");
   };
 
   const reorderEngine = (fromIdx: number, toIdx: number) => {
@@ -1454,6 +1524,8 @@ export function SettingsDrawer(props: {
                             isLast={idx === draft.search.engines.length - 1}
                             canDelete={draft.search.engines.length > 1}
                             onUpdate={(patch) => updateEngine(eng.id, patch)}
+                            onPickIcon={() => setEngineIconPickerTarget(eng.id)}
+                            onClearIcon={() => updateEngine(eng.id, { icon: undefined })}
                             onMoveUp={() => reorderEngine(idx, idx - 1)}
                             onMoveDown={() => reorderEngine(idx, idx + 1)}
                             onSetDefault={() => setDraft((d) => ({ ...d, search: { ...d.search, default: eng.id } }))}
@@ -1482,6 +1554,7 @@ export function SettingsDrawer(props: {
                                 <span style={{ display: "inline-flex", color: "var(--accent)", flexShrink: 0 }}>
                                   <IconGrip size={15} />
                                 </span>
+                                <EngineIconPickerThumb eng={eng} readonly />
                                 <Input value={eng.name} readOnly style={{ width: 96, flexShrink: 0 }} />
                                 <Input value={eng.url} readOnly style={{ flex: 1, minWidth: 160 }} />
                               </div>
@@ -1500,8 +1573,13 @@ export function SettingsDrawer(props: {
                     </DndContext>
 
                     <div className="settings-block" style={{ borderTop: "1px solid rgba(16,26,36,0.06)" }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 600, color: "#475569" }}>添加自定义引擎</div>
-                      <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 600, color: "#475569" }}>添加自定义引擎（点击左侧图标可从图标库选取）</div>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                        <EngineIconPickerThumb
+                          eng={{ name: newEngineName || "新", url: newEngineUrl, icon: newEngineIcon }}
+                          onPick={() => setEngineIconPickerTarget("new")}
+                          onClear={() => setNewEngineIcon("")}
+                        />
                         <Input
                           value={newEngineName}
                           onChange={(e) => setNewEngineName(e.target.value)}
@@ -1519,7 +1597,7 @@ export function SettingsDrawer(props: {
                             onKeyDown={(e) => {
                               if (e.key === "Enter") {
                                 e.preventDefault();
-                                addEngine(newEngineName, newEngineUrl);
+                                addEngine(newEngineName, newEngineUrl, undefined, newEngineIcon);
                               }
                             }}
                           />
@@ -1528,7 +1606,7 @@ export function SettingsDrawer(props: {
                         <Button
                           type="primary"
                           icon={<IconPlus size={14} />}
-                          onClick={() => addEngine(newEngineName, newEngineUrl)}
+                          onClick={() => addEngine(newEngineName, newEngineUrl, undefined, newEngineIcon)}
                         >
                           添加
                         </Button>
@@ -2541,6 +2619,20 @@ export function SettingsDrawer(props: {
           </div>
         </div>
       </div>
+      {engineIconPickerTarget !== null && (
+        <IconLibraryModal
+          onClose={() => setEngineIconPickerTarget(null)}
+          onPick={(entry) => {
+            const val = `brand:${entry.slug}`;
+            if (engineIconPickerTarget === "new") {
+              setNewEngineIcon(val);
+            } else {
+              updateEngine(engineIconPickerTarget, { icon: val });
+            }
+            setEngineIconPickerTarget(null);
+          }}
+        />
+      )}
     </div>
   );
 }

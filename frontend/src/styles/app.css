@@ -489,6 +489,22 @@ html[data-theme="light"].wallpaper-light .date {
   display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none;
   font-family: var(--font-ui);
 }
+.engine-dot.engine-dot-ico {
+  border-radius: 6px;
+  background: transparent;
+  overflow: hidden;
+  padding: 0;
+}
+.engine-dot.engine-dot-ico img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.engine-dot.engine-dot-ico .ico-svg {
+  width: 15px;
+  height: 15px;
+}
 .engine-pop {
   position: absolute; top: calc(100% + 10px); left: 0; z-index: 25;
   min-width: 156px; padding: 6px; border-radius: var(--r-md);
@@ -1415,6 +1431,58 @@ html[data-theme="light"].wallpaper-light .card .name { color: var(--fg); text-sh
 .engine-grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; color: var(--accent); }
 .engine-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .engine-default-btn { min-width: 72px; }
+.engine-ico-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.engine-ico-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #f8fafc;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+.engine-ico-btn:hover {
+  border-color: var(--accent);
+  background: #ffffff;
+}
+.engine-ico-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.engine-ico-btn.is-readonly {
+  cursor: default;
+  pointer-events: none;
+}
+.engine-ico-clear {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #ffffff;
+  color: #475569;
+  font-size: 11px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.14);
+}
+.engine-ico-clear:hover {
+  background: #ef4444;
+  border-color: #ef4444;
+  color: #ffffff;
+}
 .ai-model-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -5825,6 +5893,22 @@ html.has-wallpaper .siderail-inner { background: rgba(18, 22, 30, 0.78); border-
   .siderail-fab:active { transform: scale(0.94); }
   .siderail-fab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .siderail-fab .rail-badge { top: -3px; right: -3px; }
+  .siderail-fab-net {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px rgba(18, 22, 30, 0.9);
+  }
+  .siderail-fab-net.is-lan { background: #22c55e; }
+  .siderail-fab-net.is-wan { background: #60a5fa; }
+  .siderail-fab-net.is-detecting { background: #f59e0b; }
+  html[data-theme="light"]:not(.has-wallpaper) .siderail-fab-net,
+  html[data-theme="light"].wallpaper-light .siderail-fab-net {
+    box-shadow: 0 0 0 2px #ffffff;
+  }
   html[data-theme="light"]:not(.has-wallpaper) .siderail-fab,
   html[data-theme="light"].wallpaper-light .siderail-fab {
     background: rgba(255, 255, 255, 0.92);
@@ -6055,6 +6139,9 @@ html.has-wallpaper .siderail-inner { background: rgba(18, 22, 30, 0.78); border-
 }
 .rail-net-dot.is-wan {
   background: #60a5fa;
+}
+.rail-net-dot.is-detecting {
+  background: #f59e0b;
 }
 .railitem.rail-net.is-manual .rail-net-dot {
   box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85);

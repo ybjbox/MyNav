@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IconChevronDown, IconSearch, IconTrash, IconX } from "./icons";
+import { IconBlock } from "./IconBlock";
 import { useStore } from "../state/store";
 import {
   addSearchHistory,
@@ -12,7 +13,7 @@ import {
 import { nextFocusIndex, resolveSearchAction } from "../lib/navInteraction";
 import type { Group, SearchEngine, ServiceItem } from "../types";
 
-const ENGINE_BADGE: Record<string, { letter: string; bg: string }> = {
+export const ENGINE_BADGE: Record<string, { letter: string; bg: string }> = {
   google: { letter: "G", bg: "#4285f4" },
   bing: { letter: "b", bg: "#00809d" },
   baidu: { letter: "百", bg: "#2932e1" },
@@ -23,6 +24,31 @@ const ENGINE_BADGE: Record<string, { letter: string; bg: string }> = {
   perplexity: { letter: "P", bg: "#20808d" },
   metaso: { letter: "秘", bg: "#6366f1" },
 };
+
+export function defaultEngineBadge(eng: { id?: string; name?: string } | null | undefined): { letter: string; bg: string } {
+  if (!eng) return { letter: "S", bg: "var(--accent)" };
+  return ENGINE_BADGE[eng.id || ""] || {
+    letter: (eng.name || "S").trim().slice(0, 1).toUpperCase() || "S",
+    bg: "var(--accent)",
+  };
+}
+
+function EngineIcon({ engine }: { engine: SearchEngine | null }) {
+  const customIcon = engine?.icon?.trim();
+  if (customIcon) {
+    return (
+      <IconBlock
+        name={engine?.name || ""}
+        url={engine?.url}
+        icon={customIcon}
+        size={15}
+        className="engine-dot engine-dot-ico"
+      />
+    );
+  }
+  const badge = defaultEngineBadge(engine);
+  return <span className="engine-dot" style={{ background: badge.bg }}>{badge.letter}</span>;
+}
 
 /** Hero：WeTab 1:1 顶部居中磨砂奶白药丸搜索（支持引擎记忆、键盘导航与统一回车语义） */
 export function Hero(props: {
@@ -137,10 +163,6 @@ export function Hero(props: {
     return () => window.cancelAnimationFrame(raf);
   }, [engineOpen, engines, activeEngine?.id]);
 
-  const badge = activeEngine
-    ? ENGINE_BADGE[activeEngine.id] || { letter: activeEngine.name.slice(0, 1).toUpperCase(), bg: "var(--accent)" }
-    : { letter: "S", bg: "var(--accent)" };
-
   const selectEngine = (id: string) => {
     setEngine(id);
     savePreferredEngine(id);
@@ -227,7 +249,7 @@ export function Hero(props: {
                   });
                 }}
               >
-                <span className="engine-dot" style={{ background: badge.bg }}>{badge.letter}</span>
+                <EngineIcon engine={activeEngine} />
                 <IconChevronDown size={12} className="engine-chev" />
               </button>
               {engineOpen && (
@@ -238,7 +260,6 @@ export function Hero(props: {
                   onKeyDown={handleEnginePopKeyDown}
                 >
                   {engines.map((e, idx) => {
-                    const eb = ENGINE_BADGE[e.id] || { letter: e.name.slice(0, 1).toUpperCase(), bg: "var(--accent)" };
                     const isSelected = e.id === activeEngine?.id;
                     return (
                       <button
@@ -251,7 +272,7 @@ export function Hero(props: {
                         onMouseEnter={() => setEngineFocusIdx(idx)}
                         onClick={() => selectEngine(e.id)}
                       >
-                        <span className="engine-dot" style={{ background: eb.bg }}>{eb.letter}</span>
+                        <EngineIcon engine={e} />
                         <span>{e.name}</span>
                       </button>
                     );

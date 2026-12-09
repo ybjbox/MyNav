@@ -18,7 +18,7 @@ import type { SettingsTab } from "./components/SettingsDrawer";
 import type { GroupDialogState } from "./components/GroupModal";
 import {
   IconGrip, IconPlus, IconEdit, IconCheck, IconActivity, IconExternalLink,
-  IconCopy, IconFolder, IconMore, IconSearch, IconTrash, IconWarn, IconX,
+  IconCopy, IconFolder, IconSearch, IconTrash, IconWarn, IconX,
 } from "./components/icons";
 
 const LazyAntdShell = lazy(() => import("./components/AntdShell"));
@@ -770,44 +770,23 @@ function AppInner() {
           onAlerts={openAlerts}
           onSettings={() => setSettingsTab("appearance")}
           onAdd={addGroup}
+          showNetworkToggle
+          effectiveNet={effectiveNet}
+          networkPref={networkPref}
+          netDetecting={netDetecting}
+          netSourceLabel={netSourceLabel}
+          onToggleNetwork={cycleNetworkMode}
+          onToggleEdit={() => {
+            if (admin && draft) {
+              void finishAdmin();
+            } else if (authed) {
+              setAdmin(true);
+            } else {
+              pendingEditRef.current = true;
+              setLoginOpen(true);
+            }
+          }}
         />
-
-        {!(admin && draft) && (
-          <div className="net-indicator-wrap">
-            <button
-              type="button"
-              className={`net-indicator${isLan ? " is-lan" : " is-wan"}${networkPref !== "auto" ? " is-manual" : ""}${netDetecting ? " is-detecting" : ""}`}
-              onClick={cycleNetworkMode}
-              title={`当前${isLan ? "内网" : "外网"}模式（${netSourceLabel}）· 点击切换网络模式`}
-              aria-label={`当前${isLan ? "内网" : "外网"}模式，${netSourceLabel}，点击切换`}
-            >
-              <span className="net-ind-dot" aria-hidden="true" />
-              <span className="net-ind-label">{netDetecting ? "检测中…" : isLan ? "内网模式" : "外网模式"}</span>
-              <span className="net-ind-mode">{networkPref === "auto" ? "自动" : "手动"}</span>
-            </button>
-          </div>
-        )}
-
-        {!(admin && draft) && (
-          <div className="edit-trigger-zone">
-            <button
-              type="button"
-              className="edit-dots-btn"
-              title="进入编辑模式"
-              aria-label="进入编辑模式"
-              onClick={() => {
-                if (authed) {
-                  setAdmin(true);
-                } else {
-                  pendingEditRef.current = true;
-                  setLoginOpen(true);
-                }
-              }}
-            >
-              <IconMore size={18} />
-            </button>
-          </div>
-        )}
 
         {admin && draft && (
           <div className={`admin-pill${dirty ? " is-dirty" : ""}`} role="region" aria-label="管理模式操作栏">

@@ -27,6 +27,7 @@ export interface SearchEngine {
   id: string;
   name: string;
   url: string; // 含 %s 占位
+  icon?: string; // 可选图标（brand:<slug>、https:// 或 data:image/...）
 }
 
 /* 组件区：widget 实例（布局进 KV 跨设备同步；类型见 widgets/registry.tsx） */

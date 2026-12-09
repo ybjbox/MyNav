@@ -112,3 +112,24 @@ test("mobile browser mode paints wallpaper on html root canvas instead of clippe
   assert.ok(css.includes("var(--wp-bg, var(--bg)) 100%"));
   assert.equal(css.includes("background-attachment: fixed"), false);
 });
+
+test("search engine icons integrate with icon library and edit/network controls live in SideRail", () => {
+  const heroTsx = fs.readFileSync(path.resolve("frontend/src/components/Hero.tsx"), "utf8");
+  const settingsTsx = fs.readFileSync(path.resolve("frontend/src/components/SettingsDrawer.tsx"), "utf8");
+  const appTsx = fs.readFileSync(path.resolve("frontend/src/App.tsx"), "utf8");
+  const railTsx = fs.readFileSync(path.resolve("frontend/src/components/SideRail.tsx"), "utf8");
+  const handlersTs = fs.readFileSync(path.resolve("worker/handlers.ts"), "utf8");
+
+  assert.ok(heroTsx.includes("engine-dot-ico"));
+  assert.ok(heroTsx.includes("<IconBlock"));
+  assert.ok(settingsTsx.includes("setEngineIconPickerTarget"));
+  assert.ok(settingsTsx.includes("...(icon ? { icon } : {})"));
+  assert.ok(handlersTs.includes("eng?.icon"));
+
+  assert.equal(appTsx.includes("net-indicator-wrap"), false);
+  assert.equal(appTsx.includes("edit-trigger-zone"), false);
+  assert.ok(appTsx.includes("showNetworkToggle"));
+  assert.ok(appTsx.includes("onToggleEdit"));
+  assert.ok(railTsx.includes("props.onToggleEdit"));
+  assert.ok(railTsx.includes("siderail-fab-net"));
+});

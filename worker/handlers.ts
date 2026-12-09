@@ -246,10 +246,13 @@ function basicValid(c: NavConfigLike): boolean {
       if (!s || typeof s !== "object" || !validateServiceUrls(s as Record<string, unknown>)) return false;
     }
   }
-  const search = c.search as { engines?: { url?: unknown }[] };
+  const search = c.search as { engines?: { url?: unknown; icon?: unknown }[] };
   if (Array.isArray(search.engines)) {
     for (const eng of search.engines) {
       if (eng?.url && !isSafeHttpUrl(eng.url)) return false;
+      if (typeof eng?.icon === "string" && /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(eng.icon)) {
+        if (!/^(https?:|data:image\/|brand:)/i.test(eng.icon)) return false;
+      }
     }
   }
   const wp = c.site.wallpaper;
