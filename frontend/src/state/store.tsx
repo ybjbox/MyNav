@@ -1,6 +1,6 @@
 /* 全局状态：配置、会话、监控快照、主题应用、Toast */
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api, isUnauthorized } from "../api/client";
+import { api, isExtensionRuntime, isUnauthorized } from "../api/client";
 import {
   clearBootCache,
   loadBootConfig,
@@ -95,6 +95,11 @@ function contrastInk(hex: string): string {
   if (!rgb) return "#ffffff";
   const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
   return lum > 0.62 ? "#0b0f14" : "#ffffff";
+}
+
+function getPageHostname(): string {
+  if (typeof window === "undefined" || isExtensionRuntime()) return "";
+  return window.location.hostname;
 }
 
 export function AppStoreProvider({ children }: { children: React.ReactNode }) {
@@ -332,7 +337,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         setInLanHint(nextHint);
       } catch { /* ignore */ }
 
-      const hostname = typeof window !== "undefined" ? window.location.hostname : "";
+      const hostname = getPageHostname();
       if (autoDetectEnabled && !isPrivateHostname(hostname) && !nextHint && (nextCollectorConfigured || probeUrl)) {
         const res = await runClientFallbackProbe({ canUseDirectIp: nextCollectorConfigured, probeUrl });
         if (seq !== netCheckSeqRef.current) return;
@@ -351,7 +356,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   // 自动识别开启且第 1 层未命中时：优先走国内直连出口校验（兼容代理分流），再回退可选内网探针
   useEffect(() => {
-    const hostname = typeof window !== "undefined" ? window.location.hostname : "";
+    const hostname = getPageHostname();
     if (!ready || networkPref !== "auto" || !autoDetectEnabled || isPrivateHostname(hostname) || inLanHint) {
       setDirectIpHit(false);
       setProbeHit(false);
@@ -392,7 +397,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       resolveNetworkState({
         preference: networkPref,
         autoDetect: autoDetectEnabled,
-        hostname: typeof window !== "undefined" ? window.location.hostname : "",
+        hostname: getPageHostname(),
         inLanHint,
         directIpHit,
         probeHit,

@@ -5,6 +5,7 @@ import {
   ensureUsersTable,
   err,
   hashPassword,
+  isExtensionOrigin,
   json,
   rateLimited,
   requireAdmin,
@@ -45,9 +46,14 @@ export async function login(req: Request, env: Env): Promise<Response> {
   if (!auth.ok || !auth.user) return err(401, "账号或密码错误");
   const token = await signSession(env, auth.user);
   const sec = isHttpsReq(req) ? " Secure;" : "";
-  return json({ ok: true, username: auth.user.username, role: auth.user.role }, 200, {
-    "set-cookie": `${COOKIE}=${token}; HttpOnly;${sec} Path=/; SameSite=Lax; Max-Age=${7 * 86400}`,
-  });
+  const extOrigin = isExtensionOrigin(req.headers.get("origin"));
+  return json(
+    { ok: true, username: auth.user.username, role: auth.user.role, ...(extOrigin ? { token } : {}) },
+    200,
+    {
+      "set-cookie": `${COOKIE}=${token}; HttpOnly;${sec} Path=/; SameSite=Lax; Max-Age=${7 * 86400}`,
+    },
+  );
 }
 
 /* ---------- /api/collector/login（采集器账号密码换取 Bearer JWT） ---------- */

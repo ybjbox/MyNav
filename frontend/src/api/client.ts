@@ -1,11 +1,71 @@
-/* API 客户端：所有请求同源（CF Pages + Functions） */
+/* API 客户端：网页端请求同源；浏览器扩展端自动对接远端 API Base 与 Bearer 令牌 */
+
+const EXT_TOKEN_KEY = "nav.extToken";
+const API_BASE_KEY = "nav.apiBase";
+const DEFAULT_EXT_API_BASE = "https://nav.403333.xyz";
+
+function readBuildEnv(): Record<string, string | undefined> {
+  try {
+    return (import.meta as unknown as { env?: Record<string, string | undefined> }).env || {};
+  } catch {
+    return {};
+  }
+}
+
+export function isExtensionRuntime(): boolean {
+  if (typeof window !== "undefined" && /^(?:chrome-extension|moz-extension|safari-web-extension):$/i.test(window.location?.protocol || "")) {
+    return true;
+  }
+  return readBuildEnv().VITE_EXT_BUILD === "1";
+}
+
+export function getApiBase(): string {
+  if (!isExtensionRuntime()) return "";
+  try {
+    const custom = typeof localStorage !== "undefined" ? (localStorage.getItem(API_BASE_KEY) || "").trim() : "";
+    if (/^https?:\/\//i.test(custom)) return custom.replace(/\/+$/, "");
+  } catch { /* ignore */ }
+  const configured = (readBuildEnv().VITE_API_BASE || DEFAULT_EXT_API_BASE).trim();
+  return (/^https?:\/\//i.test(configured) ? configured : DEFAULT_EXT_API_BASE).replace(/\/+$/, "");
+}
+
+export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  return `${getApiBase()}${normalized}`;
+}
+
+function getExtToken(): string | null {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage.getItem(EXT_TOKEN_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+function setExtToken(token: string): void {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(EXT_TOKEN_KEY, token);
+  } catch { /* ignore */ }
+}
+
+function clearExtToken(): void {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.removeItem(EXT_TOKEN_KEY);
+  } catch { /* ignore */ }
+}
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    credentials: "same-origin",
+  const ext = isExtensionRuntime();
+  const tok = ext ? getExtToken() : null;
+  const baseHeaders: Record<string, string> = { "content-type": "application/json" };
+  if (tok) baseHeaders.authorization = `Bearer ${tok}`;
+  const res = await fetch(apiUrl(path), {
+    credentials: ext ? "omit" : "same-origin",
     ...init,
-    headers: { "content-type": "application/json", ...(init?.headers || {}) },
+    headers: { ...baseHeaders, ...(init?.headers || {}) },
   });
+  if (res.status === 401 && ext) clearExtToken();
   if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -23,9 +83,21 @@ export const api = {
   getConfig: () => req<{ config: import("../types").NavConfig; authenticated: boolean }>("/api/config"),
   putConfig: (config: import("../types").NavConfig) =>
     req<{ ok: true; version: number }>("/api/config", { method: "PUT", body: JSON.stringify({ config }) }),
-  login: (username: string, password: string) =>
-    req<{ ok: true; username: string; role: string }>("/api/login", { method: "POST", body: JSON.stringify({ username, password }) }),
-  logout: () => req<{ ok: true }>("/api/logout", { method: "POST" }),
+  login: async (username: string, password: string) => {
+    const r = await req<{ ok: true; username: string; role: string; token?: string }>("/api/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    });
+    if (r.token && isExtensionRuntime()) setExtToken(r.token);
+    return { ok: r.ok, username: r.username, role: r.role };
+  },
+  logout: async () => {
+    try {
+      return await req<{ ok: true }>("/api/logout", { method: "POST" });
+    } finally {
+      clearExtToken();
+    }
+  },
   updateAccount: (payload: { currentPassword: string; newUsername?: string; newPassword?: string }) =>
     req<{ ok: true; username: string }>("/api/account", { method: "PUT", body: JSON.stringify(payload) }),
   latest: () => req<import("../types").Snapshot & { stale?: boolean }>("/api/latest"),
@@ -171,13 +243,19 @@ export const api = {
     },
     signal?: AbortSignal,
   ): Promise<void> => {
-    const res = await fetch("/api/ai/diagnose", {
+    const ext = isExtensionRuntime();
+    const tok = ext ? getExtToken() : null;
+    const res = await fetch(apiUrl("/api/ai/diagnose"), {
       method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
+      credentials: ext ? "omit" : "same-origin",
+      headers: {
+        "content-type": "application/json",
+        ...(tok ? { authorization: `Bearer ${tok}` } : {}),
+      },
       body: JSON.stringify({ ...payload, stream: true }),
       signal,
     });
+    if (res.status === 401 && ext) clearExtToken();
     const ct = res.headers.get("content-type") || "";
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));

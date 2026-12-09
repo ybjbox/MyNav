@@ -1,6 +1,7 @@
 /* 天气卡片：Meteocons 精致图标 + 大温度 + 状态/城市 + 高低温。
  * 同时支持 Hero 独立卡片与 WeTab 全尺寸自适应 Bento 组件（1×1 / 2×1 / 2×2 / 4×2 / 微缩格）。 */
 import { useEffect, useState } from "react";
+import { apiUrl } from "../api/client";
 import { clearWeatherCache, loadWeatherCache, saveWeatherCache, weatherInfo, type WeatherData } from "../lib/storage";
 import { useStore } from "../state/store";
 import { WeatherIcon } from "./WeatherIcon";
@@ -56,7 +57,7 @@ export function WeatherWidget(props: {
     setFailed(false);
     (async () => {
       try {
-        const r = await fetch(`/api/weather?city=${encodeURIComponent(city.trim())}`, { signal: ac.signal });
+        const r = await fetch(apiUrl(`/api/weather?city=${encodeURIComponent(city.trim())}`), { signal: ac.signal });
         if (!r.ok) throw new Error(`天气接口 ${r.status}`);
         const d = (await r.json()) as WeatherData;
         if (d?.temp === undefined) throw new Error("天气数据缺失");

@@ -24,8 +24,12 @@ export function isIosDevice(): boolean {
   return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
 }
 
+export function isExtensionProtocol(): boolean {
+  return typeof window !== "undefined" && /^(?:chrome-extension|moz-extension|safari-web-extension):$/i.test(window.location?.protocol || "");
+}
+
 export function isWebPushSupported(): boolean {
-  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+  if (isExtensionProtocol() || typeof window === "undefined" || typeof navigator === "undefined") return false;
   return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
 
@@ -42,7 +46,7 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuf
 }
 
 export function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+  if (isExtensionProtocol() || typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
     return Promise.resolve(null);
   }
   if (!swRegistrationPromise) {

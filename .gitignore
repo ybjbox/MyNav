@@ -12,3 +12,7 @@ tmp-test/
 
 # TypeScript 增量编译缓存
 frontend/tsconfig.tsbuildinfo
+
+# MV3 浏览器扩展构建产物
+dist-ext/
+dist-ext-zip/

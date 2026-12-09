@@ -1,5 +1,6 @@
 /* 全网热搜 WeTab 风格组件：纯白卡片 + 平台切换 + 自适应条数与热度值（支持 1×1 / 2×1 / 2×2 / 4×2 双列） */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { apiUrl } from "../api/client";
 import { IconRefresh } from "../components/icons";
 import { formatHotValue } from "../lib/widgetLayout";
 import type { WidgetProps } from "./registry";
@@ -82,7 +83,7 @@ export function WidgetHotSearch({ inst, data }: WidgetProps) {
     setLoading(true);
     setError(false);
     try {
-      const r = await fetch(`/api/hotsearch?source=${src}`, { signal: ac.signal });
+      const r = await fetch(apiUrl(`/api/hotsearch?source=${src}`), { signal: ac.signal });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const d = (await r.json()) as HotResp;
       if (!Array.isArray(d?.items)) throw new Error("数据格式错误");

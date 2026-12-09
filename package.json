@@ -13,6 +13,7 @@
     "lint": "npm --prefix frontend exec -- tsc -p frontend/tsconfig.json --noEmit",
     "test": "node scripts/run-tests.mjs",
     "build:worker": "esbuild worker/entry.ts --bundle --format=esm --platform=neutral --target=es2022 --outfile=worker/entry.bundle.js",
+    "build:ext": "node scripts/build-extension.mjs",
     "build": "npm run build:worker && node -e \"const fs=require('fs'),cp=require('child_process');if(!fs.existsSync('frontend/node_modules/.bin/vite'))cp.execSync('npm --prefix frontend ci --no-audit --no-fund',{stdio:'inherit'})\" && npm --prefix frontend run build"
   },
   "keywords": [],

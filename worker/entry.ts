@@ -1,5 +1,5 @@
 /* NAV Worker 入口：API 路由 + 静态资产（安全头统一注入）+ Cron 定时任务 */
-import { Env, err, json, rateLimited, requireAdmin } from "./_shared";
+import { Env, err, isExtensionOrigin, json, rateLimited, requireAdmin } from "./_shared";
 import * as h from "./handlers";
 import * as msTodo from "./mstodo";
 import * as ai from "./ai";
@@ -20,6 +20,17 @@ function withSecurityHeaders(res: Response): Response {
   if (r.headers.get("content-type")?.includes("text/html")) {
     r.headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
   }
+  return r;
+}
+
+function withExtensionCors(req: Request, res: Response): Response {
+  const origin = req.headers.get("origin");
+  if (!isExtensionOrigin(origin)) return res;
+  const r = new Response(res.body, res);
+  r.headers.set("access-control-allow-origin", origin!.trim());
+  const curVary = r.headers.get("vary");
+  if (!curVary) r.headers.set("vary", "Origin");
+  else if (!curVary.toLowerCase().includes("origin")) r.headers.set("vary", `${curVary}, Origin`);
   return r;
 }
 
@@ -98,17 +109,28 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname.startsWith("/api/")) {
+      if (req.method === "OPTIONS" && isExtensionOrigin(req.headers.get("origin"))) {
+        const preflight = new Response(null, {
+          status: 204,
+          headers: {
+            "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+            "access-control-allow-headers": "content-type, authorization",
+            "access-control-max-age": "86400",
+          },
+        });
+        return withExtensionCors(req, withSecurityHeaders(preflight));
+      }
       const handler = ROUTES[url.pathname]?.[req.method];
-      if (!handler) return err(404, "接口不存在");
+      if (!handler) return withExtensionCors(req, withSecurityHeaders(err(404, "接口不存在")));
       try {
-        const res = withSecurityHeaders(await handler(req, env));
+        const res = withExtensionCors(req, withSecurityHeaders(await handler(req, env)));
         if (!res.headers.has("cache-control")) {
           res.headers.set("cache-control", "no-store");
         }
         return res;
       } catch (e) {
         console.error("api error", url.pathname, e);
-        return err(500, "内部错误");
+        return withExtensionCors(req, withSecurityHeaders(err(500, "内部错误")));
       }
     }
     // 静态资产（SPA 回退由 assets 配置处理）

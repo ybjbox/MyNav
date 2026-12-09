@@ -140,10 +140,19 @@ export function getCookie(req: Request, name: string): string | null {
   return null;
 }
 
+export function isExtensionOrigin(origin: string | null | undefined): boolean {
+  return Boolean(origin && /^(?:chrome-extension|moz-extension|safari-web-extension):\/\/[a-z0-9._-]+$/i.test(origin.trim()));
+}
+
 export async function requireAdmin(req: Request, env: Env): Promise<AuthResult> {
-  const token = getCookie(req, "nav_session");
-  if (!token) return { authed: false };
-  return verifyJwt(env, token, "web");
+  const cookieToken = getCookie(req, "nav_session");
+  if (cookieToken) return verifyJwt(env, cookieToken, "web");
+  const auth = req.headers.get("authorization") || "";
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  if (!m) return { authed: false };
+  const tok = m[1].trim();
+  if (!tok || !tok.includes(".")) return { authed: false };
+  return verifyJwt(env, tok, "web");
 }
 
 function constTimeEqStr(a: string, b: string): boolean {
