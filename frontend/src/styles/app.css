@@ -4571,8 +4571,8 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 
 /* ==================== 极小自由缩放兜底（1×1 微缩方卡 w=1,h=1 约 125×113px / 单行扁条 w>=2,h=1） ==================== */
 @container wcard (max-width: 155px) {
-  .widget-calendar .wcal-banner { padding: 4px 8px; font-size: 10px; justify-content: center; }
-  .widget-calendar .wcal-banner-ym { display: none; }
+  .widget-calendar .wcal-banner { padding: 5px 9px; font-size: 10px; justify-content: space-between; gap: 4px; white-space: nowrap; }
+  .widget-calendar .wcal-banner-ym { display: inline; }
   .widget-calendar .wcal-hero { padding: 4px 6px 8px; gap: 2px; }
   .widget-calendar .wc-day { font-size: 34px; }
   .widget-calendar .wc-lunar { font-size: 10px; }
@@ -4633,14 +4633,15 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-countdown .wcd-unit { font-size: 11px; }
   .widget-countdown .wcd-date { font-size: 10px; width: 100%; text-align: center; }
 
-  .widget-weather { padding: 8px; }
-  .widget-weather .ww-top { flex-direction: column-reverse; justify-content: center; text-align: center; gap: 2px; }
+  .widget-weather { padding: 6px 8px; }
+  .widget-weather .ww-top { flex-direction: column-reverse; justify-content: center; text-align: center; gap: 0; }
   .widget-weather .wc-main { align-items: center; }
-  .widget-weather .wc-temp { font-size: 22px; }
+  .widget-weather .wc-temp { font-size: 23px; }
   .widget-weather .wc-cond,
   .widget-weather .wc-range { display: none; }
-  .widget-weather .wc-ico { width: 32px; height: 32px; }
-  .widget-weather .wc-sub { justify-content: center; font-size: 10px; }
+  .widget-weather .wc-ico-wrap { margin-bottom: -4px; }
+  .widget-weather .wc-ico { width: 54px; height: 54px; }
+  .widget-weather .wc-sub { justify-content: center; font-size: 10.5px; }
 
   .widget-pomodoro { padding: 8px; gap: 4px; }
   .widget-pomodoro .wpm-head { gap: 3px; }
@@ -4714,7 +4715,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-weather .wc-range { display: none; }
   .widget-weather .ww-top { flex-direction: row; justify-content: space-between; gap: 6px; }
   .widget-weather .wc-temp { font-size: 22px; }
-  .widget-weather .wc-ico { width: 36px; height: 36px; }
+  .widget-weather .wc-ico { width: 48px; height: 48px; }
 
   .widget-pomodoro { padding: 6px 12px; flex-direction: row; align-items: center; gap: 8px; }
   .widget-pomodoro .wpm-modes,
@@ -5853,6 +5854,15 @@ html.has-wallpaper .siderail-inner { background: rgba(18, 22, 30, 0.78); border-
   gap: 10px;
   pointer-events: none;
   margin-left: 10px;
+}
+@media (min-width: 769px) {
+  .siderail-fab-row {
+    position: absolute;
+    left: calc(100% + 10px);
+    top: var(--net-pill-y, 50%);
+    transform: translateY(-50%);
+    margin-left: 0;
+  }
 }
 .siderail-net-pill {
   height: 34px;

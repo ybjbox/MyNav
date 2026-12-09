@@ -1,6 +1,6 @@
 /* 左侧分类导航（HyperOS 悬浮暗色磨砂胶囊竖排；移动端 <=768px 改为顶部横向可滚动胶囊条）。
  * 点击分类直接切换当前视图（主页 / 分组），底部为告警与设置。 */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import {
   IconBell, IconBox, IconEdit, IconFolder, IconGlobe, IconGrid, IconLayers,
   IconPlus, IconServer, IconSliders, IconStar, IconX,
@@ -36,10 +36,13 @@ export function SideRail(props: {
   onToggleNetwork?: () => void;
   onToggleEdit?: () => void;
 }) {
+  const railRef = useRef<HTMLElement | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const netBtnRef = useRef<HTMLButtonElement | null>(null);
   const [scrollEdge, setScrollEdge] = useState<{ left: boolean; right: boolean }>({ left: false, right: false });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [netPillState, setNetPillState] = useState<"hidden" | "visible" | "leaving">("hidden");
+  const [netPillTop, setNetPillTop] = useState<number | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const leaveTimerRef = useRef<number | null>(null);
   const shownScrollYRef = useRef(0);
@@ -123,6 +126,28 @@ export function SideRail(props: {
     return () => window.removeEventListener("scroll", onScroll);
   }, [netPillState, dismissNetPill]);
 
+  // 桌面端精确对齐侧边栏里的「内网/外网」按钮垂直中线
+  useLayoutEffect(() => {
+    const syncPos = () => {
+      if (typeof window === "undefined" || window.innerWidth <= 768 || !railRef.current || !netBtnRef.current) {
+        setNetPillTop(null);
+        return;
+      }
+      const railRect = railRef.current.getBoundingClientRect();
+      const btnRect = netBtnRef.current.getBoundingClientRect();
+      setNetPillTop(Math.round(btnRect.top + btnRect.height / 2 - railRect.top));
+    };
+    if (netPillState === "hidden") return;
+    syncPos();
+    const scroller = scrollRef.current;
+    window.addEventListener("resize", syncPos);
+    scroller?.addEventListener("scroll", syncPos, { passive: true });
+    return () => {
+      window.removeEventListener("resize", syncPos);
+      scroller?.removeEventListener("scroll", syncPos);
+    };
+  }, [netPillState, props.showNetworkToggle, props.groups.length, props.authed, props.admin, mobileOpen]);
+
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -187,7 +212,7 @@ export function SideRail(props: {
           onClick={() => setMobileOpen(false)}
         />
       )}
-      <nav className={`siderail${mobileOpen ? " is-open" : ""}`} aria-label="分类导航">
+      <nav ref={railRef} className={`siderail${mobileOpen ? " is-open" : ""}`} aria-label="分类导航">
         <div
           id="siderail-nav-panel"
           ref={scrollRef}
@@ -235,6 +260,7 @@ export function SideRail(props: {
 
           {props.showNetworkToggle && props.onToggleNetwork && (
             <button
+              ref={netBtnRef}
               type="button"
               className={`railitem rail-net${isLan ? " is-lan" : " is-wan"}${isManual ? " is-manual" : ""}${props.netDetecting ? " is-detecting" : ""}`}
               title={netTitle}
@@ -284,7 +310,10 @@ export function SideRail(props: {
           </button>
         </div>
 
-        <div className="siderail-fab-row">
+        <div
+          className="siderail-fab-row"
+          style={netPillTop !== null ? ({ "--net-pill-y": `${netPillTop}px` } as CSSProperties) : undefined}
+        >
           <button
             type="button"
             className={`siderail-fab${mobileOpen ? " is-open" : ""}`}

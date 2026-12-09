@@ -170,3 +170,23 @@ test("true dark mode covers AntdShell, tokens, search bar, widgets, settings, mo
     assert.ok(css.includes(selector), `expected dark mode rule for ${selector}`);
   }
 });
+
+test("desktop SideRail aligns network pill to network button, enlarges mini weather icon, and shows calendar year-month", () => {
+  const railTsx = fs.readFileSync(path.resolve("frontend/src/components/SideRail.tsx"), "utf8");
+  const css = fs.readFileSync(path.resolve("frontend/src/styles/app.css"), "utf8");
+
+  assert.ok(railTsx.includes("netBtnRef"));
+  assert.ok(railTsx.includes('"--net-pill-y"'));
+
+  assert.ok(css.includes("@media (min-width: 769px)"));
+  assert.ok(css.includes("top: var(--net-pill-y, 50%);"));
+  assert.ok(css.includes("left: calc(100% + 10px);"));
+
+  const miniBlockMatch = css.match(/@container wcard \(max-width: 155px\) \{([\s\S]*?)\n\}/);
+  assert.ok(miniBlockMatch, "expected desktop 1x1 wcard container block");
+  const miniBlock = miniBlockMatch[1];
+  assert.ok(miniBlock.includes(".widget-weather .wc-ico { width: 54px; height: 54px; }"));
+  assert.ok(!miniBlock.includes(".widget-calendar .wcal-banner-ym { display: none; }"));
+  assert.ok(miniBlock.includes("justify-content: space-between;"));
+  assert.ok(miniBlock.includes(".widget-calendar .wcal-banner-ym { display: inline; }"));
+});
