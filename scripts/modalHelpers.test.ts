@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import {
   extractPublicFaviconHost,
   fitPreviewScale,
+  initServiceCheckFromUrl,
   initTcpCheckFromUrl,
   isUnsetServiceIcon,
   normalizeServiceUrl,
   restorePomodoroState,
   shouldAutoFetchFavicon,
   stripHtmlToPlainText,
+  validateServiceCheck,
   validateTcpCheck,
 } from "../frontend/src/lib/modalHelpers.ts";
 
@@ -52,6 +54,31 @@ test("validateTcpCheck rejects empty host or out-of-range ports", () => {
   assert.ok(validateTcpCheck({ type: "tcp", host: "nas.local", port: 0 }));
   assert.ok(validateTcpCheck({ type: "tcp", host: "nas.local", port: 70000 }));
   assert.ok(validateTcpCheck({ type: "tcp", host: "nas.local", port: 80.5 }));
+});
+
+test("initServiceCheckFromUrl and validateServiceCheck support HTTP/HTTPS and TCP modes", () => {
+  assert.deepEqual(initServiceCheckFromUrl("https://nas.example.com:8443/web"), {
+    type: "http",
+    host: "nas.example.com",
+    port: 8443,
+    url: "https://nas.example.com:8443/web",
+  });
+  assert.deepEqual(
+    initServiceCheckFromUrl("https://nas.example.com:8443/web", undefined, "tcp"),
+    {
+      type: "tcp",
+      host: "nas.example.com",
+      port: 8443,
+    },
+  );
+  assert.equal(
+    validateServiceCheck({ type: "http", host: "nas.local", port: 443, url: "https://nas.local", expectStatus: 204 }),
+    null,
+  );
+  assert.ok(validateServiceCheck({ type: "http", host: "nas.local", port: 443, url: "javascript:alert(1)" }));
+  assert.ok(validateServiceCheck({ type: "http", host: "nas.local", port: 443, url: "" }));
+  assert.ok(validateServiceCheck({ type: "http", host: "nas.local", port: 443, url: "https://nas.local", expectStatus: 99 }));
+  assert.ok(validateServiceCheck({ type: "http", host: "nas.local", port: 443, url: "https://nas.local", expectStatus: 650 }));
 });
 
 test("fitPreviewScale clamps wide widget stages inside narrow mobile preview boxes", () => {

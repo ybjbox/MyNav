@@ -3777,69 +3777,299 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   flex-direction: column;
 }
 .widget-monitor.is-multi {
-  padding: 14px 16px;
+  padding: 12px 14px;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
   gap: 10px;
   align-content: start;
 }
-.widget-monitor .wm-dev {
-  background: rgba(248, 250, 252, 0.92);
-  border: 1px solid rgba(15, 23, 42, 0.07);
-  border-radius: 14px;
-  padding: 12px 14px;
-  color: #0f172a;
-  box-shadow: none;
-  backdrop-filter: none;
+.widget-monitor .wm-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 9px;
+  min-width: 0;
+  min-height: 0;
+  background: rgba(248, 250, 252, 0.78);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  border-radius: 16px;
+  padding: 13px 15px;
+  color: #0f172a;
 }
-.widget-monitor.is-single .wm-dev {
+.widget-monitor.is-single .wm-card {
   flex: 1;
   background: transparent;
   border: none;
   border-radius: 0;
-  padding: 16px 18px;
-  justify-content: space-between;
+  padding: 14px 16px 12px;
 }
-.widget-monitor .wm-dev.offline { opacity: 0.72; }
-.widget-monitor .dev-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-.widget-monitor .dev-head .devico {
+.widget-monitor .wm-card.is-offline { opacity: 0.72; }
+
+/* 头部：角色图标 + 标题呼吸灯 + 右侧状态胶囊 */
+.widget-monitor .wm-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.widget-monitor .wm-ico {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
-  background: var(--accent-dim);
-  color: var(--accent);
-  border: none;
+  border-radius: 9px;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-.widget-monitor .dev-head .dname { font-weight: 650; font-size: 14px; color: #0f172a; }
-.widget-monitor .dev-head .tag { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; border: none; background: rgba(15, 23, 42, 0.06); color: #475569; }
-.widget-monitor .dev-head .tag.is-danger { color: #ef4444; background: rgba(239, 68, 68, 0.1); }
-.widget-monitor .dev-head .tag.is-warn { color: #d97706; background: rgba(245, 158, 11, 0.12); }
-.widget-monitor .dev-head .tag.is-ver { color: #64748b; background: rgba(15, 23, 42, 0.04); }
-.widget-monitor .dev-head .up { margin-left: auto; font-size: 11.5px; color: #10b981; font-weight: 600; }
-.widget-monitor .dev-head .up.is-off { color: #ef4444; }
-.widget-monitor .wm-dev-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.widget-monitor .rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; min-width: 0; }
-.widget-monitor .rate { background: #f8fafc; border-radius: 12px; padding: 8px 10px; border: 1px solid rgba(15, 23, 42, 0.06); gap: 3px; min-width: 0; overflow: hidden; }
-.widget-monitor .rate .rlbl { font-size: 11px; color: #64748b; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.widget-monitor .rate .rv { font-size: 16px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.widget-monitor .rate .rv small { font-size: 10.5px; color: #64748b; margin-left: 2px; }
-.widget-monitor .kpis { display: grid; gap: 8px; margin: 0; min-width: 0; }
-.widget-monitor .kpi { background: #f8fafc; border-radius: 12px; padding: 8px 10px; border: 1px solid rgba(15, 23, 42, 0.06); gap: 4px; min-width: 0; overflow: hidden; }
-.widget-monitor .kpi .k { font-size: 11px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.widget-monitor .kpi .v { font-size: 16px; font-weight: 700; color: #0f172a; white-space: nowrap; }
-.widget-monitor .kpi .v small { font-size: 10.5px; color: #64748b; }
-.widget-monitor .kpi .bar { height: 4px; background: rgba(15, 23, 42, 0.08); }
-.widget-monitor .spark { margin: 0; }
-.widget-monitor .spark svg { height: 52px; }
-.widget-monitor .dev-foot { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: #64748b; margin: 0; padding-top: 2px; gap: 6px; }
-.widget-monitor .dev-foot .temp { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.widget-monitor .dev-foot .trend { font-size: 12px; font-weight: 600; color: var(--accent); flex-shrink: 0; white-space: nowrap; }
+.widget-monitor .wm-ico.is-router { background: rgba(59, 130, 246, 0.12); color: #2563eb; }
+.widget-monitor .wm-ico.is-clash { background: rgba(99, 102, 241, 0.12); color: #4f46e5; }
+.widget-monitor .wm-ico.is-nas { background: rgba(16, 185, 129, 0.12); color: #059669; }
+.widget-monitor .wm-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.widget-monitor .wm-name {
+  font-weight: 650;
+  font-size: 14px;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.widget-monitor .wm-pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.widget-monitor .wm-pulse.is-ok { background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18); }
+.widget-monitor .wm-pulse.is-warn { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2); }
+.widget-monitor .wm-pulse.is-off { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2); }
+.widget-monitor .wm-badges {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.widget-monitor .wm-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.widget-monitor .wm-tag.is-danger { color: #ef4444; background: rgba(239, 68, 68, 0.12); }
+.widget-monitor .wm-tag.is-warn { color: #d97706; background: rgba(245, 158, 11, 0.14); }
+.widget-monitor .wm-status-pill {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #059669;
+  background: rgba(16, 185, 129, 0.1);
+  white-space: nowrap;
+}
+.widget-monitor .wm-status-pill.is-off { color: #ef4444; background: rgba(239, 68, 68, 0.1); }
+
+/* Bento 主体 */
+.widget-monitor .wm-bento-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  justify-content: space-evenly;
+}
+
+/* OpenClash 选中节点 Hero 条 */
+.widget-monitor .wm-clash-node {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.035);
+}
+.widget-monitor .wm-node-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.widget-monitor .wm-node-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: #94a3b8; }
+.widget-monitor .wm-node-dot.is-ok { background: #10b981; }
+.widget-monitor .wm-node-dot.is-warn { background: #f59e0b; }
+.widget-monitor .wm-node-dot.is-bad { background: #ef4444; }
+.widget-monitor .wm-node-lbl { font-size: 11px; color: #64748b; flex-shrink: 0; }
+.widget-monitor .wm-node-name {
+  font-size: 13px;
+  font-weight: 650;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.widget-monitor .wm-delay-chip {
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: rgba(15, 23, 42, 0.06);
+  color: #475569;
+}
+.widget-monitor .wm-delay-chip.is-ok { color: #059669; background: rgba(16, 185, 129, 0.12); }
+.widget-monitor .wm-delay-chip.is-warn { color: #d97706; background: rgba(245, 158, 11, 0.14); }
+.widget-monitor .wm-delay-chip.is-bad { color: #ef4444; background: rgba(239, 68, 68, 0.12); }
+
+/* 速率 + 迷你曲线组合区（无内框割裂） */
+.widget-monitor .wm-throughput {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px 6px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.032);
+  min-width: 0;
+}
+.widget-monitor .wm-rate-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.widget-monitor .wm-rate-sep { height: 22px; background: rgba(15, 23, 42, 0.08); }
+.widget-monitor .wm-rate { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.widget-monitor .wm-rlbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: #64748b;
+  white-space: nowrap;
+}
+.widget-monitor .wm-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.widget-monitor .wm-dot.is-rx { background: #3b82f6; }
+.widget-monitor .wm-dot.is-tx { background: #10b981; }
+.widget-monitor .wm-rv {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.widget-monitor .wm-rv small { font-size: 10px; font-weight: 500; color: #64748b; margin-left: 2px; }
+.widget-monitor .wm-spark { margin-top: 2px; }
+.widget-monitor .wm-spark svg { display: block; width: 100%; height: 28px; }
+
+/* SVG 圆环仪 */
+.widget-monitor .wm-rings {
+  display: grid;
+  gap: 6px;
+  align-items: center;
+}
+.widget-monitor .wm-ring-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.widget-monitor .wm-ring-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.widget-monitor .wm-ring-track { stroke: rgba(15, 23, 42, 0.08); }
+.widget-monitor .wm-ring-val {
+  position: absolute;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #0f172a;
+  line-height: 1;
+}
+.widget-monitor .wm-ring-val small { font-size: 8.5px; font-weight: 500; color: #64748b; }
+.widget-monitor .wm-ring-lbl {
+  font-size: 10.5px;
+  color: #64748b;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* NetPulse 底部遥测胶囊行 */
+.widget-monitor .wm-pills {
+  display: grid;
+  gap: 6px;
+}
+.widget-monitor .wm-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.032);
+  min-width: 0;
+}
+.widget-monitor .wm-pk { font-size: 10px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.widget-monitor .wm-pv {
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.widget-monitor .wm-pill.is-ok .wm-pv { color: #059669; }
+.widget-monitor .wm-pill.is-warn .wm-pv { color: #d97706; }
+.widget-monitor .wm-pill.is-bad .wm-pv { color: #ef4444; }
+.widget-monitor .wm-pill.is-muted .wm-pv { color: #64748b; font-weight: 500; }
+
+/* 底栏 */
+.widget-monitor .wm-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+  font-size: 11px;
+  color: #64748b;
+}
+.widget-monitor .wm-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.widget-monitor .wm-trend-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: none;
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  transition: opacity 0.15s ease;
+}
+.widget-monitor .wm-trend-btn:hover { opacity: 0.85; }
 
 /* AI 日志诊断组件 */
 .widget-ai {
@@ -4117,25 +4347,22 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item { --ico-size: 40px; --ico-radius: 11px; gap: 4px; }
   .widget-frequent .wf-name { font-size: 11px; }
 
-  /* 监控 1×1：精简指标与紧凑未登录引导 */
+  /* 监控 1×1 / 紧凑 2×2：保持 Bento 呼吸感，同时避免文字截断 */
   .widget-monitor.is-guest { padding: 14px 16px; gap: 8px; }
   .widget-monitor .wm-guest-ico { width: 34px; height: 34px; border-radius: 10px; }
   .widget-monitor .wm-guest-title { font-size: 13.5px; }
   .widget-monitor .wm-guest-sub { display: none; }
-  .widget-monitor.is-single .wm-dev { padding: 14px 16px; gap: 8px; }
-  .widget-monitor .dev-head { flex-wrap: nowrap; }
-  .widget-monitor .dev-head .dname { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .widget-monitor .dev-head .up { white-space: nowrap; flex-shrink: 0; }
-  .widget-monitor .dev-head .tag.is-kind,
-  .widget-monitor .dev-head .tag.is-ver,
-  .widget-monitor .spark,
-  .widget-monitor .dev-foot .temp { display: none; }
-  .widget-monitor .dev-head .devico { width: 24px; height: 24px; flex-shrink: 0; }
-  .widget-monitor .rate,
-  .widget-monitor .kpi { padding: 7px 9px; border-radius: 9px; }
-  .widget-monitor .rate .rv,
-  .widget-monitor .kpi .v { font-size: 14px; }
-  .widget-monitor .dev-foot { justify-content: flex-end; }
+  .widget-monitor.is-single .wm-card { padding: 11px 13px 10px; gap: 7px; }
+  .widget-monitor .wm-ico { width: 24px; height: 24px; border-radius: 7px; }
+  .widget-monitor .wm-name { font-size: 13px; }
+  .widget-monitor .wm-status-pill { font-size: 10.5px; padding: 2px 7px; }
+  .widget-monitor .wm-throughput { padding: 6px 8px 4px; }
+  .widget-monitor .wm-rv { font-size: 14.5px; }
+  .widget-monitor .wm-spark svg { height: 22px; }
+  .widget-monitor .wm-ring-wrap { transform: scale(0.92); transform-origin: center; }
+  .widget-monitor .wm-pill { padding: 4px 6px; }
+  .widget-monitor .wm-pv { font-size: 11px; }
+  .widget-monitor .wm-foot .wm-meta { font-size: 10.5px; }
 
   /* AI 诊断 1×1：精简标题 + 底部沉底一键按钮 */
   .widget-ai { padding: 14px 16px; gap: 10px; }
@@ -4185,7 +4412,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; align-content: start; }
   .widget-frequent .wf-item { --ico-size: 42px; }
   .widget-frequent .wf-item:nth-child(n+7) { display: flex; }
-  .widget-monitor .spark { display: block; }
+  .widget-monitor .wm-spark svg { height: 36px; }
   .widget-ai .wai-metrics { margin: 0; }
   .widget-ai .wai-hint { display: flex; }
 }
@@ -4225,14 +4452,17 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item { --ico-size: 46px; --ico-radius: 13px; gap: 5px; }
   .widget-frequent .wf-name { font-size: 11.5px; line-height: 1.25; }
 
-  /* 监控 2×1：速率与 KPI 左右双栏不触发纵向滚动 */
-  .widget-monitor.is-single .wm-dev { padding: 14px 18px; gap: 10px; }
-  .widget-monitor .wm-dev-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: stretch; }
-  .widget-monitor .spark { display: none; }
-  .widget-monitor .rate,
-  .widget-monitor .kpi { padding: 8px 10px; }
-  .widget-monitor .rate .rv,
-  .widget-monitor .kpi .v { font-size: 15px; }
+  /* 监控 2×1：速率与圆环/胶囊横向并排，保持单屏饱满无溢出 */
+  .widget-monitor.is-single .wm-card { padding: 12px 15px; gap: 8px; }
+  .widget-monitor .wm-bento-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+  }
+  .widget-monitor .wm-clash-node { grid-column: 1 / -1; padding: 6px 9px; }
+  .widget-monitor .wm-spark { display: none; }
+  .widget-monitor .wm-pills { grid-column: 1 / -1; }
 
   /* AI 诊断 2×1：隐藏冗长说明，指标居中 + 按钮沉底平衡 */
   .widget-ai { padding: 16px 20px; gap: 10px; }
@@ -4332,13 +4562,12 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item { --ico-size: 52px; --ico-radius: 14px; gap: 6px; }
   .widget-frequent .wf-name { font-size: 12px; }
 
-  /* 监控 2×2：舒展单卡与大尺寸 KPI */
-  .widget-monitor.is-single .wm-dev { padding: 20px 22px; gap: 12px; }
-  .widget-monitor .rate { padding: 10px 12px; }
-  .widget-monitor .rate .rv { font-size: 19px; }
-  .widget-monitor .kpi { padding: 10px 12px; }
-  .widget-monitor .kpi .v { font-size: 18px; }
-  .widget-monitor .spark svg { height: 64px; }
+  /* 监控 2×2：舒展 Bento 仪表与加高曲线 */
+  .widget-monitor.is-single .wm-card { padding: 16px 18px 14px; gap: 10px; }
+  .widget-monitor .wm-rv { font-size: 18px; }
+  .widget-monitor .wm-spark svg { height: 38px; }
+  .widget-monitor .wm-pill { padding: 7px 9px; }
+  .widget-monitor .wm-pv { font-size: 12.5px; }
 
   /* AI 诊断 2×2：结构化日志指标卡 + 充裕报告区 */
   .widget-ai { padding: 20px 22px; gap: 12px; }
@@ -4462,28 +4691,18 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-name { font-size: 10.5px; line-height: 1.2; }
   .widget-frequent .wf-item:nth-child(n+11) { display: none; }
 
-  /* 监控手机 2×1：速率与 KPI 同排并列，底栏「查看趋势」完整同屏不裁切 */
-  .widget-monitor.is-single .wm-dev { padding: 10px 12px; gap: 6px; }
-  .widget-monitor .dev-head { flex-wrap: nowrap; gap: 5px; }
-  .widget-monitor .dev-head .devico { width: 22px; height: 22px; border-radius: 7px; flex-shrink: 0; }
-  .widget-monitor .dev-head .dname { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .widget-monitor .dev-head .tag.is-kind,
-  .widget-monitor .dev-head .tag.is-ver { display: none; }
-  .widget-monitor .dev-head .up { font-size: 11px; white-space: nowrap; flex-shrink: 0; }
-  .widget-monitor .wm-dev-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 6px; align-items: stretch; }
-  .widget-monitor .rates { gap: 5px; }
-  .widget-monitor .rate { padding: 5px 7px; border-radius: 9px; gap: 2px; }
-  .widget-monitor .rate .r-iface { display: none; }
-  .widget-monitor .rate .rlbl { font-size: 10px; gap: 3px; }
-  .widget-monitor .rate .rv { font-size: 13px; }
-  .widget-monitor .rate .rv small { font-size: 9.5px; }
-  .widget-monitor .kpis { gap: 5px; }
-  .widget-monitor .kpi { padding: 5px 6px; border-radius: 9px; gap: 2px; }
-  .widget-monitor .kpi .k { font-size: 10px; }
-  .widget-monitor .kpi .v { font-size: 13px; }
-  .widget-monitor .kpi .v small { font-size: 9.5px; }
-  .widget-monitor .dev-foot { font-size: 10.5px; padding-top: 0; }
-  .widget-monitor .dev-foot .trend { font-size: 11px; }
+  /* 监控手机 2×1：紧凑 Bento 横排 */
+  .widget-monitor.is-single .wm-card { padding: 10px 12px; gap: 6px; }
+  .widget-monitor .wm-ico { width: 22px; height: 22px; border-radius: 7px; }
+  .widget-monitor .wm-name { font-size: 13px; }
+  .widget-monitor .wm-status-pill { font-size: 10px; padding: 1px 6px; }
+  .widget-monitor .wm-bento-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+  .widget-monitor .wm-throughput { padding: 5px 7px; }
+  .widget-monitor .wm-rv { font-size: 13px; }
+  .widget-monitor .wm-ring-wrap { transform: scale(0.84); }
+  .widget-monitor .wm-pill { padding: 4px 6px; }
+  .widget-monitor .wm-pv { font-size: 11px; }
+  .widget-monitor .wm-foot { font-size: 10px; }
 
   /* AI 诊断手机 2×1：短标签单行数值，消除数字与单位折行 */
   .widget-ai { padding: 10px 13px; gap: 7px; }
@@ -4533,9 +4752,8 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item { --ico-size: 42px; --ico-radius: 12px; gap: 4px; }
   .widget-frequent .wf-name { font-size: 11px; }
 
-  .widget-monitor.is-single .wm-dev { padding: 14px 16px; gap: 8px; }
-  .widget-monitor .rate .rv { font-size: 16px; }
-  .widget-monitor .kpi .v { font-size: 15.5px; }
+  .widget-monitor.is-single .wm-card { padding: 13px 14px; gap: 8px; }
+  .widget-monitor .wm-rv { font-size: 15.5px; }
   .widget-ai { padding: 14px 16px; gap: 8px; }
 }
 
@@ -4579,26 +4797,31 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item { --ico-size: 36px; --ico-radius: 10px; gap: 3px; }
   .widget-frequent .wf-name { font-size: 10px; }
 
-  /* 监控手机/平板 1×1 & 1×2：去除网口名前缀防溢出，精简 2 列核心 KPI 完整不裁切 */
-  .widget-monitor.is-single .wm-dev { padding: 10px 11px; gap: 6px; }
-  .widget-monitor .dev-head { flex-wrap: nowrap; gap: 5px; }
-  .widget-monitor .dev-head .devico { width: 20px; height: 20px; border-radius: 6px; }
-  .widget-monitor .dev-head .dname { font-size: 12px; }
-  .widget-monitor .dev-head .up { font-size: 10px; }
-  .widget-monitor .wm-dev-body { gap: 5px; }
-  .widget-monitor .rates { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
-  .widget-monitor .rate { padding: 5px 6px; border-radius: 8px; gap: 1px; }
-  .widget-monitor .rate .r-iface { display: none; }
-  .widget-monitor .rate .rlbl { font-size: 10px; gap: 2px; }
-  .widget-monitor .rate .rv { font-size: 11.5px; }
-  .widget-monitor .rate .rv small { font-size: 8.5px; margin-left: 1px; }
-  .widget-monitor .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 5px; }
-  .widget-monitor .kpi { padding: 5px 6px; border-radius: 8px; gap: 2px; }
-  .widget-monitor .kpi .k { font-size: 10px; }
-  .widget-monitor .kpi .v { font-size: 12px; }
-  .widget-monitor .kpi .v small { font-size: 9px; }
-  .widget-monitor .dev-foot { padding-top: 0; }
-  .widget-monitor .dev-foot .trend { font-size: 10.5px; }
+  /* 监控手机/平板 1×1 & 1×2：精简展示核心速率与节点/双环，防止裁切 */
+  .widget-monitor.is-single .wm-card { padding: 9px 10px; gap: 5px; }
+  .widget-monitor .wm-ico { width: 20px; height: 20px; border-radius: 6px; }
+  .widget-monitor .wm-name { font-size: 12px; }
+  .widget-monitor .wm-status-pill { font-size: 9.5px; padding: 1px 5px; }
+  .widget-monitor .wm-bento-body { gap: 5px; }
+  .widget-monitor .wm-clash-node { padding: 4px 7px; }
+  .widget-monitor .wm-node-lbl { display: none; }
+  .widget-monitor .wm-node-name { font-size: 11.5px; }
+  .widget-monitor .wm-delay-chip { font-size: 10px; padding: 1px 5px; }
+  .widget-monitor .wm-throughput { padding: 5px 6px; }
+  .widget-monitor .wm-rate-row { gap: 6px; }
+  .widget-monitor .wm-rv { font-size: 12px; }
+  .widget-monitor .wm-rv small { font-size: 8.5px; }
+  .widget-monitor .wm-spark,
+  .widget-monitor .wm-foot .wm-meta { display: none; }
+  .widget-monitor .wm-ring-item:nth-child(n+3),
+  .widget-monitor .wm-pill:nth-child(n+3) { display: none; }
+  .widget-monitor .wm-rings,
+  .widget-monitor .wm-pills { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .widget-monitor .wm-ring-wrap { transform: scale(0.84); }
+  .widget-monitor .wm-pill { padding: 4px 5px; }
+  .widget-monitor .wm-pk { font-size: 9px; }
+  .widget-monitor .wm-pv { font-size: 10.5px; }
+  .widget-monitor .wm-foot { justify-content: flex-end; }
 
   /* AI 诊断手机 1×1：短标签双列指标 + 单行数值，告别 Ope... 与数字折行 */
   .widget-ai { padding: 10px 11px; gap: 6px; }
@@ -4619,7 +4842,8 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-todo .todo-localhead,
   .widget-frequent .wf-head,
   .widget-frequent .wf-item:nth-child(n+7),
-  .widget-monitor .kpi:nth-child(n+3),
+  .widget-monitor .wm-ring-item:nth-child(n+3),
+  .widget-monitor .wm-pill:nth-child(n+3),
   .widget-ai .wai-metric:nth-child(3) { display: none; }
   .widget-frequent .wf-grid { align-content: center; }
 }
@@ -4724,10 +4948,12 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item { --ico-size: 30px; --ico-radius: 8px; }
   .widget-frequent .wf-item:nth-child(n+5) { display: none; }
 
-  .widget-monitor.is-single .wm-dev { padding: 8px 9px; gap: 5px; }
-  .widget-monitor .rates { grid-template-columns: 1fr; gap: 4px; }
-  .widget-monitor .rate .r-iface { display: none; }
-  .widget-monitor .kpis { display: none; }
+  .widget-monitor.is-single .wm-card { padding: 8px 9px; gap: 4px; }
+  .widget-monitor .wm-rate-row { grid-template-columns: 1fr; gap: 3px; }
+  .widget-monitor .wm-rate-sep,
+  .widget-monitor .wm-rings,
+  .widget-monitor .wm-pills,
+  .widget-monitor .wm-spark { display: none; }
 
   .widget-ai { padding: 8px; gap: 4px; }
   .widget-ai .wai-icon { width: 18px; height: 18px; }
@@ -4802,19 +5028,19 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-monitor.is-guest { padding: 6px 10px; flex-direction: row; gap: 8px; }
   .widget-monitor .wm-guest-ico,
   .widget-monitor .wm-guest-sub { display: none; }
-  .widget-monitor.is-single .wm-dev { padding: 6px 10px; gap: 4px; justify-content: center; }
-  .widget-monitor .dev-head .tag,
-  .widget-monitor .kpis,
-  .widget-monitor .spark,
-  .widget-monitor .dev-foot { display: none; }
-  .widget-monitor .dev-head .devico { width: 18px; height: 18px; border-radius: 5px; }
-  .widget-monitor .dev-head .dname { font-size: 11.5px; }
-  .widget-monitor .rates { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-  .widget-monitor .rate { padding: 2px 6px; border-radius: 6px; flex-direction: row; align-items: baseline; justify-content: space-between; gap: 3px; }
-  .widget-monitor .rate .r-iface { display: none; }
-  .widget-monitor .rate .rlbl { font-size: 9.5px; gap: 1px; }
-  .widget-monitor .rate .rv { font-size: 11px; }
-  .widget-monitor .rate .rv small { font-size: 8.5px; }
+  .widget-monitor.is-single .wm-card { padding: 6px 10px; gap: 4px; justify-content: center; }
+  .widget-monitor .wm-status-pill,
+  .widget-monitor .wm-tag,
+  .widget-monitor .wm-rings,
+  .widget-monitor .wm-pills,
+  .widget-monitor .wm-spark,
+  .widget-monitor .wm-foot { display: none; }
+  .widget-monitor .wm-ico { width: 18px; height: 18px; border-radius: 5px; }
+  .widget-monitor .wm-name { font-size: 11.5px; }
+  .widget-monitor .wm-clash-node { display: none; }
+  .widget-monitor .wm-throughput { padding: 3px 6px; }
+  .widget-monitor .wm-rv { font-size: 11px; }
+  .widget-monitor .wm-rv small { font-size: 8.5px; }
 
   .widget-ai { padding: 6px 9px; flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; }
   .widget-ai .wai-head { min-width: 0; flex: 1; }
@@ -6790,43 +7016,66 @@ html[data-theme="dark"] .widget-frequent .wf-item {
   color: #e2e8f0;
 }
 html[data-theme="dark"] .widget-monitor .wm-guest-title,
-html[data-theme="dark"] .widget-monitor .dev-head .dname,
-html[data-theme="dark"] .widget-monitor .rate .rv,
-html[data-theme="dark"] .widget-monitor .kpi .v,
+html[data-theme="dark"] .widget-monitor .wm-name,
+html[data-theme="dark"] .widget-monitor .wm-rv,
+html[data-theme="dark"] .widget-monitor .wm-ring-val,
+html[data-theme="dark"] .widget-monitor .wm-pv,
+html[data-theme="dark"] .widget-monitor .wm-node-name,
 html[data-theme="dark"] .widget-ai .wai-brand,
 html[data-theme="dark"] .widget-ai .wai-mv {
   color: #f8fafc;
 }
 html[data-theme="dark"] .widget-monitor .wm-guest-sub,
-html[data-theme="dark"] .widget-monitor .rate .rlbl,
-html[data-theme="dark"] .widget-monitor .rate .rv small,
-html[data-theme="dark"] .widget-monitor .kpi .k,
-html[data-theme="dark"] .widget-monitor .kpi .v small,
-html[data-theme="dark"] .widget-monitor .dev-foot,
+html[data-theme="dark"] .widget-monitor .wm-rlbl,
+html[data-theme="dark"] .widget-monitor .wm-rv small,
+html[data-theme="dark"] .widget-monitor .wm-ring-lbl,
+html[data-theme="dark"] .widget-monitor .wm-ring-val small,
+html[data-theme="dark"] .widget-monitor .wm-pk,
+html[data-theme="dark"] .widget-monitor .wm-node-lbl,
+html[data-theme="dark"] .widget-monitor .wm-foot,
 html[data-theme="dark"] .widget-ai .wai-guest,
 html[data-theme="dark"] .widget-ai .wai-mk,
 html[data-theme="dark"] .widget-ai .wai-mv small {
   color: #94a3b8;
 }
-html[data-theme="dark"] .widget-monitor.is-multi .wm-dev {
+html[data-theme="dark"] .widget-monitor.is-multi .wm-card {
   background: rgba(255, 255, 255, 0.05);
   border-color: rgba(255, 255, 255, 0.1);
   color: #f1f5f9;
 }
-html[data-theme="dark"] .widget-monitor .rate,
-html[data-theme="dark"] .widget-monitor .kpi,
+html[data-theme="dark"] .widget-monitor .wm-throughput,
+html[data-theme="dark"] .widget-monitor .wm-clash-node,
+html[data-theme="dark"] .widget-monitor .wm-pill,
 html[data-theme="dark"] .widget-ai .wai-metric,
 html[data-theme="dark"] .widget-ai .wai-report {
   background: rgba(255, 255, 255, 0.06);
   border-color: rgba(255, 255, 255, 0.09);
   color: #e2e8f0;
 }
-html[data-theme="dark"] .widget-monitor .dev-head .tag,
-html[data-theme="dark"] .widget-monitor .dev-head .tag.is-ver {
+html[data-theme="dark"] .widget-monitor .wm-rate-sep {
+  background: rgba(255, 255, 255, 0.12);
+}
+html[data-theme="dark"] .widget-monitor .wm-ring-track {
+  stroke: rgba(255, 255, 255, 0.12);
+}
+html[data-theme="dark"] .widget-monitor .wm-status-pill {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+}
+html[data-theme="dark"] .widget-monitor .wm-status-pill.is-off {
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+}
+html[data-theme="dark"] .widget-monitor .wm-pill.is-ok .wm-pv { color: #34d399; }
+html[data-theme="dark"] .widget-monitor .wm-pill.is-warn .wm-pv { color: #fbbf24; }
+html[data-theme="dark"] .widget-monitor .wm-pill.is-bad .wm-pv { color: #f87171; }
+html[data-theme="dark"] .widget-monitor .wm-delay-chip {
   background: rgba(255, 255, 255, 0.09);
   color: #cbd5e1;
 }
-html[data-theme="dark"] .widget-monitor .kpi .bar,
+html[data-theme="dark"] .widget-monitor .wm-delay-chip.is-ok { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+html[data-theme="dark"] .widget-monitor .wm-delay-chip.is-warn { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+html[data-theme="dark"] .widget-monitor .wm-delay-chip.is-bad { background: rgba(239, 68, 68, 0.18); color: #f87171; }
 html[data-theme="dark"] .widget-monitor .wm-skel {
   background: rgba(255, 255, 255, 0.1);
 }

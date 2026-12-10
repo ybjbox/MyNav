@@ -37,11 +37,12 @@ import { api } from "../api/client";
 import { newId } from "../lib/defaultConfig";
 import {
   extractPublicFaviconHost,
+  initServiceCheckFromUrl,
   initTcpCheckFromUrl,
   isUnsetServiceIcon,
   normalizeServiceUrl,
   shouldAutoFetchFavicon,
-  validateTcpCheck,
+  validateServiceCheck,
 } from "../lib/modalHelpers";
 import { useStore } from "../state/store";
 import type { Group, ServiceItem } from "../types";
@@ -371,7 +372,7 @@ export function EditServiceModal(props: {
     if (checked) {
       setItem((prev) => ({
         ...prev,
-        check: initTcpCheckFromUrl(prev.lanUrl || prev.url, prev.check),
+        check: initServiceCheckFromUrl(prev.lanUrl || prev.url, prev.check),
       }));
     }
   };
@@ -380,9 +381,13 @@ export function EditServiceModal(props: {
     if (err) setErr("");
     setItem((prev) => {
       let nextCheck = prev.check;
-      if (withCheck && (!prev.check || !prev.check.host.trim())) {
-        const parsed = initTcpCheckFromUrl(prev.lanUrl || nextUrl);
-        if (parsed.host) nextCheck = parsed;
+      if (withCheck) {
+        if (prev.check?.type === "http" && !prev.check.url?.trim()) {
+          nextCheck = initServiceCheckFromUrl(prev.lanUrl || nextUrl, prev.check, "http");
+        } else if (!prev.check || !prev.check.host.trim()) {
+          const parsed = initTcpCheckFromUrl(prev.lanUrl || nextUrl);
+          if (parsed.host) nextCheck = parsed;
+        }
       }
       return { ...prev, url: nextUrl, check: nextCheck };
     });
@@ -392,9 +397,13 @@ export function EditServiceModal(props: {
     if (err) setErr("");
     setItem((prev) => {
       let nextCheck = prev.check;
-      if (withCheck && (!prev.check || !prev.check.host.trim())) {
-        const parsed = initTcpCheckFromUrl(nextLanUrl || prev.url);
-        if (parsed.host) nextCheck = parsed;
+      if (withCheck) {
+        if (prev.check?.type === "http" && !prev.check.url?.trim()) {
+          nextCheck = initServiceCheckFromUrl(nextLanUrl || prev.url, prev.check, "http");
+        } else if (!prev.check || !prev.check.host.trim()) {
+          const parsed = initTcpCheckFromUrl(nextLanUrl || prev.url);
+          if (parsed.host) nextCheck = parsed;
+        }
       }
       return { ...prev, lanUrl: nextLanUrl, check: nextCheck };
     });
@@ -451,15 +460,24 @@ export function EditServiceModal(props: {
         setErr("内网地址必须为有效的 http:// 或 https:// 地址");
         return;
       }
+      const isHttpCheck = item.check?.type === "http";
+      const normalizedCheckUrl = isHttpCheck ? normalizeServiceUrl(item.check?.url || "") || (item.check?.url || "").trim() : "";
+      const expectNum = Number(item.check?.expectStatus || 0);
       const normalizedCheck = withCheck
-        ? {
-            type: "tcp" as const,
-            host: (item.check?.host || "").trim(),
-            port: Number(item.check?.port || 0),
-          }
+        ? isHttpCheck
+          ? {
+              ...initServiceCheckFromUrl(normalizedCheckUrl || lanUrl || url || "", item.check, "http"),
+              url: normalizedCheckUrl,
+              expectStatus: expectNum > 0 ? expectNum : undefined,
+            }
+          : {
+              type: "tcp" as const,
+              host: (item.check?.host || "").trim(),
+              port: Number(item.check?.port || 0),
+            }
         : undefined;
       if (withCheck) {
-        const checkErr = validateTcpCheck(normalizedCheck);
+        const checkErr = validateServiceCheck(normalizedCheck);
         if (checkErr) {
           setShowAdvanced(true);
           setErr(checkErr);
@@ -541,7 +559,8 @@ export function EditServiceModal(props: {
   };
 
   const canManualFetchFavicon = !isFolder && Boolean(extractPublicFaviconHost(item.url));
-  const tcpCheck = withCheck ? item.check || initTcpCheckFromUrl(item.lanUrl || item.url) : undefined;
+  const activeCheck = withCheck ? item.check || initServiceCheckFromUrl(item.lanUrl || item.url) : undefined;
+  const checkMode: "tcp" | "http" = activeCheck?.type === "http" ? "http" : "tcp";
   const previewKids = (item.children || []).slice(0, 4);
   const currentGroupName = props.groups.find((g) => g.id === gid)?.name || "默认";
 
@@ -1236,7 +1255,7 @@ export function EditServiceModal(props: {
               </span>
               <span className="wetab-adv-summary">
                 {currentGroupName}
-                {withCheck ? " · 在线探活" : ""}
+                {withCheck ? ` · ${checkMode === "http" ? "HTTP/SSL 探活" : "TCP 探活"}` : ""}
               </span>
             </button>
 
@@ -1288,39 +1307,100 @@ export function EditServiceModal(props: {
                     <div className="field">
                       <div className="wetab-switch-row">
                         <Switch checked={withCheck} onChange={handleToggleCheck} />
-                        <span style={{ fontSize: 13 }}>启用在线状态检测（TCP 探活）</span>
+                        <span style={{ fontSize: 13 }}>启用在线状态检测</span>
                       </div>
                     </div>
 
-                    {withCheck && tcpCheck && (
-                      <div className="row" style={{ gap: 8 }}>
-                        <div className="field" style={{ flex: 2, marginTop: 0 }}>
-                          <label htmlFor="es-host">Host</label>
-                          <Input
-                            id="es-host"
-                            value={tcpCheck.host}
-                            onChange={(e) => {
-                              if (err) setErr("");
-                              setItem({ ...item, check: { ...tcpCheck, host: e.target.value } });
-                            }}
-                            placeholder="192.168.1.2"
-                          />
-                        </div>
-                        <div className="field" style={{ flex: 1, marginTop: 0 }}>
-                          <label htmlFor="es-port">Port</label>
-                          <InputNumber
-                            id="es-port"
-                            min={1}
-                            max={65535}
-                            style={{ width: "100%" }}
-                            value={tcpCheck.port}
+                    {withCheck && activeCheck && (
+                      <>
+                        <div className="field">
+                          <label>探活方式</label>
+                          <Segmented
+                            size="small"
+                            value={checkMode}
                             onChange={(v) => {
                               if (err) setErr("");
-                              setItem({ ...item, check: { ...tcpCheck, port: Number(v || 0) } });
+                              const nextMode = v === "http" ? "http" : "tcp";
+                              setItem({
+                                ...item,
+                                check: initServiceCheckFromUrl(item.lanUrl || item.url, activeCheck, nextMode),
+                              });
                             }}
+                            options={[
+                              { label: "HTTP / HTTPS（状态码 + 证书）", value: "http" },
+                              { label: "TCP 端口", value: "tcp" },
+                            ]}
                           />
                         </div>
-                      </div>
+
+                        {checkMode === "http" ? (
+                          <div className="row" style={{ gap: 8 }}>
+                            <div className="field" style={{ flex: 2.2, marginTop: 0 }}>
+                              <label htmlFor="es-check-url">检测地址 (URL)</label>
+                              <Input
+                                id="es-check-url"
+                                value={activeCheck.url || ""}
+                                onChange={(e) => {
+                                  if (err) setErr("");
+                                  setItem({ ...item, check: { ...activeCheck, type: "http", url: e.target.value } });
+                                }}
+                                placeholder="https://example.com 或 http://10.0.0.2:5666"
+                              />
+                            </div>
+                            <div className="field" style={{ flex: 1, marginTop: 0 }}>
+                              <label htmlFor="es-expect-status">期望状态码</label>
+                              <InputNumber
+                                id="es-expect-status"
+                                min={100}
+                                max={599}
+                                style={{ width: "100%" }}
+                                placeholder="2xx/3xx"
+                                value={activeCheck.expectStatus ?? null}
+                                onChange={(v) => {
+                                  if (err) setErr("");
+                                  setItem({
+                                    ...item,
+                                    check: {
+                                      ...activeCheck,
+                                      type: "http",
+                                      expectStatus: v ? Number(v) : undefined,
+                                    },
+                                  });
+                                }}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="row" style={{ gap: 8 }}>
+                            <div className="field" style={{ flex: 2, marginTop: 0 }}>
+                              <label htmlFor="es-host">Host</label>
+                              <Input
+                                id="es-host"
+                                value={activeCheck.host}
+                                onChange={(e) => {
+                                  if (err) setErr("");
+                                  setItem({ ...item, check: { ...activeCheck, type: "tcp", host: e.target.value } });
+                                }}
+                                placeholder="192.168.1.2"
+                              />
+                            </div>
+                            <div className="field" style={{ flex: 1, marginTop: 0 }}>
+                              <label htmlFor="es-port">Port</label>
+                              <InputNumber
+                                id="es-port"
+                                min={1}
+                                max={65535}
+                                style={{ width: "100%" }}
+                                value={activeCheck.port}
+                                onChange={(v) => {
+                                  if (err) setErr("");
+                                  setItem({ ...item, check: { ...activeCheck, type: "tcp", port: Number(v || 0) } });
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </>
                     )}
                   </>
                 )}

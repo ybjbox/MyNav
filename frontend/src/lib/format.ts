@@ -24,6 +24,25 @@ export function fmtUptime(s?: number): string {
   return `运行 ${m} 分钟`;
 }
 
+/** 紧凑时长格式（如 5天21h / 14h22m / 18m），适合 Bento 状态胶囊 */
+export function fmtCompactUptime(s?: number): string {
+  if (!s || s <= 0) return "—";
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return h > 0 ? `${d}天${h}h` : `${d}天`;
+  if (h > 0) return m > 0 ? `${h}h${m}m` : `${h}h`;
+  return `${Math.max(1, m)}m`;
+}
+
+/** 字节转紧凑内存显示（用于 OpenClash 进程内存等） */
+export function fmtMemBytes(bytes?: number): string {
+  if (!bytes || !isFinite(bytes) || bytes <= 0) return "—";
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
 export function fmtClock(d: Date): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }

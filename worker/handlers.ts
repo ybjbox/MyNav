@@ -443,6 +443,22 @@ export async function putConfig(req: Request, env: Env): Promise<Response> {
 }
 
 /* ---------- /api/collector-config ---------- */
+interface CollectorCheckRule {
+  name: string;
+  check?: {
+    type?: string;
+    host?: string;
+    port?: number;
+    url?: string;
+    expectStatus?: number;
+  };
+  children?: CollectorCheckRule[];
+}
+
+type EmittedCheck =
+  | { name: string; type: "tcp"; host: string; port: number }
+  | { name: string; type: "http"; url: string; host?: string; port?: number; expect_status?: number };
+
 export async function collectorConfig(req: Request, env: Env): Promise<Response> {
   if (!(await requireCollector(req, env))) return err(401, "无效凭据");
   const raw = await env.KV.get(CONFIG_KEY);
@@ -450,13 +466,33 @@ export async function collectorConfig(req: Request, env: Env): Promise<Response>
   const cfg = JSON.parse(raw) as {
     version: number;
     monitor: { thresholds: Record<string, number> };
-    groups: { services: { name: string; check?: { host: string; port: number } }[] }[];
+    groups: { services: CollectorCheckRule[] }[];
   };
-  const checks: { name: string; type: "tcp"; host: string; port: number }[] = [];
+  const checks: EmittedCheck[] = [];
+  const pushCheck = (s: CollectorCheckRule) => {
+    const chk = s.check;
+    if (!chk) return;
+    if (chk.type === "http" && typeof chk.url === "string" && /^https?:\/\//i.test(chk.url.trim())) {
+      const expectStatus = Number(chk.expectStatus || 0);
+      checks.push({
+        name: s.name,
+        type: "http",
+        url: chk.url.trim(),
+        host: chk.host?.trim() || undefined,
+        port: chk.port && chk.port > 0 ? chk.port : undefined,
+        expect_status: Number.isInteger(expectStatus) && expectStatus >= 100 && expectStatus <= 599 ? expectStatus : undefined,
+      });
+      return;
+    }
+    if (chk.host && chk.port) {
+      checks.push({ name: s.name, type: "tcp", host: chk.host, port: chk.port });
+    }
+  };
   for (const g of cfg.groups || []) {
     for (const s of g.services || []) {
-      if (s.check && s.check.host && s.check.port) {
-        checks.push({ name: s.name, type: "tcp", host: s.check.host, port: s.check.port });
+      pushCheck(s);
+      for (const child of s.children || []) {
+        pushCheck(child);
       }
     }
   }
@@ -476,11 +512,16 @@ export async function ingest(req: Request, env: Env): Promise<Response> {
       id: string; name: string; kind?: string; status?: string;
       cpu?: number; mem?: number; load1?: number; temp?: number; uptime_s?: number;
       version?: string; connections?: number; internet?: boolean;
+      clients?: number; wan_uptime_s?: number; net_latency_ms?: number; net_loss_pct?: number;
+      proxy_node?: string; proxy_delay_ms?: number; proxy_mode?: string; proxy_rules?: number;
       disks?: { mount: string; used_pct: number; total_gb: number }[];
       traffic?: { iface?: string; rx_bps?: number; tx_bps?: number; rx_total?: number; tx_total?: number };
       spark?: number[]; // 最近 N 点下行速率（与 Go metrics.go 的 DeviceSample.spark 对应）
     }[];
-    services?: { name: string; status?: string; latency_ms?: number; fails?: number }[];
+    services?: {
+      name: string; status?: string; latency_ms?: number; fails?: number;
+      check_type?: string; status_code?: number; cert_days?: number;
+    }[];
     alerts?: { id: string; device: string; rule: string; severity: string; message: string; first_seen: number; last_seen: number }[];
     resolved_alert_ids?: string[];
     logs?: { openwrt?: unknown; openclash?: unknown; nas?: unknown };

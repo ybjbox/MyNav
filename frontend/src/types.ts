@@ -1,9 +1,11 @@
 /* 共享类型：前端与 Functions API 之间 */
 
 export interface CheckTarget {
-  type: "tcp";
+  type: "tcp" | "http";
   host: string;
   port: number;
+  url?: string;
+  expectStatus?: number;
 }
 
 export interface ServiceItem {
@@ -148,6 +150,14 @@ export interface DeviceSample {
   version?: string; // 固件/核心版本
   connections?: number; // conntrack / Clash 连接数
   internet?: boolean | null; // 路由器 WAN 连通性
+  clients?: number; // 路由器在线终端数
+  wan_uptime_s?: number; // WAN 口真实在线时长（秒）
+  net_latency_ms?: number; // 宽带质量延迟（ms）
+  net_loss_pct?: number; // 宽带质量丢包率（0-100%）
+  proxy_node?: string; // OpenClash 当前选中节点/智能组
+  proxy_delay_ms?: number; // OpenClash 当前节点延迟（ms）
+  proxy_mode?: string; // OpenClash 运行模式（rule/global/direct）
+  proxy_rules?: number; // OpenClash 规则条数
   stale?: boolean; // 数据源滞后（采集器实例超时）
   disks?: DiskInfo[];
   traffic?: TrafficInfo;
@@ -165,6 +175,9 @@ export interface ServiceStatus {
   status: "online" | "offline" | "slow";
   latency_ms?: number;
   fails?: number;
+  check_type?: "tcp" | "http";
+  status_code?: number;
+  cert_days?: number;
 }
 
 export interface AlertItem {

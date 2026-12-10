@@ -24,7 +24,7 @@ export function folderWorst(children: ServiceItem[] | undefined, statusOf: (name
     const st = statusOf(k.name);
     if (!st) { worst = worst === "unknown" ? "unknown" : worst; continue; }
     if (st.status === "offline") return "off";
-    if (st.status === "slow") worst = "warn";
+    if (st.status === "slow" || (st.cert_days !== undefined && st.cert_days <= 14)) worst = "warn";
     else if (worst !== "warn") worst = "ok";
   }
   return worst;
@@ -127,18 +127,28 @@ export function ServiceCard(props: {
   let dotCls = "unknown";
   let statTxt = "";
   if (item.check) {
+    const httpTag = status?.status_code ? `HTTP ${status.status_code}` : "";
+    const certWarn = status?.cert_days !== undefined && status.cert_days <= 14;
+    const certTag =
+      status?.cert_days !== undefined
+        ? status.cert_days <= 0
+          ? "证书已过期"
+          : certWarn
+            ? `证书仅剩 ${status.cert_days} 天`
+            : `证书 ${status.cert_days} 天`
+        : "";
     if (!status) {
       dotCls = "unknown";
       statTxt = "等待采集器";
     } else if (status.status === "online") {
-      dotCls = "";
-      statTxt = `在线 · ${status.latency_ms ?? "—"}ms`;
+      dotCls = certWarn ? "warn" : "";
+      statTxt = [certWarn ? "注意" : "在线", httpTag, `${status.latency_ms ?? "—"}ms`, certTag].filter(Boolean).join(" · ");
     } else if (status.status === "slow") {
       dotCls = "warn";
-      statTxt = `慢 · ${status.latency_ms}ms`;
+      statTxt = ["慢", httpTag, `${status.latency_ms}ms`, certTag].filter(Boolean).join(" · ");
     } else {
       dotCls = "off";
-      statTxt = `离线${status.fails ? ` · ${status.fails} 次探活失败` : ""}`;
+      statTxt = ["离线", httpTag, status.fails ? `${status.fails} 次探活失败` : ""].filter(Boolean).join(" · ");
     }
   }
   const stateCls = dotCls === "off" ? "bad" : dotCls === "warn" ? "slowish" : "ok";
@@ -397,8 +407,16 @@ export function FolderPopup(props: {
             <div className="folder-grid">
               {kids.map((k, idx) => {
                 const st = k.check ? props.statusOf?.(k.name) : undefined;
-                const dotCls = !st ? "unknown" : st.status === "online" ? "" : st.status === "slow" ? "warn" : "off";
+                const certWarn = st?.cert_days !== undefined && st.cert_days <= 14;
+                const dotCls = !st ? "unknown" : st.status === "online" ? (certWarn ? "warn" : "") : st.status === "slow" ? "warn" : "off";
                 const off = st?.status === "offline";
+                const httpTag = st?.status_code ? `HTTP ${st.status_code}` : "";
+                const certTag = st?.cert_days !== undefined ? (st.cert_days <= 0 ? "证书已过期" : `证书 ${st.cert_days} 天`) : "";
+                const childStat = k.check
+                  ? !st
+                    ? "等待采集器"
+                    : [st.status === "offline" ? "离线" : st.status === "slow" ? "慢" : "在线", httpTag, st.latency_ms !== undefined ? `${st.latency_ms}ms` : "", certTag].filter(Boolean).join(" · ")
+                  : "";
                 const isDrag = draggingIdx === idx;
                 const isDropTarget = hoverIdx === idx;
                 return (
@@ -423,7 +441,7 @@ export function FolderPopup(props: {
                   >
                     <span className="folder-ico-wrap">
                       <IconBlock className={`folder-ico${off ? " off" : ""}`} url={k.url || k.lanUrl || ""} name={k.name} icon={k.icon} size={26} />
-                      {k.check && <span className={`badge-dot dot ${dotCls}`} aria-hidden="true" />}
+                      {k.check && <span className={`badge-dot dot ${dotCls}`} title={childStat} aria-hidden="true" />}
                     </span>
                     <span className="name">{k.name}</span>
                   </a>

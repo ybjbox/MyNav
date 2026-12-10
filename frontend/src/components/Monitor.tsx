@@ -1,7 +1,7 @@
-/* 设备监控 WeTab 风格卡片：全尺寸自适应（1×1 精简指标 / 2×1 双栏横排 / 2×2 完整曲线 / 4×2 多卡并排） */
+/* 设备监控：NetPulse + Apple Bento 遥测卡片 */
 import { IconDown, IconUp, IconRouter, IconNas, IconChevron, IconLink } from "./icons";
-import { Sparkline } from "./primitives";
-import { fmtBps, fmtUptime } from "../lib/format";
+import { MiniRing, Sparkline } from "./primitives";
+import { fmtBps, fmtCompactUptime, fmtMemBytes, fmtUptime } from "../lib/format";
 import { useStore } from "../state/store";
 import type { DeviceSample, NavConfig } from "../types";
 
@@ -10,6 +10,33 @@ function barColor(pct: number, threshold: number, dangerAt?: number): string {
   if (pct >= crit) return "#ef4444";
   if (pct >= threshold - 15) return "#f59e0b";
   return "#10b981";
+}
+
+function qualityTone(latencyMs?: number, lossPct?: number): "ok" | "warn" | "bad" {
+  if (lossPct !== undefined && lossPct >= 5) return "bad";
+  if (latencyMs !== undefined && latencyMs >= 120) return "bad";
+  if ((lossPct !== undefined && lossPct > 0) || (latencyMs !== undefined && latencyMs >= 50)) return "warn";
+  return "ok";
+}
+
+function proxyDelayTone(delayMs?: number): "ok" | "warn" | "bad" | "muted" {
+  if (!delayMs || delayMs <= 0) return "muted";
+  if (delayMs >= 350) return "bad";
+  if (delayMs >= 150) return "warn";
+  return "ok";
+}
+
+function clashModeLabel(mode?: string): string {
+  switch ((mode || "").toLowerCase()) {
+    case "rule":
+      return "规则模式";
+    case "global":
+      return "全局模式";
+    case "direct":
+      return "直连模式";
+    default:
+      return "运行中";
+  }
 }
 
 function DeviceCard({
@@ -24,98 +51,207 @@ function DeviceCard({
   onTrend: () => void;
 }) {
   const offline = dev.status === "offline";
-  const isService = dev.kind === "service";
+  const degraded = dev.status === "degraded";
+  const isService = dev.kind === "service" || dev.id === "openclash";
+  const isRouter = dev.kind === "router";
   const disks = dev.disks || [];
-  const worstDisk = disks.length ? Math.max(...disks.map((d) => d.used_pct)) : undefined;
-
-  const kpis: { k: string; v: string; unit?: string; pct?: number; color?: string }[] = [];
-  if (!isService && dev.cpu !== undefined) kpis.push({ k: "CPU", v: String(Math.round(dev.cpu)), unit: "%", pct: dev.cpu, color: barColor(dev.cpu, thresholds.cpu) });
-  if (!isService && dev.mem !== undefined) kpis.push({ k: "内存", v: String(Math.round(dev.mem)), unit: "%", pct: dev.mem, color: barColor(dev.mem, thresholds.mem) });
-  if (!isService && dev.load1 !== undefined && dev.load1 < 100) kpis.push({ k: "负载", v: dev.load1.toFixed(2), pct: Math.min(100, dev.load1 * 50), color: barColor(Math.min(100, dev.load1 * 50), thresholds.cpu) });
-  if (worstDisk !== undefined) {
-    const d = disks.find((x) => x.used_pct === worstDisk)!;
-    kpis.push({ k: `磁盘 ${d.mount}`, v: String(Math.round(worstDisk)), unit: "%", pct: worstDisk, color: barColor(worstDisk, thresholds.disk, thresholds.disk + 1) });
-  }
+  const worstDisk = disks.length ? disks.reduce((a, b) => (b.used_pct > a.used_pct ? b : a), disks[0]) : undefined;
 
   const rx = dev.traffic ? fmtBps(dev.traffic.rx_bps) : null;
   const tx = dev.traffic ? fmtBps(dev.traffic.tx_bps) : null;
-  const kindLabel = isService ? "服务" : dev.kind === "router" ? "路由器" : dev.kind === "nas" ? "NAS" : "设备";
+
+  // 右上角状态胶囊（路由器优先显示 WAN 口真实在线时长）
+  const statusPillText = offline
+    ? "离线"
+    : isService
+      ? clashModeLabel(dev.proxy_mode)
+      : isRouter && dev.wan_uptime_s && dev.wan_uptime_s > 0
+        ? `WAN ${fmtCompactUptime(dev.wan_uptime_s)}`
+        : dev.uptime_s && dev.uptime_s > 0
+          ? fmtCompactUptime(dev.uptime_s)
+          : "在线";
+
+  const statusPillTitle = isRouter && dev.wan_uptime_s
+    ? `WAN 连续在线 ${fmtCompactUptime(dev.wan_uptime_s)}${dev.uptime_s ? ` · 系统${fmtUptime(dev.uptime_s)}` : ""}`
+    : dev.uptime_s
+      ? fmtUptime(dev.uptime_s)
+      : undefined;
+
+  const pulseCls = offline || dev.internet === false ? "is-off" : degraded || dev.stale ? "is-warn" : "is-ok";
+  const roleTone = isService ? "is-clash" : isRouter ? "is-router" : "is-nas";
+
+  // 组装圆环仪表（Router: CPU / 内存 / 负载；NAS: CPU / 内存 / 磁盘或负载）
+  const rings: { label: string; value: string; unit?: string; pct: number; color: string }[] = [];
+  if (!isService) {
+    if (dev.cpu !== undefined) {
+      rings.push({ label: "CPU", value: String(Math.round(dev.cpu)), unit: "%", pct: dev.cpu, color: barColor(dev.cpu, thresholds.cpu) });
+    }
+    if (dev.mem !== undefined) {
+      rings.push({ label: "内存", value: String(Math.round(dev.mem)), unit: "%", pct: dev.mem, color: barColor(dev.mem, thresholds.mem) });
+    }
+    if (!isRouter && worstDisk) {
+      rings.push({
+        label: `磁盘 ${worstDisk.mount}`,
+        value: String(Math.round(worstDisk.used_pct)),
+        unit: "%",
+        pct: worstDisk.used_pct,
+        color: barColor(worstDisk.used_pct, thresholds.disk, thresholds.disk + 1),
+      });
+    } else if (dev.load1 !== undefined && dev.load1 < 100) {
+      const loadPct = Math.min(100, dev.load1 * 50);
+      rings.push({ label: "负载", value: dev.load1.toFixed(2), pct: loadPct, color: barColor(loadPct, thresholds.cpu) });
+    }
+  }
+
+  // 底部 NetPulse Bento 胶囊指标
+  const pills: { label: string; value: string; tone?: "ok" | "warn" | "bad" | "muted" }[] = [];
+  if (isService) {
+    pills.push({ label: "规则数", value: dev.proxy_rules ? String(dev.proxy_rules) : "—" });
+    pills.push({ label: "连接", value: dev.connections !== undefined ? String(dev.connections) : "—" });
+    pills.push({ label: "内存", value: dev.load1 && dev.load1 > 0 ? fmtMemBytes(dev.load1) : "—" });
+  } else if (isRouter) {
+    pills.push({
+      label: "在线终端",
+      value: dev.clients !== undefined && dev.clients > 0 ? `${dev.clients} 台` : "—",
+    });
+    if (dev.net_loss_pct !== undefined) {
+      const loss = Math.round(dev.net_loss_pct);
+      const qualityText = loss >= 100 ? "丢包 100%" : `${Math.round(dev.net_latency_ms || 0)}ms · ${loss}%`;
+      pills.push({
+        label: "宽带质量",
+        value: qualityText,
+        tone: qualityTone(dev.net_latency_ms, dev.net_loss_pct),
+      });
+    } else {
+      pills.push({ label: "宽带质量", value: dev.internet === false ? "断网" : "检测中", tone: dev.internet === false ? "bad" : "muted" });
+    }
+    if (dev.temp !== undefined && dev.temp > 0) {
+      pills.push({
+        label: "温度",
+        value: `${Math.round(dev.temp)}°C`,
+        tone: dev.temp >= thresholds.temp ? "bad" : dev.temp >= thresholds.temp - 10 ? "warn" : "ok",
+      });
+    } else if (dev.connections !== undefined && dev.connections > 0) {
+      pills.push({ label: "连接", value: String(dev.connections) });
+    }
+  } else {
+    if (dev.load1 !== undefined && dev.load1 < 100) {
+      pills.push({ label: "负载", value: dev.load1.toFixed(2) });
+    }
+    if (dev.temp !== undefined && dev.temp > 0) {
+      pills.push({
+        label: "温度",
+        value: `${Math.round(dev.temp)}°C`,
+        tone: dev.temp >= thresholds.temp ? "bad" : dev.temp >= thresholds.temp - 10 ? "warn" : "ok",
+      });
+    }
+    if (worstDisk && worstDisk.total_gb > 0) {
+      const cap = worstDisk.total_gb >= 1024 ? `${(worstDisk.total_gb / 1024).toFixed(1)} TB` : `${Math.round(worstDisk.total_gb)} GB`;
+      pills.push({ label: "主存储", value: cap });
+    }
+  }
+
+  const footParts: string[] = [];
+  if (dev.traffic?.iface) footParts.push(dev.traffic.iface);
+  if (isRouter && dev.connections !== undefined && dev.connections > 0) footParts.push(`${dev.connections} 连接`);
+  if (dev.version) footParts.push(dev.version);
+  const footInfo = offline ? "等待设备恢复" : footParts.join(" · ") || "遥测同步中";
+  const delayTone = proxyDelayTone(dev.proxy_delay_ms);
 
   return (
-    <div className={`dev wm-dev enter${offline ? " offline" : ""}`}>
-      <div className="dev-head">
-        <span className="devico">
-          {isService ? <IconLink size={15} /> : dev.kind === "router" ? <IconRouter size={15} /> : <IconNas size={15} />}
+    <div className={`wm-card enter${offline ? " is-offline" : ""}`}>
+      <div className="wm-head">
+        <span className={`wm-ico ${roleTone}`}>
+          {isService ? <IconLink size={15} /> : isRouter ? <IconRouter size={15} /> : <IconNas size={15} />}
         </span>
-        <span className="dname">{dev.name}</span>
-        {dev.internet === false && (
-          <span className="tag is-danger">断网</span>
-        )}
-        {dev.stale && (
-          <span className="tag is-warn">数据滞后</span>
-        )}
-        <span className="tag is-kind">{kindLabel}</span>
-        {dev.version && (
-          <span className="tag is-ver" title={dev.version}>{dev.version}</span>
-        )}
-        <span className={`up${offline ? " is-off" : ""}`}>
-          {offline ? "离线" : isService ? "运行中" : fmtUptime(dev.uptime_s)}
-        </span>
+        <div className="wm-title-wrap">
+          <span className="wm-name">{dev.name}</span>
+          <span className={`wm-pulse ${pulseCls}`} aria-hidden="true" />
+        </div>
+        <div className="wm-badges">
+          {dev.internet === false && <span className="wm-tag is-danger">断网</span>}
+          {dev.stale && <span className="wm-tag is-warn">滞后</span>}
+          <span className={`wm-status-pill${offline ? " is-off" : ""}`} title={statusPillTitle}>
+            {statusPillText}
+          </span>
+        </div>
       </div>
 
-      <div className="wm-dev-body">
-        {dev.traffic && rx && tx && (
-          <div className="rates">
-            <div className="rate">
-              <span className="rlbl">
-                <IconDown size={12} /><span className="r-iface">{dev.traffic.iface} </span>下行
-              </span>
-              <span className="rv">
-                {rx.val}<small>{rx.unit}</small>
-              </span>
+      <div className="wm-bento-body">
+        {isService && (
+          <div className="wm-clash-node" title={dev.proxy_node || "尚未获取当前代理节点"}>
+            <div className="wm-node-main">
+              <span className={`wm-node-dot is-${delayTone}`} aria-hidden="true" />
+              <span className="wm-node-lbl">节点</span>
+              <span className="wm-node-name">{dev.proxy_node || "待采集"}</span>
             </div>
-            <div className="rate">
-              <span className="rlbl">
-                <IconUp size={12} /><span className="r-iface">{dev.traffic.iface} </span>上行
-              </span>
-              <span className="rv">
-                {tx.val}<small>{tx.unit}</small>
-              </span>
-            </div>
+            <span className={`wm-delay-chip is-${delayTone}`}>
+              {dev.proxy_delay_ms && dev.proxy_delay_ms > 0 ? `${dev.proxy_delay_ms} ms` : "—"}
+            </span>
           </div>
         )}
 
-        {kpis.length > 0 && (
-          <div className="kpis" style={{ gridTemplateColumns: `repeat(${Math.min(kpis.length, 3)}, minmax(0, 1fr))` }}>
-            {kpis.map((r) => (
-              <div className="kpi" key={r.k}>
-                <span className="k">{r.k}</span>
-                <span className="v">
-                  {r.v}{r.unit && <small>{r.unit}</small>}
+        {dev.traffic && rx && tx && (
+          <div className="wm-throughput">
+            <div className="wm-rate-row">
+              <div className="wm-rate">
+                <span className="wm-rlbl">
+                  <span className="wm-dot is-rx" aria-hidden="true" />
+                  <IconDown size={11} />
+                  <span>下行</span>
                 </span>
-                <span className="bar">
-                  <i style={{ width: `${Math.max(2, Math.min(100, r.pct ?? 0))}%`, background: r.color }} />
+                <span className="wm-rv">
+                  {rx.val}
+                  <small>{rx.unit}</small>
                 </span>
+              </div>
+              <div className="wm-rate-sep" aria-hidden="true" />
+              <div className="wm-rate">
+                <span className="wm-rlbl">
+                  <span className="wm-dot is-tx" aria-hidden="true" />
+                  <IconUp size={11} />
+                  <span>上行</span>
+                </span>
+                <span className="wm-rv">
+                  {tx.val}
+                  <small>{tx.unit}</small>
+                </span>
+              </div>
+            </div>
+            {dev.spark && dev.spark.length > 1 && (
+              <div className="wm-spark" aria-hidden="true">
+                <Sparkline data={dev.spark} color={degraded ? "#f59e0b" : "var(--accent)"} />
+              </div>
+            )}
+          </div>
+        )}
+
+        {rings.length > 0 && (
+          <div className="wm-rings" style={{ gridTemplateColumns: `repeat(${Math.min(rings.length, 3)}, minmax(0, 1fr))` }}>
+            {rings.map((r) => (
+              <MiniRing key={r.label} pct={r.pct} color={r.color} value={r.value} unit={r.unit} label={r.label} />
+            ))}
+          </div>
+        )}
+
+        {pills.length > 0 && (
+          <div className="wm-pills" style={{ gridTemplateColumns: `repeat(${Math.min(pills.length, 3)}, minmax(0, 1fr))` }}>
+            {pills.map((p) => (
+              <div className={`wm-pill${p.tone ? ` is-${p.tone}` : ""}`} key={p.label}>
+                <span className="wm-pk">{p.label}</span>
+                <span className="wm-pv">{p.value}</span>
               </div>
             ))}
           </div>
         )}
       </div>
 
-      {dev.spark && dev.spark.length > 1 && (
-        <div className="spark" aria-hidden="true">
-          <Sparkline data={dev.spark} color={dev.status === "degraded" ? "#f59e0b" : "var(--accent)"} />
-        </div>
-      )}
-
-      <div className="dev-foot">
-        <span className="temp">
-          {dev.connections !== undefined && dev.connections > 0 && `连接 ${dev.connections} · `}
-          {dev.temp !== undefined && !isService && `${Math.round(dev.temp)}°C · `}
-          {offline ? "等待恢复" : dev.traffic ? (isService ? "代理速率" : dev.kind === "router" ? "WAN 口速率" : "主网卡速率") : isService ? "等待流量数据" : "指标监控中"}
+      <div className="wm-foot">
+        <span className="wm-meta" title={footInfo}>
+          {footInfo}
         </span>
-        <button type="button" className="trend" onClick={onTrend}>
-          查看趋势 <IconChevron size={13} />
+        <button type="button" className="wm-trend-btn" onClick={onTrend}>
+          趋势 <IconChevron size={12} />
         </button>
       </div>
     </div>
@@ -148,7 +284,7 @@ export function WidgetMonitor(props: { admin: boolean; onTrend?: (deviceId: stri
   }
   if (!snapshot) {
     return (
-      <div className="devgrid widget-monitor is-single">
+      <div className="widget-monitor is-single">
         <div className="skel wm-skel" />
       </div>
     );
@@ -172,7 +308,7 @@ export function WidgetMonitor(props: { admin: boolean; onTrend?: (deviceId: stri
     );
   }
   return (
-    <div className={`devgrid widget-monitor${devices.length === 1 ? " is-single" : " is-multi"}`}>
+    <div className={`widget-monitor${devices.length === 1 ? " is-single" : " is-multi"}`}>
       {devices.map((d) => (
         <DeviceCard
           key={d.id}

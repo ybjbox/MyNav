@@ -1,35 +1,105 @@
 /* SVG 图元：迷你曲线与趋势图（自绘，无图表库） */
 import React from "react";
 
-/** 迷你面积曲线：data 为采样数组，纵向自适应 */
+/** 迷你平滑面积曲线：data 为采样数组，纵向自适应 */
 export function Sparkline({ data, color = "var(--accent)" }: { data: number[]; color?: string }) {
   const gradId = React.useId().replace(/[:]/g, "");
-  const pts = React.useMemo(() => {
+  const { line, area, last } = React.useMemo(() => {
     const src = data.length > 1 ? data : [0, 0];
     const min = Math.min(...src);
     const max = Math.max(...src);
     const span = Math.max(max - min, 1e-9);
     const W = 300;
     const H = 56;
-    return src.map((v, i) => {
+    const coords = src.map((v, i) => {
       const x = (i / (src.length - 1)) * W;
-      const y = H - 6 - ((v - min) / span) * (H - 12);
+      const y = H - 7 - ((v - min) / span) * (H - 14);
       return [x, y] as const;
     });
+    // 中点二次贝塞尔平滑，避免生硬折角
+    let d = `M${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+    for (let i = 1; i < coords.length - 1; i++) {
+      const mx = ((coords[i][0] + coords[i + 1][0]) / 2).toFixed(1);
+      const my = ((coords[i][1] + coords[i + 1][1]) / 2).toFixed(1);
+      d += ` Q${coords[i][0].toFixed(1)} ${coords[i][1].toFixed(1)}, ${mx} ${my}`;
+    }
+    const end = coords[coords.length - 1];
+    d += ` L${end[0].toFixed(1)} ${end[1].toFixed(1)}`;
+    return {
+      line: d,
+      area: `${d} L${W} ${H} L0 ${H} Z`,
+      last: end,
+    };
   }, [data]);
-  const line = pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
-  const area = `${line} L300 56 L0 56 Z`;
   return (
     <svg viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={color} stopOpacity=".22" />
-          <stop offset="1" stopColor={color} stopOpacity="0" />
+          <stop offset="0" stopColor={color} stopOpacity=".24" />
+          <stop offset="1" stopColor={color} stopOpacity="0.01" />
         </linearGradient>
       </defs>
       <path d={area} fill={`url(#${gradId})`} />
-      <path d={line} fill="none" stroke={color} strokeWidth="1.6" />
+      <path d={line} fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={last[0]} cy={last[1]} r="2.6" fill={color} />
     </svg>
+  );
+}
+
+/** 轻量 SVG 圆环进度仪（NetPulse + Apple Bento 风格） */
+export function MiniRing({
+  pct,
+  color,
+  value,
+  unit,
+  label,
+  size = 48,
+}: {
+  pct: number;
+  color: string;
+  value: string;
+  unit?: string;
+  label: string;
+  size?: number;
+}) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  const stroke = 4.2;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const offset = c * (1 - clamped / 100);
+  return (
+    <div className="wm-ring-item">
+      <div className="wm-ring-wrap" style={{ width: size, height: size }}>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+          <circle
+            className="wm-ring-track"
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            strokeWidth={stroke}
+          />
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            stroke={color}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={c}
+            strokeDashoffset={offset}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+            style={{ transition: "stroke-dashoffset 0.35s ease" }}
+          />
+        </svg>
+        <span className="wm-ring-val">
+          {value}
+          {unit && <small>{unit}</small>}
+        </span>
+      </div>
+      <span className="wm-ring-lbl">{label}</span>
+    </div>
   );
 }
 

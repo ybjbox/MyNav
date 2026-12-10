@@ -43,6 +43,63 @@ export function validateTcpCheck(check: ServiceCheck | undefined): string | null
   return null;
 }
 
+/** 初始化服务探活配置（支持 HTTP/HTTPS 与 TCP 两种模式切换，并从 URL 自动推导出 host/port/url） */
+export function initServiceCheckFromUrl(
+  rawUrl: string,
+  existing?: ServiceCheck,
+  mode?: "tcp" | "http",
+): ServiceCheck {
+  const normalizedUrl = normalizeServiceUrl(rawUrl) || "";
+  const targetMode: "tcp" | "http" = mode ?? (existing?.type === "http" ? "http" : normalizedUrl ? "http" : "tcp");
+  const tcpSeed = initTcpCheckFromUrl(rawUrl, existing);
+  if (targetMode === "http") {
+    const pickedUrl = (existing?.url && existing.url.trim()) || normalizedUrl;
+    let host = tcpSeed.host;
+    let port = tcpSeed.port;
+    if (pickedUrl) {
+      try {
+        const u = new URL(pickedUrl);
+        host = u.hostname || host;
+        port = u.port ? Number(u.port) : u.protocol === "https:" ? 443 : 80;
+      } catch {
+        /* 保持 tcpSeed 推导值 */
+      }
+    }
+    return {
+      type: "http",
+      host,
+      port: Number.isInteger(port) && port >= 1 && port <= 65535 ? port : 443,
+      url: pickedUrl,
+      ...(existing?.expectStatus ? { expectStatus: existing.expectStatus } : {}),
+    };
+  }
+  return {
+    type: "tcp",
+    host: tcpSeed.host,
+    port: tcpSeed.port,
+    ...(existing?.url ? { url: existing.url } : {}),
+  };
+}
+
+/** 校验服务探活配置（同时支持 HTTP/HTTPS 与 TCP） */
+export function validateServiceCheck(check: ServiceCheck | undefined): string | null {
+  if (!check) return "请填写在线检测参数";
+  if (check.type === "http") {
+    const url = normalizeServiceUrl(check.url || "");
+    if (!url) {
+      return "HTTP 探活需填写有效的 http:// 或 https:// 地址";
+    }
+    if (
+      check.expectStatus !== undefined &&
+      (!Number.isInteger(check.expectStatus) || check.expectStatus < 100 || check.expectStatus > 599)
+    ) {
+      return "期望 HTTP 状态码需为 100–599 之间的整数";
+    }
+    return null;
+  }
+  return validateTcpCheck(check);
+}
+
 /** 根据预览容器可用宽高自适应钳制缩放比例，防止窄屏组件预览溢出 */
 export function fitPreviewScale(
   canvasWidth: number,
