@@ -186,12 +186,12 @@ test("resolveSearchAction opens LAN URL when in LAN mode", () => {
   }
 });
 
-test("computeDirtyTabs detects site.network changes under appearance tab", () => {
+test("computeDirtyTabs detects site.network changes under general tab", () => {
   const base = cloneConfig(defaultConfig);
   const draft = cloneConfig(defaultConfig);
   assert.equal(computeDirtyTabs(draft, base).size, 0);
 
   draft.site.network = { autoDetect: true, probeUrl: "https://nas.home.arpa/favicon.ico" };
   const dirty = computeDirtyTabs(draft, base);
-  assert.equal(dirty.has("appearance"), true);
+  assert.equal(dirty.has("general"), true);
 });

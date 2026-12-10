@@ -1,4 +1,4 @@
-/* 统一设置中心（WeTab / HyperOS 双栏模态框，Ant Design 控件）：外观与壁纸 / 搜索引擎 / 组件库 / 图标库 / 设备监控 / AI 诊断 / 数据管理 / 账户安全 */
+/* 统一设置中心（WeTab / HyperOS 双栏模态框，9 分组架构，Ant Design 控件） */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, ColorPicker, Input, InputNumber, Popconfirm, Segmented, Select, Slider, Switch } from "antd";
 import { closestCenter, DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
@@ -10,13 +10,12 @@ import {
   IconDownload,
   IconUpload,
   IconSun,
+  IconSliders,
   IconSearch,
   IconPlus,
   IconUp,
   IconDown,
   IconGrip,
-  IconGrid,
-  IconChevron,
   IconRefresh,
   IconLayers,
   IconBox,
@@ -48,13 +47,14 @@ import {
   computeDirtyTabs,
   isValidHttpUrl,
   parseImportConfigJson,
+  validateCustomWallpaperUrl,
   validateNewPassword,
   validateSearchEngineUrl,
   validateUsername,
   type SettingsDirtyTab,
 } from "../lib/settingsValidation";
 import { useStore } from "../state/store";
-import { api, apiUrl } from "../api/client";
+import { api, apiUrl, isExtensionRuntime } from "../api/client";
 import { AI_FALLBACK_MODELS, formatAiModelOption, resolveActiveModelId, type AiModelInfo, type AiUsageInfo } from "../lib/aiModels";
 import { describeNetworkSource, type NetworkPreference } from "../lib/networkMode";
 import { getServiceWorkerRegistration, isIosDevice, isStandalonePwa, isWebPushSupported, urlBase64ToUint8Array } from "../lib/pwa";
@@ -62,9 +62,10 @@ import { WidgetStoreModal } from "../widgets/WidgetStoreModal";
 import { IconLibraryModal } from "./IconLibraryModal";
 import { IconBlock } from "./IconBlock";
 import { defaultEngineBadge } from "./Hero";
+import { TurnstileBox } from "./TurnstileBox";
 import type { NavConfig, SearchEngine, WidgetInstance, WidgetSize, WidgetType } from "../types";
 
-export type SettingsTab = "appearance" | "iconStyle" | "search" | "widgets" | "icons" | "monitor" | "ai" | "data" | "account";
+export type SettingsTab = "appearance" | "general" | "search" | "widgets" | "icons" | "monitor" | "ai" | "data" | "account";
 
 const PRESET_ENGINES: SearchEngine[] = [
   { id: "google", name: "Google", url: "https://www.google.com/search?q=%s" },
@@ -96,15 +97,15 @@ const DEFAULT_STALE_ALERT: NonNullable<NavConfig["monitor"]["staleAlert"]> = {
 };
 
 const NAV_ITEMS: { id: SettingsTab; label: string; icon: typeof IconSun; authOnly?: boolean }[] = [
-  { id: "appearance", label: "外观与壁纸", icon: IconSun },
-  { id: "iconStyle", label: "图标样式", icon: IconGrid },
+  { id: "appearance", label: "外观与图标", icon: IconSun },
+  { id: "general", label: "常规与网络", icon: IconSliders },
   { id: "search", label: "搜索引擎", icon: IconSearch },
   { id: "widgets", label: "组件库", icon: IconLayers },
   { id: "icons", label: "图标库", icon: IconBox },
-  { id: "monitor", label: "设备监控", icon: IconActivity },
+  { id: "monitor", label: "设备监控", icon: IconActivity, authOnly: true },
   { id: "ai", label: "AI 诊断", icon: IconSparkles, authOnly: true },
-  { id: "data", label: "数据管理", icon: IconDownload },
-  { id: "account", label: "账户安全", icon: IconShield },
+  { id: "data", label: "数据与同步", icon: IconDownload },
+  { id: "account", label: "账户与隐私", icon: IconShield },
 ];
 
 function EngineIconPickerThumb(props: {
@@ -256,6 +257,7 @@ export function SettingsDrawer(props: {
     toast,
     authed,
     username,
+    turnstileSiteKey,
     login,
     logout,
     updateAccount,
@@ -268,12 +270,16 @@ export function SettingsDrawer(props: {
     recheckNetwork,
   } = useStore();
   const [tab, setTab] = useState<SettingsTab>(props.initialTab || "appearance");
+  const [appearanceView, setAppearanceView] = useState<"theme" | "iconStyle">("theme");
+  const [showAiCompare, setShowAiCompare] = useState(false);
   const [draft, setDraft] = useState<NavConfig>(config);
   const [importText, setImportText] = useState("");
   const [loginUser, setLoginUser] = useState("");
   const [loginPw, setLoginPw] = useState("");
   const [loginErr, setLoginErr] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
+  const [loginTurnstileToken, setLoginTurnstileToken] = useState("");
+  const [loginTurnstileResetSeq, setLoginTurnstileResetSeq] = useState(0);
   const [pwOld, setPwOld] = useState("");
   const [newAccUser, setNewAccUser] = useState("");
   const [pwNew, setPwNew] = useState("");
@@ -320,18 +326,34 @@ export function SettingsDrawer(props: {
   const modalRef = useRef<HTMLDivElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const navBtnRefs = useRef<Partial<Record<SettingsTab, HTMLButtonElement | null>>>({});
+  const pendingAfterCloseRef = useRef<(() => void) | null>(null);
+  const mountedRef = useRef(true);
   const engineSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 3 } }));
 
   const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (props.open && props.initialTab) setTab(props.initialTab);
   }, [props.open, props.initialTab]);
 
   useEffect(() => {
+    if (!authed && (tab === "monitor" || tab === "ai")) {
+      setTab("appearance");
+    }
+  }, [authed, tab]);
+
+  useEffect(() => {
     if (props.open && !wasOpenRef.current) {
       setDraft(cloneConfig(config));
       setConfirmDiscard(false);
+      pendingAfterCloseRef.current = null;
     }
     wasOpenRef.current = props.open;
   }, [props.open, config]);
@@ -416,7 +438,7 @@ export function SettingsDrawer(props: {
   };
 
   useEffect(() => {
-    if (!props.open || !authed || tab !== "account") return;
+    if (!props.open || !authed || tab !== "data") return;
     let cancelled = false;
     void loadMsStatus(() => cancelled);
     return () => { cancelled = true; };
@@ -704,14 +726,19 @@ export function SettingsDrawer(props: {
       toast(`搜索引擎「${invalid.name}」的 URL 需以 http(s):// 开头并包含 %s 占位符`, true);
       return false;
     }
+    const customWpErr = validateCustomWallpaperUrl(draft.site.wallpaper, presetWallpaperIds);
+    if (customWpErr) {
+      toast(customWpErr, true);
+      return false;
+    }
     const stale = draft.monitor.staleAlert;
     if (stale?.enabled) {
       if (stale.bark?.key?.trim() && stale.bark?.url?.trim() && !isValidHttpUrl(stale.bark.url)) {
-        toast("失联告警的 Bark 服务器地址需以 http(s):// 开头", true);
+        toast("离线告警的 Bark 服务器地址需以 http(s):// 开头", true);
         return false;
       }
       if (stale.webhook?.url?.trim() && !isValidHttpUrl(stale.webhook.url)) {
-        toast("失联告警的通用 Webhook 地址需以 http(s):// 开头", true);
+        toast("离线告警的通用 Webhook 地址需以 http(s):// 开头", true);
         return false;
       }
     }
@@ -724,6 +751,7 @@ export function SettingsDrawer(props: {
     const base = props.activeConfig || config;
     const nextSite: NavConfig["site"] = {
       ...draft.site,
+      weather: { ...draft.site.weather, enabled: true },
       network: {
         autoDetect: draft.site.network?.autoDetect ?? true,
         probeUrl: probeUrlRaw,
@@ -882,7 +910,7 @@ export function SettingsDrawer(props: {
     }
   };
 
-  const isConfigTab = tab === "appearance" || tab === "iconStyle" || tab === "search" || tab === "monitor" || tab === "ai";
+  const isConfigTab = tab === "appearance" || tab === "general" || tab === "search" || tab === "monitor" || tab === "ai";
   const visibleNavItems = NAV_ITEMS.filter((n) => !n.authOnly || authed);
   const iconApp = useMemo(() => resolveIconAppearance(draft.site), [draft.site]);
   const iconPreviewVars = useMemo(() => computeIconCssVars(iconApp), [iconApp]);
@@ -901,13 +929,15 @@ export function SettingsDrawer(props: {
   };
 
   const activeNav = NAV_ITEMS.find((n) => n.id === tab);
+  const presetWallpaperIds = useMemo(() => wallpapers.map((w) => w.id), []);
+  const isPresetWp = !draft.site.wallpaper || presetWallpaperIds.includes(draft.site.wallpaper);
   const isR2Wallpaper = /^\/api\/media\/[a-z0-9/_.-]+$/i.test(draft.site.wallpaper || "");
-  const customWallpaperVal = !wallpapers.some((w) => w.id === draft.site.wallpaper) && (/^https?:|^\S+\.\S+/.test(draft.site.wallpaper || "") || isR2Wallpaper)
-    ? (draft.site.wallpaper || "")
-    : "";
-  const customWallpaperErr = customWallpaperVal && !isR2Wallpaper && !isValidHttpUrl(customWallpaperVal) ? "请输入以 http:// 或 https:// 开头的有效图片地址" : null;
+  const customWallpaperVal = !isPresetWp && !isR2Wallpaper ? (draft.site.wallpaper || "") : "";
+  const customWallpaperErr = validateCustomWallpaperUrl(draft.site.wallpaper, presetWallpaperIds);
+  const needLoginTurnstile = Boolean(turnstileSiteKey) && !isExtensionRuntime();
+  const autoDetectChecked = draft.site.network?.autoDetect ?? true;
   const probeUrlVal = (draft.site.network?.probeUrl || "").trim();
-  const probeUrlErr = probeUrlVal && !isValidHttpUrl(probeUrlVal) ? "探针地址需以 http:// 或 https:// 开头" : null;
+  const probeUrlErr = autoDetectChecked && probeUrlVal && !isValidHttpUrl(probeUrlVal) ? "探针地址需以 http:// 或 https:// 开头" : null;
   const newEngineUrlErr = newEngineUrl.trim() ? validateSearchEngineUrl(newEngineUrl) : null;
   const barkUrlErr = sa.enabled && sa.bark.key.trim() && sa.bark.url.trim() && !isValidHttpUrl(sa.bark.url) ? "Bark 地址需以 http(s):// 开头" : null;
   const webhookUrlErr = sa.enabled && sa.webhook.url.trim() && !isValidHttpUrl(sa.webhook.url) ? "Webhook 地址需以 http(s):// 开头" : null;
@@ -979,7 +1009,7 @@ export function SettingsDrawer(props: {
               {isConfigTab && !authed && (
                 <div className="settings-banner">
                   <span>
-                    {tab === "appearance" || tab === "iconStyle"
+                    {tab === "appearance"
                       ? "当前为访客预览模式：调整外观与图标样式可实时预览，登录后才能保存同步到云端。"
                       : "当前为访客只读模式：可查看当前配置，登录后才能保存修改到云端。"}
                   </span>
@@ -989,7 +1019,482 @@ export function SettingsDrawer(props: {
 
               {tab === "appearance" && (
                 <>
+                  <div className="settings-subtabs">
+                    <Segmented
+                      value={appearanceView}
+                      onChange={(v) => setAppearanceView(v as "theme" | "iconStyle")}
+                      options={[
+                        { label: "主题与壁纸", value: "theme" },
+                        { label: "图标样式", value: "iconStyle" },
+                      ]}
+                    />
+                    {appearanceView === "iconStyle" && (
+                      <Button
+                        size="small"
+                        icon={<IconRefresh size={12} />}
+                        disabled={isDefaultIconApp}
+                        onClick={() => patchSite(iconAppearanceToSitePatch(DEFAULT_ICON_APPEARANCE))}
+                      >
+                        恢复默认样式
+                      </Button>
+                    )}
+                  </div>
+
+                  {appearanceView === "theme" ? (
+                    <>
+                      <div className="settings-card">
+                        <div className="settings-row">
+                          <label>主题</label>
+                          <Segmented
+                            value={draft.site.theme}
+                            onChange={(v) => patchSite({ theme: v as NavConfig["site"]["theme"] })}
+                            options={[
+                              { label: "深色", value: "dark" },
+                              { label: "浅色", value: "light" },
+                              { label: "跟随系统", value: "auto" },
+                            ]}
+                          />
+                        </div>
+                        <div className="settings-row">
+                          <label>强调色</label>
+                          <div className="swatches">
+                            {ACCENTS.map((a) => (
+                              <button
+                                key={a.name}
+                                type="button"
+                                className={`swatch${(draft.site.accent ?? null) === a.v ? " on" : ""}`}
+                                style={{ background: a.v ?? "#3261e3" }}
+                                title={a.name}
+                                aria-label={`强调色 ${a.name}`}
+                                onClick={() => patchSite({ accent: a.v })}
+                              />
+                            ))}
+                            <ColorPicker
+                              value={draft.site.accent || "#3261e3"}
+                              disabledAlpha
+                              showText={(c) => c.toHexString().toUpperCase()}
+                              presets={[
+                                {
+                                  label: "推荐强调色",
+                                  colors: ["#3261e3", "#0b8f5f", "#43e0a0", "#3ec9c9", "#4cc9f0", "#ef7b6d", "#9d8cff", "#d9a441", "#ff6b9d"],
+                                },
+                              ]}
+                              onChange={(c) => patchSite({ accent: c.toHexString() })}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="settings-card">
+                        <div className="settings-block" style={{ padding: "14px 18px" }}>
+                          <label style={{ display: "block", fontSize: 14, fontWeight: 500, color: "var(--panel-fg)", marginBottom: 10 }}>壁纸</label>
+                          <div className="wp-grid">
+                            {wallpapers.map((w) => (
+                              <button
+                                key={w.id}
+                                type="button"
+                                className={`wp${(draft.site.wallpaper ?? "none") === w.id ? " on" : ""}`}
+                                style={{ background: w.css || "#eef2f6", backgroundSize: w.id === "grid" ? "12px 12px" : undefined }}
+                                title={w.name}
+                                aria-label={`壁纸 ${w.name}`}
+                                onClick={() => patchSite({ wallpaper: w.id === "none" ? null : w.id })}
+                              >
+                                <span className="wp-label">{w.name}</span>
+                              </button>
+                            ))}
+                          </div>
+                          <Input
+                            allowClear
+                            value={customWallpaperVal}
+                            status={customWallpaperErr ? "error" : undefined}
+                            onChange={(e) => patchSite({ wallpaper: e.target.value.trim() || null })}
+                            placeholder={isR2Wallpaper ? "当前已选用云端上传壁纸（也可粘贴外链 URL 覆盖）" : "或粘贴自定义壁纸图片 URL（https://…）"}
+                            aria-label="自定义壁纸图片 URL"
+                            style={{ marginTop: 10 }}
+                          />
+                          {customWallpaperErr && <div className="settings-field-err" style={{ marginTop: 4 }}>{customWallpaperErr}</div>}
+                          {authed && (
+                            <div style={{ marginTop: 10 }}>
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                                <span style={{ fontSize: 12, color: "var(--panel-muted)" }}>
+                                  自定义上传壁纸（PNG / JPG / WebP / AVIF，≤ 8MB）
+                                  <span className="settings-effect-badge">即时上传云端</span>
+                                </span>
+                                <input
+                                  ref={wpFileRef}
+                                  type="file"
+                                  accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
+                                  style={{ display: "none" }}
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = "";
+                                    if (!file) return;
+                                    if (file.size > 8 * 1024 * 1024) {
+                                      toast("壁纸文件不能超过 8MB", true);
+                                      return;
+                                    }
+                                    setWpUploading(true);
+                                    try {
+                                      const res = await api.uploadMedia(file, "wallpapers");
+                                      setR2Wallpapers((prev) => [{ key: res.key, url: res.url, size: res.size, uploaded: Date.now() }, ...prev]);
+                                      patchSite({ wallpaper: res.url });
+                                      toast("壁纸已上传并设为当前预览，请点击底部「保存设置」应用");
+                                    } catch (ex) {
+                                      toast(`壁纸上传失败：${(ex as Error).message}`, true);
+                                    } finally {
+                                      setWpUploading(false);
+                                    }
+                                  }}
+                                />
+                                <Button size="small" loading={wpUploading} icon={<IconUpload size={12} />} onClick={() => wpFileRef.current?.click()}>
+                                  上传本地壁纸
+                                </Button>
+                              </div>
+                              {r2Wallpapers.length > 0 && (
+                                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                                  {r2Wallpapers.map((item) => {
+                                    const active = draft.site.wallpaper === item.url;
+                                    return (
+                                      <div key={item.key} style={{ position: "relative" }}>
+                                        <button
+                                          type="button"
+                                          className={`wp${active ? " on" : ""}`}
+                                          style={{
+                                            width: 78,
+                                            height: 48,
+                                            backgroundImage: `url('${apiUrl(item.url)}')`,
+                                            backgroundSize: "cover",
+                                            backgroundPosition: "center",
+                                          }}
+                                          title={item.key}
+                                          aria-label={`使用已上传壁纸 ${item.key}`}
+                                          onClick={() => patchSite({ wallpaper: item.url })}
+                                        />
+                                        <Popconfirm
+                                          title="确定删除该壁纸？"
+                                          description={active || config.site.wallpaper === item.url ? "该壁纸当前可能正在使用，删除后请记得保存替代壁纸。" : "删除后不可恢复。"}
+                                          okText="删除"
+                                          cancelText="取消"
+                                          okButtonProps={{ danger: true }}
+                                          onConfirm={async () => {
+                                            try {
+                                              await api.deleteMedia(item.key);
+                                              setR2Wallpapers((prev) => prev.filter((x) => x.key !== item.key));
+                                              if (draft.site.wallpaper === item.url) patchSite({ wallpaper: null });
+                                              toast("已删除壁纸");
+                                            } catch (ex) {
+                                              toast(`删除失败：${(ex as Error).message}`, true);
+                                            }
+                                          }}
+                                        >
+                                          <button
+                                            type="button"
+                                            title="删除该壁纸"
+                                            aria-label={`删除壁纸 ${item.key}`}
+                                            onClick={(ev) => ev.stopPropagation()}
+                                            style={{
+                                              position: "absolute",
+                                              top: -5,
+                                              right: -5,
+                                              width: 18,
+                                              height: 18,
+                                              borderRadius: "50%",
+                                              border: "1px solid rgba(255,255,255,0.28)",
+                                              background: "rgba(15,23,42,0.85)",
+                                              color: "#fff",
+                                              fontSize: 11,
+                                              lineHeight: 1,
+                                              display: "grid",
+                                              placeItems: "center",
+                                              cursor: "pointer",
+                                            }}
+                                          >
+                                            ×
+                                          </button>
+                                        </Popconfirm>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {/* 顶部 WeTab 风格实时仿真预览台 */}
+                      <div className="settings-card icon-style-preview-card">
+                        <div className="icon-style-preview-head">
+                          <div>
+                            <div className="icon-style-preview-title">桌面图标实时预览</div>
+                            <div className="icon-style-preview-sub">拖动下方滑块将同步刷新预览台与背后桌面</div>
+                          </div>
+                        </div>
+                        <div
+                          className="icon-style-stage"
+                          data-hide-ico-label={iconApp.hideLabel ? "1" : undefined}
+                          style={{
+                            ...(iconPreviewVars as React.CSSProperties),
+                            backgroundImage: wallpaperImage(draft.site.wallpaper),
+                            backgroundSize: draft.site.wallpaper === "grid" ? "20px 20px" : "cover",
+                            backgroundRepeat: draft.site.wallpaper === "grid" ? "repeat" : "no-repeat",
+                          }}
+                        >
+                          <div className="icon-style-stage-scrim" aria-hidden="true" />
+                          <div className="icon-style-stage-row">
+                            <div className="card wetab-icon icon-preview-tile">
+                              <span className="ico-wrap">
+                                <IconBlock className="ico-block" url="https://github.com" name="GitHub" icon="brand:github" size={26} />
+                              </span>
+                              <span className="name">GitHub</span>
+                            </div>
+                            <div className="card wetab-icon icon-preview-tile">
+                              <span className="ico-wrap">
+                                <IconBlock className="ico-block" url="https://ai.example" name="AI 助手" icon="solid:#3864ff:AI" size={26} />
+                              </span>
+                              <span className="name">AI 助手</span>
+                            </div>
+                            <div className="card wetab-icon icon-preview-tile">
+                              <span className="ico-wrap">
+                                <IconBlock className="ico-block" url="https://nas.local" name="NAS 存储" icon="nas" size={26} />
+                              </span>
+                              <span className="name">NAS 存储</span>
+                            </div>
+                            <div className="card wetab-icon folder-card icon-preview-tile">
+                              <span className="ico-wrap">
+                                <span className="folder-thumb">
+                                  <IconBlock className="mini-ico" url="https://notion.so" name="Notion" icon="book" size={14} />
+                                  <IconBlock className="mini-ico" url="https://excalidraw.com" name="画板" icon="layers" size={14} />
+                                  <IconBlock className="mini-ico" url="https://regex101.com" name="正则" icon="terminal" size={14} />
+                                  <IconBlock className="mini-ico" url="https://mail.google.com" name="邮箱" icon="solid:#f4ab12:邮" size={14} />
+                                </span>
+                              </span>
+                              <span className="name">效率工具</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 尺寸与圆角 */}
+                      <div className="settings-card">
+                        <div className="settings-card-title">尺寸与圆角</div>
+
+                        <div className="icon-slider-row">
+                          <div className="icon-slider-head">
+                            <div>
+                              <span className="sr-label">图标尺寸</span>
+                              <div className="sr-desc">支持快捷档位或 {ICON_SIZE_BOUNDS.min}–{ICON_SIZE_BOUNDS.max} px 连续精调</div>
+                            </div>
+                            <div className="icon-slider-meta">
+                              <div className="icon-preset-group" role="group" aria-label="图标尺寸快捷档位">
+                                {ICON_SIZE_PRESETS.map((p) => (
+                                  <button
+                                    key={p.value}
+                                    type="button"
+                                    className={`icon-preset-btn${iconApp.sizePx === p.value ? " active" : ""}`}
+                                    aria-pressed={iconApp.sizePx === p.value}
+                                    onClick={() => patchIconApp({ sizePx: p.value })}
+                                  >
+                                    {p.label}
+                                  </button>
+                                ))}
+                              </div>
+                              <span className="icon-val-readout">{iconApp.sizePx} px</span>
+                            </div>
+                          </div>
+                          <Slider
+                            min={ICON_SIZE_BOUNDS.min}
+                            max={ICON_SIZE_BOUNDS.max}
+                            step={2}
+                            value={iconApp.sizePx}
+                            tooltip={{ formatter: (v) => `${v} px` }}
+                            aria-label="图标尺寸滑块"
+                            onChange={(v) => patchIconApp({ sizePx: v })}
+                          />
+                        </div>
+
+                        <div className="icon-slider-row">
+                          <div className="icon-slider-head">
+                            <div>
+                              <span className="sr-label">图标圆角</span>
+                              <div className="sr-desc">
+                                当前等效圆角半径 {Math.round((iconApp.sizePx * iconApp.radiusPct) / 100)} px（50% 为正圆形）
+                              </div>
+                            </div>
+                            <div className="icon-slider-meta">
+                              <div className="icon-preset-group" role="group" aria-label="图标圆角快捷形态">
+                                {ICON_RADIUS_PRESETS.map((p) => (
+                                  <button
+                                    key={p.value}
+                                    type="button"
+                                    className={`icon-preset-btn${iconApp.radiusPct === p.value ? " active" : ""}`}
+                                    aria-pressed={iconApp.radiusPct === p.value}
+                                    onClick={() => patchIconApp({ radiusPct: p.value })}
+                                  >
+                                    {p.label}
+                                  </button>
+                                ))}
+                              </div>
+                              <span className="icon-val-readout">{iconApp.radiusPct}%</span>
+                            </div>
+                          </div>
+                          <Slider
+                            min={ICON_RADIUS_PCT_BOUNDS.min}
+                            max={ICON_RADIUS_PCT_BOUNDS.max}
+                            step={1}
+                            value={iconApp.radiusPct}
+                            tooltip={{ formatter: (v) => `${v}%` }}
+                            aria-label="图标圆角滑块"
+                            onChange={(v) => patchIconApp({ radiusPct: v })}
+                          />
+                        </div>
+                      </div>
+
+                      {/* 布局与间距 */}
+                      <div className="settings-card">
+                        <div className="settings-card-title">布局与间距</div>
+
+                        <div className="icon-slider-row">
+                          <div className="icon-slider-head">
+                            <div>
+                              <span className="sr-label">列间距（水平）</span>
+                              <div className="sr-desc">控制同一行相邻图标之间的横向留白</div>
+                            </div>
+                            <span className="icon-val-readout">{iconApp.gapX} px</span>
+                          </div>
+                          <Slider
+                            min={ICON_GAP_X_BOUNDS.min}
+                            max={ICON_GAP_X_BOUNDS.max}
+                            step={2}
+                            value={iconApp.gapX}
+                            tooltip={{ formatter: (v) => `${v} px` }}
+                            aria-label="图标列间距滑块"
+                            onChange={(v) => patchIconApp({ gapX: v })}
+                          />
+                        </div>
+
+                        <div className="icon-slider-row">
+                          <div className="icon-slider-head">
+                            <div>
+                              <span className="sr-label">行间距（垂直）</span>
+                              <div className="sr-desc">控制上下两行图标之间的纵向间隔</div>
+                            </div>
+                            <span className="icon-val-readout">{iconApp.gapY} px</span>
+                          </div>
+                          <Slider
+                            min={ICON_GAP_Y_BOUNDS.min}
+                            max={ICON_GAP_Y_BOUNDS.max}
+                            step={2}
+                            value={iconApp.gapY}
+                            tooltip={{ formatter: (v) => `${v} px` }}
+                            aria-label="图标行间距滑块"
+                            onChange={(v) => patchIconApp({ gapY: v })}
+                          />
+                        </div>
+
+                        <div className="icon-slider-row">
+                          <div className="icon-slider-head">
+                            <div>
+                              <span className="sr-label">图标区域宽度</span>
+                              <div className="sr-desc">在大屏下将桌面图标区聚拢居中（移动端自动满宽）</div>
+                            </div>
+                            <span className="icon-val-readout">{iconApp.areaWidthPct}%</span>
+                          </div>
+                          <Slider
+                            min={ICON_AREA_WIDTH_BOUNDS.min}
+                            max={ICON_AREA_WIDTH_BOUNDS.max}
+                            step={5}
+                            value={iconApp.areaWidthPct}
+                            tooltip={{ formatter: (v) => `${v}%` }}
+                            aria-label="图标区域宽度滑块"
+                            onChange={(v) => patchIconApp({ areaWidthPct: v })}
+                          />
+                        </div>
+                      </div>
+
+                      {/* 名称与交互 */}
+                      <div className="settings-card">
+                        <div className="settings-card-title">名称与交互</div>
+
+                        <div className="settings-row">
+                          <div>
+                            <span className="sr-label">隐藏图标名称</span>
+                            <div className="sr-desc">隐藏桌面图标下方文字，仅保留悬停提示与极简图标矩阵</div>
+                          </div>
+                          <Switch
+                            aria-label="隐藏图标名称"
+                            checked={iconApp.hideLabel}
+                            onChange={(checked) => patchIconApp({ hideLabel: checked })}
+                          />
+                        </div>
+
+                        <div className={`icon-slider-row${iconApp.hideLabel ? " is-disabled" : ""}`}>
+                          <div className="icon-slider-head">
+                            <div>
+                              <span className="sr-label">图标名称字号</span>
+                              <div className="sr-desc">
+                                {iconApp.hideLabel ? "已开启隐藏图标名称，关闭后可调整字号" : "调节图标下方标题文字大小"}
+                              </div>
+                            </div>
+                            <span className="icon-val-readout">{iconApp.labelSize} px</span>
+                          </div>
+                          <Slider
+                            min={ICON_LABEL_SIZE_BOUNDS.min}
+                            max={ICON_LABEL_SIZE_BOUNDS.max}
+                            step={1}
+                            disabled={iconApp.hideLabel}
+                            value={iconApp.labelSize}
+                            tooltip={{ formatter: (v) => `${v} px` }}
+                            aria-label="图标名称字号滑块"
+                            onChange={(v) => patchIconApp({ labelSize: v })}
+                          />
+                        </div>
+
+                        <div className="icon-slider-row">
+                          <div className="icon-slider-head">
+                            <div>
+                              <span className="sr-label">图标不透明度</span>
+                              <div className="sr-desc">微调桌面图标块与文件夹的视觉通透度</div>
+                            </div>
+                            <span className="icon-val-readout">{iconApp.opacity}%</span>
+                          </div>
+                          <Slider
+                            min={ICON_OPACITY_BOUNDS.min}
+                            max={ICON_OPACITY_BOUNDS.max}
+                            step={5}
+                            value={iconApp.opacity}
+                            tooltip={{ formatter: (v) => `${v}%` }}
+                            aria-label="图标不透明度滑块"
+                            onChange={(v) => patchIconApp({ opacity: v })}
+                          />
+                        </div>
+
+                        <div className="settings-row">
+                          <div>
+                            <span className="sr-label">图标打开方式</span>
+                            <div className="sr-desc">点击普通导航图标时的浏览器标签页行为</div>
+                          </div>
+                          <Segmented
+                            value={iconApp.openMode}
+                            onChange={(v) => patchIconApp({ openMode: v as IconAppearance["openMode"] })}
+                            options={[
+                              { label: "新标签页", value: "new_tab" },
+                              { label: "当前标签页", value: "same_tab" },
+                            ]}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+
+              {tab === "general" && (
+                <>
                   <div className="settings-card">
+                    <div className="settings-card-title">站点基础</div>
                     <div className="settings-row">
                       <label htmlFor="settings-site-title">站点标题</label>
                       <Input
@@ -999,259 +1504,53 @@ export function SettingsDrawer(props: {
                         style={{ maxWidth: 240 }}
                       />
                     </div>
-                    <div className="settings-row">
-                      <label>主题</label>
-                      <Segmented
-                        value={draft.site.theme}
-                        onChange={(v) => patchSite({ theme: v as NavConfig["site"]["theme"] })}
-                        options={[
-                          { label: "深色", value: "dark" },
-                          { label: "浅色", value: "light" },
-                          { label: "跟随系统", value: "auto" },
-                        ]}
-                      />
-                    </div>
-                    <div className="settings-row">
-                      <label>强调色</label>
-                      <div className="swatches">
-                        {ACCENTS.map((a) => (
-                          <button
-                            key={a.name}
-                            type="button"
-                            className={`swatch${(draft.site.accent ?? null) === a.v ? " on" : ""}`}
-                            style={{ background: a.v ?? "#3261e3" }}
-                            title={a.name}
-                            aria-label={`强调色 ${a.name}`}
-                            onClick={() => patchSite({ accent: a.v })}
-                          />
-                        ))}
-                        <ColorPicker
-                          value={draft.site.accent || "#3261e3"}
-                          disabledAlpha
-                          showText={(c) => c.toHexString().toUpperCase()}
-                          presets={[
-                            {
-                              label: "推荐强调色",
-                              colors: ["#3261e3", "#0b8f5f", "#43e0a0", "#3ec9c9", "#4cc9f0", "#ef7b6d", "#9d8cff", "#d9a441", "#ff6b9d"],
-                            },
-                          ]}
-                          onChange={(c) => patchSite({ accent: c.toHexString() })}
-                        />
-                      </div>
-                    </div>
                   </div>
 
                   <div className="settings-card">
-                    <div className="settings-block" style={{ padding: "14px 18px", borderBottom: "1px solid var(--panel-border)" }}>
-                      <label style={{ display: "block", fontSize: 14, fontWeight: 500, color: "var(--panel-fg)", marginBottom: 10 }}>壁纸</label>
-                      <div className="wp-grid">
-                        {wallpapers.map((w) => (
-                          <button
-                            key={w.id}
-                            type="button"
-                            className={`wp${(draft.site.wallpaper ?? "none") === w.id ? " on" : ""}`}
-                            style={{ background: w.css || "#eef2f6", backgroundSize: w.id === "grid" ? "12px 12px" : undefined }}
-                            title={w.name}
-                            aria-label={`壁纸 ${w.name}`}
-                            onClick={() => patchSite({ wallpaper: w.id === "none" ? null : w.id })}
-                          >
-                            <span className="wp-label">{w.name}</span>
-                          </button>
-                        ))}
-                      </div>
-                      <Input
-                        allowClear
-                        value={customWallpaperVal}
-                        status={customWallpaperErr ? "error" : undefined}
-                        onChange={(e) => patchSite({ wallpaper: e.target.value.trim() || null })}
-                        placeholder="或粘贴自定义壁纸图片 URL（https://…）"
-                        aria-label="自定义壁纸图片 URL"
-                        style={{ marginTop: 10 }}
-                      />
-                      {customWallpaperErr && <div className="settings-field-err" style={{ marginTop: 4 }}>{customWallpaperErr}</div>}
-                      {authed && (
-                        <div style={{ marginTop: 10 }}>
-                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                            <span style={{ fontSize: 12, color: "var(--panel-muted)" }}>R2 图床壁纸（支持 PNG / JPG / WebP / AVIF，≤ 8MB）</span>
-                            <input
-                              ref={wpFileRef}
-                              type="file"
-                              accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
-                              style={{ display: "none" }}
-                              onChange={async (e) => {
-                                const file = e.target.files?.[0];
-                                e.target.value = "";
-                                if (!file) return;
-                                if (file.size > 8 * 1024 * 1024) {
-                                  toast("壁纸文件不能超过 8MB", true);
-                                  return;
-                                }
-                                setWpUploading(true);
-                                try {
-                                  const res = await api.uploadMedia(file, "wallpapers");
-                                  setR2Wallpapers((prev) => [{ key: res.key, url: res.url, size: res.size, uploaded: Date.now() }, ...prev]);
-                                  patchSite({ wallpaper: res.url });
-                                  toast("壁纸已上传至 R2 并设为当前预览");
-                                } catch (ex) {
-                                  toast(`壁纸上传失败：${(ex as Error).message}`, true);
-                                } finally {
-                                  setWpUploading(false);
-                                }
-                              }}
-                            />
-                            <Button size="small" loading={wpUploading} icon={<IconUpload size={12} />} onClick={() => wpFileRef.current?.click()}>
-                              上传本地壁纸
-                            </Button>
-                          </div>
-                          {r2Wallpapers.length > 0 && (
-                            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-                              {r2Wallpapers.map((item) => {
-                                const active = draft.site.wallpaper === item.url;
-                                return (
-                                  <div key={item.key} style={{ position: "relative" }}>
-                                    <button
-                                      type="button"
-                                      className={`wp${active ? " on" : ""}`}
-                                      style={{
-                                        width: 78,
-                                        height: 48,
-                                        backgroundImage: `url('${apiUrl(item.url)}')`,
-                                        backgroundSize: "cover",
-                                        backgroundPosition: "center",
-                                      }}
-                                      title={item.key}
-                                      aria-label={`使用已上传壁纸 ${item.key}`}
-                                      onClick={() => patchSite({ wallpaper: item.url })}
-                                    />
-                                    <button
-                                      type="button"
-                                      title="删除该壁纸"
-                                      aria-label={`删除壁纸 ${item.key}`}
-                                      onClick={async (ev) => {
-                                        ev.stopPropagation();
-                                        try {
-                                          await api.deleteMedia(item.key);
-                                          setR2Wallpapers((prev) => prev.filter((x) => x.key !== item.key));
-                                          if (draft.site.wallpaper === item.url) patchSite({ wallpaper: null });
-                                          toast("已删除 R2 壁纸");
-                                        } catch (ex) {
-                                          toast(`删除失败：${(ex as Error).message}`, true);
-                                        }
-                                      }}
-                                      style={{
-                                        position: "absolute",
-                                        top: -5,
-                                        right: -5,
-                                        width: 18,
-                                        height: 18,
-                                        borderRadius: "50%",
-                                        border: "1px solid rgba(255,255,255,0.28)",
-                                        background: "rgba(15,23,42,0.85)",
-                                        color: "#fff",
-                                        fontSize: 11,
-                                        lineHeight: 1,
-                                        display: "grid",
-                                        placeItems: "center",
-                                        cursor: "pointer",
-                                      }}
-                                    >
-                                      ×
-                                    </button>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                    <div className="settings-card-title">天气定位与数据源（是否展示可在「组件库」中添加或移除）</div>
                     <div className="settings-row">
                       <div>
-                        <span className="sr-label">桌面图标外观与布局</span>
-                        <div className="sr-desc">
-                          当前 {iconApp.sizePx}px · 圆角 {iconApp.radiusPct}% · {iconApp.hideLabel ? "已隐藏名称" : `名称 ${iconApp.labelSize}px`}
-                        </div>
-                      </div>
-                      <Button size="small" onClick={() => setTab("iconStyle")}>
-                        前往「图标样式」
-                        <IconChevron size={13} />
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div className="settings-card">
-                    <div className="settings-card-title">天气与访问控制</div>
-                    <div className="settings-block" style={{ padding: "12px 18px 14px", borderBottom: "1px solid var(--panel-border)" }}>
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
-                        <div>
-                          <label style={{ fontSize: 14, fontWeight: 500, color: "var(--panel-fg)" }}>天气小组件</label>
-                          <div style={{ fontSize: 12, color: "var(--panel-muted)", marginTop: 2 }}>在首页组件区显示城市实时天气与高低温预报</div>
-                        </div>
-                        <Switch
-                          aria-label="开关天气小组件"
-                          checked={draft.site.weather.enabled}
-                          onChange={(checked) => patchSite({ weather: { ...draft.site.weather, enabled: checked } })}
-                        />
-                      </div>
-                      {draft.site.weather.enabled && (
-                        <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
-                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "6px 10px", borderRadius: 10, background: "var(--panel-soft, rgba(127,127,127,0.06))" }}>
-                            <div>
-                              <div style={{ fontSize: 13, fontWeight: 500, color: "var(--panel-fg)" }}>自动定位当前城市</div>
-                              <div style={{ fontSize: 11.5, color: "var(--panel-muted)", marginTop: 2 }}>
-                                根据 Cloudflare 边缘节点 IP 坐标自动识别（无需浏览器定位权限）；若走海外代理建议关闭
-                              </div>
-                            </div>
-                            <Switch
-                              size="small"
-                              aria-label="自动定位当前城市"
-                              checked={Boolean(draft.site.weather.autoLocate)}
-                              onChange={(checked) => patchSite({ weather: { ...draft.site.weather, autoLocate: checked } })}
-                            />
-                          </div>
-                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                            <Input
-                              value={draft.site.weather.city}
-                              onChange={(e) => patchSite({ weather: { ...draft.site.weather, city: e.target.value } })}
-                              placeholder={draft.site.weather.autoLocate ? "兜底城市名（如：南宁）" : "城市名（如：南宁）"}
-                              style={{ flex: 1, minWidth: 140 }}
-                            />
-                            <Select
-                              value={draft.site.weather.provider}
-                              onChange={(v) => patchSite({ weather: { ...draft.site.weather, provider: v } })}
-                              options={[
-                                { label: "Open-Meteo（免密钥）", value: "open-meteo" },
-                                { label: "和风天气（国内更准）", value: "qweather" },
-                              ]}
-                              style={{ width: 200 }}
-                            />
-                          </div>
-                          {draft.site.weather.provider === "qweather" && (
-                            <>
-                              <Input
-                                value={draft.site.weather.qweatherHost}
-                                onChange={(e) => patchSite({ weather: { ...draft.site.weather, qweatherHost: e.target.value.trim() } })}
-                                placeholder="和风专属 API Host（Console→设置，如 abc123.re.qweather.com）"
-                              />
-                              <Input.Password
-                                value={draft.site.weather.qweatherKey}
-                                onChange={(e) => patchSite({ weather: { ...draft.site.weather, qweatherKey: e.target.value.trim() } })}
-                                placeholder="和风 API Key"
-                              />
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                    <div className="settings-row">
-                      <div>
-                        <label>未登录访客可看导航卡片</label>
-                        <div className="sr-desc">关闭后访问首页直接要求账号登录（设备监控无论开关均需登录）</div>
+                        <label>自动定位当前城市</label>
+                        <div className="sr-desc">按当前网络 IP 自动识别城市（无需定位权限）；使用代理时建议关闭</div>
                       </div>
                       <Switch
-                        checked={draft.privacy.publicNav}
-                        onChange={(checked) => setDraft((d) => ({ ...d, privacy: { publicNav: checked } }))}
+                        aria-label="自动定位当前城市"
+                        checked={Boolean(draft.site.weather.autoLocate)}
+                        onChange={(checked) => patchSite({ weather: { ...draft.site.weather, enabled: true, autoLocate: checked } })}
                       />
+                    </div>
+                    <div className="settings-block" style={{ padding: "12px 18px 14px", gap: 8 }}>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <Input
+                          value={draft.site.weather.city}
+                          onChange={(e) => patchSite({ weather: { ...draft.site.weather, enabled: true, city: e.target.value } })}
+                          placeholder={draft.site.weather.autoLocate ? "兜底城市名（如：南宁）" : "城市名（如：南宁）"}
+                          style={{ flex: 1, minWidth: 140 }}
+                        />
+                        <Select
+                          value={draft.site.weather.provider}
+                          onChange={(v) => patchSite({ weather: { ...draft.site.weather, enabled: true, provider: v } })}
+                          options={[
+                            { label: "Open-Meteo（免密钥）", value: "open-meteo" },
+                            { label: "和风天气（国内更准）", value: "qweather" },
+                          ]}
+                          style={{ width: 200 }}
+                        />
+                      </div>
+                      {draft.site.weather.provider === "qweather" && (
+                        <>
+                          <Input
+                            value={draft.site.weather.qweatherHost}
+                            onChange={(e) => patchSite({ weather: { ...draft.site.weather, enabled: true, qweatherHost: e.target.value.trim() } })}
+                            placeholder="和风专属 API Host（Console→设置，如 abc123.re.qweather.com）"
+                          />
+                          <Input.Password
+                            value={draft.site.weather.qweatherKey}
+                            onChange={(e) => patchSite({ weather: { ...draft.site.weather, enabled: true, qweatherKey: e.target.value.trim() } })}
+                            placeholder="和风 API Key"
+                          />
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -1266,7 +1565,11 @@ export function SettingsDrawer(props: {
                           </span>
                           <span className="net-status-src">{describeNetworkSource(netSource)}</span>
                         </div>
-                        <div className="sr-desc">处于内网环境时，配置了内网地址的图标将优先打开内网链接</div>
+                        <div className="sr-desc">
+                          {networkPref !== "auto"
+                            ? "当前已由本机手动锁定，自动识别暂不生效"
+                            : "处于内网环境时，配置了内网地址的图标将优先打开内网链接"}
+                        </div>
                       </div>
                       <Button
                         size="small"
@@ -1279,7 +1582,10 @@ export function SettingsDrawer(props: {
                     </div>
                     <div className="settings-row">
                       <div>
-                        <label>本机网络模式</label>
+                        <label>
+                          本机网络模式
+                          <span className="settings-effect-badge">即时生效 · 仅本机</span>
+                        </label>
                         <div className="sr-desc">仅保存在当前浏览器，可随时手动覆盖自动识别结果</div>
                       </div>
                       <Segmented
@@ -1295,11 +1601,11 @@ export function SettingsDrawer(props: {
                     <div className="settings-row">
                       <div>
                         <label>开启自动识别内外网</label>
-                        <div className="sr-desc">自动结合局域网域名、同宽带出口（采集器）与可选内网探针判断环境</div>
+                        <div className="sr-desc">自动结合局域网域名、路由器出口 IP 与可选内网探针判断环境</div>
                       </div>
                       <Switch
                         aria-label="开启自动识别内外网"
-                        checked={draft.site.network?.autoDetect ?? true}
+                        checked={autoDetectChecked}
                         onChange={(checked) =>
                           patchSite({
                             network: {
@@ -1310,308 +1616,35 @@ export function SettingsDrawer(props: {
                         }
                       />
                     </div>
-                    <div className="settings-block" style={{ padding: "12px 18px 14px" }}>
-                      <label htmlFor="settings-net-probe" style={{ display: "block", fontSize: 13.5, fontWeight: 500, color: "var(--panel-fg)", marginBottom: 4 }}>
-                        内网探针图片地址（可选）
-                      </label>
-                      <Input
-                        id="settings-net-probe"
-                        allowClear
-                        value={draft.site.network?.probeUrl || ""}
-                        status={probeUrlErr ? "error" : undefined}
-                        onChange={(e) =>
-                          patchSite({
-                            network: {
-                              autoDetect: draft.site.network?.autoDetect ?? true,
-                              probeUrl: e.target.value,
-                            },
-                          })
-                        }
-                        placeholder="https://nas.home.arpa/favicon.ico"
-                      />
-                      {probeUrlErr ? (
-                        <div className="settings-field-err" style={{ marginTop: 4 }}>{probeUrlErr}</div>
-                      ) : (
-                        <div className="sr-desc" style={{ marginTop: 5 }}>
-                          已登录状态下默认自动与家庭采集器出口 IP 哈希比对；若开启科学代理/分流，可填一个仅内网可访问的 HTTPS 图片地址作补充探针（未登录访客不可见）。
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {tab === "iconStyle" && (
-                <>
-                  {/* 顶部 WeTab 风格实时仿真预览台 */}
-                  <div className="settings-card icon-style-preview-card">
-                    <div className="icon-style-preview-head">
-                      <div>
-                        <div className="icon-style-preview-title">桌面图标实时预览</div>
-                        <div className="icon-style-preview-sub">拖动下方滑块将同步刷新预览台与背后桌面</div>
-                      </div>
-                      <Button
-                        size="small"
-                        icon={<IconRefresh size={12} />}
-                        disabled={isDefaultIconApp}
-                        onClick={() => patchSite(iconAppearanceToSitePatch(DEFAULT_ICON_APPEARANCE))}
-                      >
-                        恢复默认
-                      </Button>
-                    </div>
-                    <div
-                      className="icon-style-stage"
-                      data-hide-ico-label={iconApp.hideLabel ? "1" : undefined}
-                      style={{
-                        ...(iconPreviewVars as React.CSSProperties),
-                        backgroundImage: wallpaperImage(draft.site.wallpaper),
-                        backgroundSize: draft.site.wallpaper === "grid" ? "20px 20px" : "cover",
-                        backgroundRepeat: draft.site.wallpaper === "grid" ? "repeat" : "no-repeat",
-                      }}
-                    >
-                      <div className="icon-style-stage-scrim" aria-hidden="true" />
-                      <div className="icon-style-stage-row">
-                        <div className="card wetab-icon icon-preview-tile">
-                          <span className="ico-wrap">
-                            <IconBlock className="ico-block" url="https://github.com" name="GitHub" icon="brand:github" size={26} />
-                          </span>
-                          <span className="name">GitHub</span>
-                        </div>
-                        <div className="card wetab-icon icon-preview-tile">
-                          <span className="ico-wrap">
-                            <IconBlock className="ico-block" url="https://ai.example" name="AI 助手" icon="solid:#3864ff:AI" size={26} />
-                          </span>
-                          <span className="name">AI 助手</span>
-                        </div>
-                        <div className="card wetab-icon icon-preview-tile">
-                          <span className="ico-wrap">
-                            <IconBlock className="ico-block" url="https://nas.local" name="NAS 存储" icon="nas" size={26} />
-                          </span>
-                          <span className="name">NAS 存储</span>
-                        </div>
-                        <div className="card wetab-icon folder-card icon-preview-tile">
-                          <span className="ico-wrap">
-                            <span className="folder-thumb">
-                              <IconBlock className="mini-ico" url="https://notion.so" name="Notion" icon="book" size={14} />
-                              <IconBlock className="mini-ico" url="https://excalidraw.com" name="画板" icon="layers" size={14} />
-                              <IconBlock className="mini-ico" url="https://regex101.com" name="正则" icon="terminal" size={14} />
-                              <IconBlock className="mini-ico" url="https://mail.google.com" name="邮箱" icon="solid:#f4ab12:邮" size={14} />
-                            </span>
-                          </span>
-                          <span className="name">效率工具</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 尺寸与圆角 */}
-                  <div className="settings-card">
-                    <div className="settings-card-title">尺寸与圆角</div>
-
-                    <div className="icon-slider-row">
-                      <div className="icon-slider-head">
-                        <div>
-                          <span className="sr-label">图标尺寸</span>
-                          <div className="sr-desc">支持快捷档位或 {ICON_SIZE_BOUNDS.min}–{ICON_SIZE_BOUNDS.max} px 连续精调</div>
-                        </div>
-                        <div className="icon-slider-meta">
-                          <div className="icon-preset-group" role="group" aria-label="图标尺寸快捷档位">
-                            {ICON_SIZE_PRESETS.map((p) => (
-                              <button
-                                key={p.value}
-                                type="button"
-                                className={`icon-preset-btn${iconApp.sizePx === p.value ? " active" : ""}`}
-                                aria-pressed={iconApp.sizePx === p.value}
-                                onClick={() => patchIconApp({ sizePx: p.value })}
-                              >
-                                {p.label}
-                              </button>
-                            ))}
+                    {autoDetectChecked && (
+                      <div className="settings-block" style={{ padding: "12px 18px 14px" }}>
+                        <label htmlFor="settings-net-probe" style={{ display: "block", fontSize: 13.5, fontWeight: 500, color: "var(--panel-fg)", marginBottom: 4 }}>
+                          内网探针图片地址（可选）
+                        </label>
+                        <Input
+                          id="settings-net-probe"
+                          allowClear
+                          value={draft.site.network?.probeUrl || ""}
+                          status={probeUrlErr ? "error" : undefined}
+                          onChange={(e) =>
+                            patchSite({
+                              network: {
+                                autoDetect: true,
+                                probeUrl: e.target.value,
+                              },
+                            })
+                          }
+                          placeholder="https://nas.home.arpa/favicon.ico"
+                        />
+                        {probeUrlErr ? (
+                          <div className="settings-field-err" style={{ marginTop: 4 }}>{probeUrlErr}</div>
+                        ) : (
+                          <div className="sr-desc" style={{ marginTop: 5 }}>
+                            已登录时默认通过路由器出口 IP 自动识别；若开启代理分流，可填写一个仅局域网可达的 HTTPS 图片地址作为补充探针（仅管理员可见）。
                           </div>
-                          <span className="icon-val-readout">{iconApp.sizePx} px</span>
-                        </div>
+                        )}
                       </div>
-                      <Slider
-                        min={ICON_SIZE_BOUNDS.min}
-                        max={ICON_SIZE_BOUNDS.max}
-                        step={2}
-                        value={iconApp.sizePx}
-                        tooltip={{ formatter: (v) => `${v} px` }}
-                        aria-label="图标尺寸滑块"
-                        onChange={(v) => patchIconApp({ sizePx: v })}
-                      />
-                    </div>
-
-                    <div className="icon-slider-row">
-                      <div className="icon-slider-head">
-                        <div>
-                          <span className="sr-label">图标圆角</span>
-                          <div className="sr-desc">
-                            当前等效圆角半径 {Math.round((iconApp.sizePx * iconApp.radiusPct) / 100)} px（50% 为正圆形）
-                          </div>
-                        </div>
-                        <div className="icon-slider-meta">
-                          <div className="icon-preset-group" role="group" aria-label="图标圆角快捷形态">
-                            {ICON_RADIUS_PRESETS.map((p) => (
-                              <button
-                                key={p.value}
-                                type="button"
-                                className={`icon-preset-btn${iconApp.radiusPct === p.value ? " active" : ""}`}
-                                aria-pressed={iconApp.radiusPct === p.value}
-                                onClick={() => patchIconApp({ radiusPct: p.value })}
-                              >
-                                {p.label}
-                              </button>
-                            ))}
-                          </div>
-                          <span className="icon-val-readout">{iconApp.radiusPct}%</span>
-                        </div>
-                      </div>
-                      <Slider
-                        min={ICON_RADIUS_PCT_BOUNDS.min}
-                        max={ICON_RADIUS_PCT_BOUNDS.max}
-                        step={1}
-                        value={iconApp.radiusPct}
-                        tooltip={{ formatter: (v) => `${v}%` }}
-                        aria-label="图标圆角滑块"
-                        onChange={(v) => patchIconApp({ radiusPct: v })}
-                      />
-                    </div>
-                  </div>
-
-                  {/* 布局与间距 */}
-                  <div className="settings-card">
-                    <div className="settings-card-title">布局与间距</div>
-
-                    <div className="icon-slider-row">
-                      <div className="icon-slider-head">
-                        <div>
-                          <span className="sr-label">列间距（水平）</span>
-                          <div className="sr-desc">控制同一行相邻图标之间的横向留白</div>
-                        </div>
-                        <span className="icon-val-readout">{iconApp.gapX} px</span>
-                      </div>
-                      <Slider
-                        min={ICON_GAP_X_BOUNDS.min}
-                        max={ICON_GAP_X_BOUNDS.max}
-                        step={2}
-                        value={iconApp.gapX}
-                        tooltip={{ formatter: (v) => `${v} px` }}
-                        aria-label="图标列间距滑块"
-                        onChange={(v) => patchIconApp({ gapX: v })}
-                      />
-                    </div>
-
-                    <div className="icon-slider-row">
-                      <div className="icon-slider-head">
-                        <div>
-                          <span className="sr-label">行间距（垂直）</span>
-                          <div className="sr-desc">控制上下两行图标之间的纵向间隔</div>
-                        </div>
-                        <span className="icon-val-readout">{iconApp.gapY} px</span>
-                      </div>
-                      <Slider
-                        min={ICON_GAP_Y_BOUNDS.min}
-                        max={ICON_GAP_Y_BOUNDS.max}
-                        step={2}
-                        value={iconApp.gapY}
-                        tooltip={{ formatter: (v) => `${v} px` }}
-                        aria-label="图标行间距滑块"
-                        onChange={(v) => patchIconApp({ gapY: v })}
-                      />
-                    </div>
-
-                    <div className="icon-slider-row">
-                      <div className="icon-slider-head">
-                        <div>
-                          <span className="sr-label">图标区域宽度</span>
-                          <div className="sr-desc">在大屏下将桌面图标区聚拢居中（移动端自动满宽）</div>
-                        </div>
-                        <span className="icon-val-readout">{iconApp.areaWidthPct}%</span>
-                      </div>
-                      <Slider
-                        min={ICON_AREA_WIDTH_BOUNDS.min}
-                        max={ICON_AREA_WIDTH_BOUNDS.max}
-                        step={5}
-                        value={iconApp.areaWidthPct}
-                        tooltip={{ formatter: (v) => `${v}%` }}
-                        aria-label="图标区域宽度滑块"
-                        onChange={(v) => patchIconApp({ areaWidthPct: v })}
-                      />
-                    </div>
-                  </div>
-
-                  {/* 显示与交互 */}
-                  <div className="settings-card">
-                    <div className="settings-card-title">名称与交互</div>
-
-                    <div className="settings-row">
-                      <div>
-                        <span className="sr-label">隐藏图标名称</span>
-                        <div className="sr-desc">隐藏桌面图标下方文字，仅保留悬停提示与极简图标矩阵</div>
-                      </div>
-                      <Switch
-                        aria-label="隐藏图标名称"
-                        checked={iconApp.hideLabel}
-                        onChange={(checked) => patchIconApp({ hideLabel: checked })}
-                      />
-                    </div>
-
-                    <div className={`icon-slider-row${iconApp.hideLabel ? " is-disabled" : ""}`}>
-                      <div className="icon-slider-head">
-                        <div>
-                          <span className="sr-label">图标名称字号</span>
-                          <div className="sr-desc">
-                            {iconApp.hideLabel ? "已开启隐藏图标名称，关闭后可调整字号" : "调节图标下方标题文字大小"}
-                          </div>
-                        </div>
-                        <span className="icon-val-readout">{iconApp.labelSize} px</span>
-                      </div>
-                      <Slider
-                        min={ICON_LABEL_SIZE_BOUNDS.min}
-                        max={ICON_LABEL_SIZE_BOUNDS.max}
-                        step={1}
-                        disabled={iconApp.hideLabel}
-                        value={iconApp.labelSize}
-                        tooltip={{ formatter: (v) => `${v} px` }}
-                        aria-label="图标名称字号滑块"
-                        onChange={(v) => patchIconApp({ labelSize: v })}
-                      />
-                    </div>
-
-                    <div className="icon-slider-row">
-                      <div className="icon-slider-head">
-                        <div>
-                          <span className="sr-label">图标不透明度</span>
-                          <div className="sr-desc">微调桌面图标块与文件夹的视觉通透度</div>
-                        </div>
-                        <span className="icon-val-readout">{iconApp.opacity}%</span>
-                      </div>
-                      <Slider
-                        min={ICON_OPACITY_BOUNDS.min}
-                        max={ICON_OPACITY_BOUNDS.max}
-                        step={5}
-                        value={iconApp.opacity}
-                        tooltip={{ formatter: (v) => `${v}%` }}
-                        aria-label="图标不透明度滑块"
-                        onChange={(v) => patchIconApp({ opacity: v })}
-                      />
-                    </div>
-
-                    <div className="settings-row">
-                      <div>
-                        <span className="sr-label">图标打开方式</span>
-                        <div className="sr-desc">点击普通导航图标时的浏览器标签页行为</div>
-                      </div>
-                      <Segmented
-                        value={iconApp.openMode}
-                        onChange={(v) => patchIconApp({ openMode: v as IconAppearance["openMode"] })}
-                        options={[
-                          { label: "新标签页", value: "new_tab" },
-                          { label: "当前标签页", value: "same_tab" },
-                        ]}
-                      />
-                    </div>
+                    )}
                   </div>
                 </>
               )}
@@ -1619,16 +1652,6 @@ export function SettingsDrawer(props: {
               {tab === "search" && (
                 <>
                   <div className="settings-card">
-                    <div className="settings-row">
-                      <label htmlFor="settings-default-engine">默认搜索引擎</label>
-                      <Select
-                        id="settings-default-engine"
-                        value={draft.search.default}
-                        onChange={(v) => setDraft((d) => ({ ...d, search: { ...d.search, default: v } }))}
-                        options={draft.search.engines.map((e) => ({ label: e.name.trim() || "(未命名引擎)", value: e.id }))}
-                        style={{ width: 180 }}
-                      />
-                    </div>
                     <div className="settings-row">
                       <label>搜索框样式</label>
                       <Segmented
@@ -1650,8 +1673,14 @@ export function SettingsDrawer(props: {
                     </div>
                   </div>
 
+                  {draft.search.style === "hidden" && (
+                    <div className="settings-inline-note">
+                      当前搜索框已设为隐藏，下方引擎列表与搜索历史将在恢复显示后生效。
+                    </div>
+                  )}
+
                   <div className="settings-card">
-                    <div className="settings-card-title">已配置的搜索引擎（搜索词用 %s 代替，拖拽手柄或点击箭头调整顺序）</div>
+                    <div className="settings-card-title">搜索引擎列表（搜索词用 %s 代替，可在右侧直接设为默认或拖拽排序）</div>
                     <DndContext
                       sensors={engineSensors}
                       collisionDetection={closestCenter}
@@ -1769,7 +1798,7 @@ export function SettingsDrawer(props: {
                           </Button>
                         ))}
                         {PRESET_ENGINES.every((p) => draft.search.engines.some((e) => e.id === p.id)) && (
-                          <span style={{ fontSize: 12, color: "#94a3b8" }}>已全部添加</span>
+                          <span style={{ fontSize: 12, color: "var(--panel-muted)" }}>已全部添加</span>
                         )}
                       </div>
                     </div>
@@ -1795,7 +1824,7 @@ export function SettingsDrawer(props: {
               {tab === "monitor" && (
                 <>
                   <div className="settings-card">
-                    <div className="settings-card-title">告警阈值与趋势采样（同时下发至路由器采集器）</div>
+                    <div className="settings-card-title">告警阈值（保存后同步下发至路由器采集器）</div>
                     <div className="settings-row settings-row-compact">
                       <div>
                         <label htmlFor="mon-cpu">CPU 告警阈值</label>
@@ -1819,13 +1848,6 @@ export function SettingsDrawer(props: {
                     </div>
                     <div className="settings-row settings-row-compact">
                       <div>
-                        <label htmlFor="mon-down">离线判定阈值</label>
-                        <div className="sr-desc">服务或设备连续探活失败多少次后标记离线</div>
-                      </div>
-                      <InputNumber id="mon-down" className="settings-num-input" min={1} max={60} suffix="次" value={th.downMinutes} onChange={(v) => { if (v !== null) patchMon({ downMinutes: clampInt(v, 1, 60, th.downMinutes) }); }} />
-                    </div>
-                    <div className="settings-row settings-row-compact">
-                      <div>
                         <label htmlFor="mon-temp">温度告警阈值</label>
                         <div className="sr-desc">CPU / 主板传感器过热告警上限</div>
                       </div>
@@ -1838,31 +1860,16 @@ export function SettingsDrawer(props: {
                       </div>
                       <InputNumber id="mon-conn" className="settings-num-input" min={100} max={500000} step={1000} suffix="条" value={th.conn} onChange={(v) => { if (v !== null) patchMon({ conn: clampInt(v, 100, 500000, th.conn) }); }} />
                     </div>
-                    <div className="settings-row settings-row-compact">
-                      <div>
-                        <label htmlFor="mon-spark">迷你曲线时间窗口</label>
-                        <div className="sr-desc">桌面监控卡片底部历史折线图展示范围</div>
-                      </div>
-                      <InputNumber
-                        id="mon-spark"
-                        className="settings-num-input"
-                        min={5}
-                        max={120}
-                        suffix="分钟"
-                        value={draft.monitor.sparkMinutes}
-                        onChange={(v) => {
-                          if (v === null) return;
-                          setDraft((d) => ({ ...d, monitor: { ...d.monitor, sparkMinutes: clampInt(v, 5, 120, d.monitor.sparkMinutes) } }));
-                        }}
-                      />
-                    </div>
                   </div>
 
                   <div className="settings-card">
                     <div className="settings-block-head with-border">
                       <div>
                         <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                          PWA 原生系统推送（iPhone / 桌面）
+                          <span>
+                            系统推送通知（手机 / 桌面）
+                            <span className="settings-effect-badge">即时生效</span>
+                          </span>
                           {authed && (
                             <span
                               style={{
@@ -1879,17 +1886,13 @@ export function SettingsDrawer(props: {
                           )}
                         </div>
                         <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
-                          开启后，新触发的设备/服务告警与 10 分钟失联告警会直接通过系统原生推送送达，并自动同步桌面图标数字红点角标
+                          开启后，新触发的设备/服务告警与 10 分钟离线告警会直接通过系统通知送达，并自动同步桌面应用数字角标
                         </div>
                       </div>
                     </div>
 
                     <div className="settings-block" style={{ gap: 10 }}>
-                      {!authed ? (
-                        <div className="formhint" style={{ margin: 0 }}>
-                          请先前往「账户安全」登录后再绑定本机系统推送。
-                        </div>
-                      ) : isIosDevice() && !isStandalonePwa() ? (
+                      {isIosDevice() && !isStandalonePwa() ? (
                         <div className="settings-ios-hint">
                           在 iPhone / iPad 上需先点击 Safari 底部 <strong>「分享 → 添加到主屏幕」</strong>，再从桌面图标打开 MyNav，即可在此开启原生锁屏推送通知（iOS 16.4+）。
                         </div>
@@ -1924,12 +1927,12 @@ export function SettingsDrawer(props: {
                   <div className="settings-card">
                     <div className={`settings-block-head${sa.enabled ? " with-border" : ""}`}>
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)" }}>失联告警（云端 Cron）</div>
+                        <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)" }}>采集器离线告警</div>
                         <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
-                          采集器停止推送超过 10 分钟时，由 Cloudflare Workers 定时任务直接推送通知；恢复时推送“已恢复”
+                          采集器停止上报超过 10 分钟时由云端定时推送通知；恢复上报时自动发送恢复通知
                         </div>
                       </div>
-                      <Switch aria-label="开启失联告警" checked={sa.enabled} onChange={(checked) => patchStale({ enabled: checked })} />
+                      <Switch aria-label="开启采集器离线告警" checked={sa.enabled} onChange={(checked) => patchStale({ enabled: checked })} />
                     </div>
                     {sa.enabled && (
                       <>
@@ -1999,15 +2002,21 @@ export function SettingsDrawer(props: {
                           <div>
                             <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)" }}>AI 服务提供方</div>
                             <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
-                              默认使用 Cloudflare 免费 Workers AI；也可切换为你自己的 OpenAI 兼容接口（如 OpenAI / DeepSeek / OpenRouter / New-API）
+                              默认使用 Cloudflare 免费 Workers AI，也可切换为自定义 OpenAI 兼容接口
                             </div>
                           </div>
                           <Button
                             size="small"
                             type="primary"
                             onClick={() => {
+                              const openAi = () => window.dispatchEvent(new CustomEvent("nav:open-ai"));
+                              if (authed && isDirty) {
+                                pendingAfterCloseRef.current = openAi;
+                                setConfirmDiscard(true);
+                                return;
+                              }
                               props.onClose();
-                              window.dispatchEvent(new CustomEvent("nav:open-ai"));
+                              openAi();
                             }}
                           >
                             打开 AI 诊断
@@ -2138,7 +2147,7 @@ export function SettingsDrawer(props: {
                           </div>
 
                           <div className="settings-block" style={{ padding: "12px 18px", background: "var(--panel-soft)", fontSize: 12, color: "var(--panel-muted)" }}>
-                            提示：填写完成后请点击右下角「保存配置」，主界面 AI 诊断小组件与诊断弹窗都会自动使用该自定义模型；若服务端同时设置了环境变量 <code>AI_BASE_URL</code> / <code>AI_API_KEY</code>，此处留空时会自动回退读取环境变量。
+                            提示：填写完成后请点击右下角「保存设置」，主界面 AI 诊断组件与诊断弹窗都会自动使用该自定义模型；若服务端同时设置了环境变量 <code>AI_BASE_URL</code> / <code>AI_API_KEY</code>，此处留空时会自动回退读取环境变量。
                           </div>
                         </div>
                       ) : (
@@ -2226,7 +2235,7 @@ export function SettingsDrawer(props: {
                               </span>
                             </div>
                             <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
-                              主界面小组件与「一键 AI 诊断」将默认使用这里选定的模型（基准 1.0x = 输出 $0.40/M）
+                              主界面组件与「一键 AI 诊断」将默认使用这里选定的模型（基准 1.0x = 输出 $0.40/M）
                             </div>
                           </div>
                           <Button
@@ -2314,33 +2323,42 @@ export function SettingsDrawer(props: {
 
                         {compareList.length > 0 && (
                           <div className="settings-block" style={{ padding: "12px 18px", gap: 8 }}>
-                            <div style={{ fontSize: 12, fontWeight: 600, color: "var(--panel-muted)" }}>免费可用模型快速切换与消耗对比</div>
-                            <div className="ai-model-grid">
-                              {compareList.map((m) => {
-                                const on = m.id === activeId;
-                                return (
-                                  <button
-                                    key={m.id}
-                                    type="button"
-                                    aria-pressed={on}
-                                    className={`ai-model-card${on ? " on" : ""}`}
-                                    onClick={() => setDraft((d) => ({ ...d, monitor: { ...d.monitor, aiModel: m.id } }))}
-                                  >
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600 }}>
-                                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                        {on ? "✓ " : ""}{m.name}
-                                      </span>
-                                      <span style={{ fontSize: 11, color: (m.costMultiplier || 1) <= 1.5 ? "#059669" : "#d97706", flexShrink: 0 }}>
-                                        {m.costMultiplier}x
-                                      </span>
-                                    </div>
-                                    <div style={{ fontSize: 11, color: "var(--panel-muted)", marginTop: 2 }}>
-                                      {fmtCtx(m.contextWindow)} · 出 ${m.outputUsdPerM}/M · {m.reasoning ? "推理" : "快速"}
-                                    </div>
-                                  </button>
-                                );
-                              })}
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                              <span style={{ fontSize: 12, fontWeight: 600, color: "var(--panel-muted)" }}>
+                                免费模型消耗对比与快捷切换（{compareList.length} 个）
+                              </span>
+                              <Button size="small" onClick={() => setShowAiCompare((v) => !v)}>
+                                {showAiCompare ? "收起对比" : "展开对比"}
+                              </Button>
                             </div>
+                            {showAiCompare && (
+                              <div className="ai-model-grid">
+                                {compareList.map((m) => {
+                                  const on = m.id === activeId;
+                                  return (
+                                    <button
+                                      key={m.id}
+                                      type="button"
+                                      aria-pressed={on}
+                                      className={`ai-model-card${on ? " on" : ""}`}
+                                      onClick={() => setDraft((d) => ({ ...d, monitor: { ...d.monitor, aiModel: m.id } }))}
+                                    >
+                                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600 }}>
+                                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                          {on ? "✓ " : ""}{m.name}
+                                        </span>
+                                        <span style={{ fontSize: 11, color: (m.costMultiplier || 1) <= 1.5 ? "#059669" : "#d97706", flexShrink: 0 }}>
+                                          {m.costMultiplier}x
+                                        </span>
+                                      </div>
+                                      <div style={{ fontSize: 11, color: "var(--panel-muted)", marginTop: 2 }}>
+                                        {fmtCtx(m.contextWindow)} · 出 ${m.outputUsdPerM}/M · {m.reasoning ? "推理" : "快速"}
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
@@ -2355,127 +2373,238 @@ export function SettingsDrawer(props: {
                 <>
                   {!authed && (
                     <div className="settings-banner">
-                      <span>当前为访客模式：仅支持导出公开配置；导入或恢复默认需管理员登录。</span>
+                      <span>当前为访客模式：仅支持导出公开配置；云端备份、多端待办同步与导入恢复需管理员登录。</span>
                       <Button size="small" type="primary" onClick={() => setTab("account")}>去登录</Button>
                     </div>
                   )}
                   {authed && (
-                    <div className="settings-card">
-                      <div className="settings-row">
-                        <div>
-                          <label>R2 云端备份</label>
-                          <div className="sr-desc">每日 04:40 自动备份配置、待办与自定义图标库至 Cloudflare R2（保留 30 天）</div>
-                        </div>
-                        <div style={{ display: "flex", gap: 8 }}>
-                          <Button size="small" icon={<IconRefresh size={12} />} loading={backupsLoading} onClick={() => void loadR2Backups()}>
-                            刷新
-                          </Button>
-                          <Button
-                            type="primary"
-                            size="small"
-                            icon={<IconUpload size={12} />}
-                            loading={backupBusy}
-                            onClick={async () => {
-                              setBackupBusy(true);
-                              try {
-                                await api.createBackup();
-                                toast("已生成 R2 云端备份");
-                                await loadR2Backups();
-                              } catch (ex) {
-                                toast(`备份失败：${(ex as Error).message}`, true);
-                              } finally {
-                                setBackupBusy(false);
-                              }
-                            }}
-                          >
-                            立即备份
-                          </Button>
-                        </div>
-                      </div>
-                      {r2Backups.length > 0 ? (
-                        <div style={{ padding: "8px 18px 14px", display: "flex", flexDirection: "column", gap: 6, maxHeight: 220, overflowY: "auto" }}>
-                          {r2Backups.map((b) => (
-                            <div
-                              key={b.key}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: 10,
-                                padding: "7px 10px",
-                                borderRadius: 10,
-                                background: "var(--panel-soft, rgba(127,127,127,0.08))",
-                                fontSize: 12.5,
+                    <>
+                      <div className="settings-card">
+                        <div className="settings-row">
+                          <div>
+                            <label>
+                              云端自动备份
+                              <span className="settings-effect-badge">即时生效</span>
+                            </label>
+                            <div className="sr-desc">每日 12:40（UTC 04:40）自动备份配置、待办与自定义图标库（保留 30 天）</div>
+                          </div>
+                          <div style={{ display: "flex", gap: 8 }}>
+                            <Button size="small" icon={<IconRefresh size={12} />} loading={backupsLoading} onClick={() => void loadR2Backups()}>
+                              刷新
+                            </Button>
+                            <Button
+                              type="primary"
+                              size="small"
+                              icon={<IconUpload size={12} />}
+                              loading={backupBusy}
+                              onClick={async () => {
+                                setBackupBusy(true);
+                                try {
+                                  await api.createBackup();
+                                  toast("已生成云端备份");
+                                  await loadR2Backups();
+                                } catch (ex) {
+                                  toast(`备份失败：${(ex as Error).message}`, true);
+                                } finally {
+                                  setBackupBusy(false);
+                                }
                               }}
                             >
-                              <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                                <span
-                                  style={{
-                                    padding: "1px 6px",
-                                    borderRadius: 999,
-                                    fontSize: 11,
-                                    background: b.trigger === "auto" ? "rgba(59,130,246,0.16)" : "rgba(34,197,94,0.16)",
-                                    color: b.trigger === "auto" ? "#60a5fa" : "#22c55e",
-                                  }}
-                                >
-                                  {b.trigger === "auto" ? "自动" : "手动"}
-                                </span>
-                                <span style={{ fontFamily: "var(--font-mono, monospace)", color: "var(--panel-fg)" }}>{b.name}</span>
-                                <span style={{ color: "var(--panel-muted)", fontSize: 11.5 }}>{Math.max(1, Math.round(b.size / 1024))} KB</span>
+                              立即备份
+                            </Button>
+                          </div>
+                        </div>
+                        {r2Backups.length > 0 ? (
+                          <div style={{ padding: "8px 18px 14px", display: "flex", flexDirection: "column", gap: 6, maxHeight: 220, overflowY: "auto" }}>
+                            {r2Backups.map((b) => (
+                              <div
+                                key={b.key}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: 10,
+                                  padding: "7px 10px",
+                                  borderRadius: 10,
+                                  background: "var(--panel-soft, rgba(127,127,127,0.08))",
+                                  fontSize: 12.5,
+                                }}
+                              >
+                                <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                                  <span
+                                    style={{
+                                      padding: "1px 6px",
+                                      borderRadius: 999,
+                                      fontSize: 11,
+                                      background: b.trigger === "auto" ? "rgba(59,130,246,0.16)" : "rgba(34,197,94,0.16)",
+                                      color: b.trigger === "auto" ? "#60a5fa" : "#22c55e",
+                                    }}
+                                  >
+                                    {b.trigger === "auto" ? "自动" : "手动"}
+                                  </span>
+                                  <span style={{ fontFamily: "var(--font-mono, monospace)", color: "var(--panel-fg)" }}>{b.name}</span>
+                                  <span style={{ color: "var(--panel-muted)", fontSize: 11.5 }}>{Math.max(1, Math.round(b.size / 1024))} KB</span>
+                                </div>
+                                <div style={{ display: "flex", gap: 6, flex: "none" }}>
+                                  <Popconfirm
+                                    title="恢复该云端备份？"
+                                    description="将覆盖当前站点配置与云端待办清单。"
+                                    okText="确定恢复"
+                                    cancelText="取消"
+                                    onConfirm={async () => {
+                                      setRestoringKey(b.key);
+                                      try {
+                                        await api.restoreBackup(b.key);
+                                        toast("已从云端备份恢复配置，正在刷新…");
+                                        window.setTimeout(() => window.location.reload(), 600);
+                                      } catch (ex) {
+                                        toast(`恢复失败：${(ex as Error).message}`, true);
+                                      } finally {
+                                        setRestoringKey(null);
+                                      }
+                                    }}
+                                  >
+                                    <Button size="small" loading={restoringKey === b.key}>恢复</Button>
+                                  </Popconfirm>
+                                  <Popconfirm
+                                    title="确定删除该云端备份？"
+                                    description="删除后不可恢复。"
+                                    okText="确定删除"
+                                    cancelText="取消"
+                                    okButtonProps={{ danger: true }}
+                                    onConfirm={async () => {
+                                      try {
+                                        await api.deleteBackup(b.key);
+                                        setR2Backups((prev) => prev.filter((x) => x.key !== b.key));
+                                        toast("已删除备份");
+                                      } catch (ex) {
+                                        toast(`删除失败：${(ex as Error).message}`, true);
+                                      }
+                                    }}
+                                  >
+                                    <Button
+                                      size="small"
+                                      danger
+                                      icon={<IconTrash size={12} />}
+                                      aria-label={`删除备份 ${b.name}`}
+                                    />
+                                  </Popconfirm>
+                                </div>
                               </div>
-                              <div style={{ display: "flex", gap: 6, flex: "none" }}>
-                                <Popconfirm
-                                  title="恢复该云端备份？"
-                                  description="将覆盖当前站点配置与云端待办清单。"
-                                  okText="确定恢复"
-                                  cancelText="取消"
-                                  onConfirm={async () => {
-                                    setRestoringKey(b.key);
-                                    try {
-                                      await api.restoreBackup(b.key);
-                                      toast("已从 R2 备份恢复配置，正在刷新…");
-                                      window.setTimeout(() => window.location.reload(), 600);
-                                    } catch (ex) {
-                                      toast(`恢复失败：${(ex as Error).message}`, true);
-                                    } finally {
-                                      setRestoringKey(null);
-                                    }
-                                  }}
-                                >
-                                  <Button size="small" loading={restoringKey === b.key}>恢复</Button>
-                                </Popconfirm>
-                                <Button
-                                  size="small"
-                                  danger
-                                  icon={<IconTrash size={12} />}
-                                  aria-label={`删除备份 ${b.name}`}
-                                  onClick={async () => {
-                                    try {
-                                      await api.deleteBackup(b.key);
-                                      setR2Backups((prev) => prev.filter((x) => x.key !== b.key));
-                                      toast("已删除备份");
-                                    } catch (ex) {
-                                      toast(`删除失败：${(ex as Error).message}`, true);
-                                    }
-                                  }}
-                                />
-                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div style={{ padding: "4px 18px 14px", fontSize: 12, color: "var(--panel-muted)" }}>
+                            {backupsLoading ? "正在读取云端备份列表…" : "暂无云端备份，可点击上方「立即备份」生成首份快照"}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="settings-card">
+                        <div className={`settings-block-head${msStatus?.connected && msLists.length > 0 ? " with-border" : ""}`}>
+                          <div>
+                            <div style={{ fontSize: 14, fontWeight: 600, color: "var(--panel-fg)" }}>
+                              Microsoft To Do 多端同步
+                              <span className="settings-effect-badge">即时生效</span>
                             </div>
-                          ))}
+                            <div className="formhint" style={{ margin: "2px 0 0" }}>
+                              {msLoading && !msStatus
+                                ? "正在检查连接状态…"
+                                : msErr
+                                  ? `检查失败：${msErr}`
+                                  : !msStatus
+                                    ? "暂无法获取同步状态"
+                                    : !msStatus.configured
+                                      ? "需在 Cloudflare Secrets 配置 MS_CLIENT_ID 与 MS_CLIENT_SECRET"
+                                      : msStatus.connected
+                                        ? `已连接微软账户${msStatus.listName ? `（默认清单：${msStatus.listName}）` : ""}`
+                                        : "未连接，连接后桌面待办组件将与微软 To Do 实时双向同步"}
+                            </div>
+                          </div>
+                          <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                            {msErr && (
+                              <Button size="small" loading={msLoading} onClick={() => void loadMsStatus()}>
+                                重试
+                              </Button>
+                            )}
+                            {msStatus?.connected ? (
+                              <Popconfirm
+                                title="确定断开 Microsoft To Do？"
+                                description="断开后桌面待办组件将切回 MyNav 云端同步。"
+                                okText="断开"
+                                cancelText="取消"
+                                okButtonProps={{ danger: true }}
+                                onConfirm={async () => {
+                                  setMsBusy(true);
+                                  try {
+                                    await api.msTodoDisconnect();
+                                    setMsStatus((prev) => (prev ? { ...prev, connected: false, listId: null, listName: null } : prev));
+                                    setMsLists([]);
+                                    toast("已断开 Microsoft To Do");
+                                  } catch (e) {
+                                    toast(`断开失败：${(e as Error).message}`, true);
+                                  } finally {
+                                    setMsBusy(false);
+                                  }
+                                }}
+                              >
+                                <Button size="small" danger loading={msBusy}>
+                                  断开连接
+                                </Button>
+                              </Popconfirm>
+                            ) : (
+                              <Button
+                                size="small"
+                                type="primary"
+                                loading={msBusy}
+                                disabled={!msStatus?.configured}
+                                onClick={async () => {
+                                  setMsBusy(true);
+                                  try {
+                                    const { url } = await api.msTodoAuthUrl();
+                                    window.location.href = url;
+                                  } catch (e) {
+                                    toast(`无法获取授权链接：${(e as Error).message}`, true);
+                                    setMsBusy(false);
+                                  }
+                                }}
+                              >
+                                连接微软账号
+                              </Button>
+                            )}
+                          </div>
                         </div>
-                      ) : (
-                        <div style={{ padding: "4px 18px 14px", fontSize: 12, color: "var(--panel-muted)" }}>
-                          {backupsLoading ? "正在读取 R2 备份列表…" : "暂无云端备份，可点击上方「立即备份」生成首份快照"}
-                        </div>
-                      )}
-                    </div>
+                        {msStatus?.connected && msLists.length > 0 && (
+                          <div className="settings-row">
+                            <label htmlFor="settings-ms-list">默认同步清单</label>
+                            <Select
+                              id="settings-ms-list"
+                              value={msStatus.listId || msLists[0]?.id}
+                              style={{ minWidth: 200 }}
+                              options={msLists.map((l) => ({ label: l.displayName, value: l.id }))}
+                              onChange={async (id) => {
+                                const found = msLists.find((l) => l.id === id);
+                                const name = found?.displayName || "任务";
+                                try {
+                                  await api.msTodoSelectList(id, name);
+                                  setMsStatus((prev) => (prev ? { ...prev, listId: id, listName: name } : prev));
+                                  toast(`默认清单已切换为「${name}」`);
+                                } catch (e) {
+                                  toast(`切换失败：${(e as Error).message}`, true);
+                                }
+                              }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </>
                   )}
 
                   <div className="settings-card">
                     <div className="settings-row">
                       <div>
                         <label>导出配置</label>
-                        <div className="sr-desc">下载当前完整配置备份（JSON 文件，含分组、卡片与组件布局）</div>
+                        <div className="sr-desc">下载当前完整配置备份（JSON 文件，含分组、图标与组件布局）</div>
                       </div>
                       <Button icon={<IconDownload size={14} />} onClick={doExport}>下载 nav-config.json</Button>
                     </div>
@@ -2521,7 +2650,7 @@ export function SettingsDrawer(props: {
                       {importPreview && (
                         importPreview.ok ? (
                           <div className="settings-import-ok">
-                            ✓ JSON 格式有效：包含 {importPreview.groupCount} 个分组、{importPreview.serviceCount} 个服务、{importPreview.widgetCount} 个桌面组件
+                            ✓ JSON 格式有效：包含 {importPreview.groupCount} 个分组、{importPreview.serviceCount} 个图标、{importPreview.widgetCount} 个桌面组件
                           </div>
                         ) : (
                           <div className="settings-import-err">{importPreview.error}</div>
@@ -2532,7 +2661,7 @@ export function SettingsDrawer(props: {
                           title="确定导入并覆盖云端配置？"
                           description={
                             importPreview?.ok
-                              ? `将写入 ${importPreview.groupCount} 个分组、${importPreview.serviceCount} 个服务与 ${importPreview.widgetCount} 个组件，并替换当前配置。`
+                              ? `将写入 ${importPreview.groupCount} 个分组、${importPreview.serviceCount} 个图标与 ${importPreview.widgetCount} 个组件，并替换当前配置。`
                               : "当前云端配置将被覆盖。"
                           }
                           okText="确定导入"
@@ -2552,11 +2681,11 @@ export function SettingsDrawer(props: {
                     <div className="settings-row">
                       <div>
                         <label>恢复默认配置</label>
-                        <div className="sr-desc">将分组、服务卡片、组件和外观配置重置为初始默认状态</div>
+                        <div className="sr-desc">将分组、图标、组件、外观、搜索引擎及监控配置重置为初始默认状态</div>
                       </div>
                       <Popconfirm
                         title="确定恢复默认配置？"
-                        description="当前所有分组和卡片配置将被覆盖。"
+                        description="当前分组、图标、组件、外观、搜索引擎及监控配置均将被重置为默认状态。"
                         okText="确定恢复"
                         cancelText="取消"
                         okButtonProps={{ danger: true }}
@@ -2582,23 +2711,33 @@ export function SettingsDrawer(props: {
                   className="settings-card"
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    if (!loginUser.trim() || !loginPw) return;
+                    if (!loginUser.trim() || !loginPw || (needLoginTurnstile && !loginTurnstileToken)) return;
                     setLoginBusy(true);
                     setLoginErr("");
                     try {
-                      await login(loginUser.trim(), loginPw);
-                      setLoginUser("");
-                      setLoginPw("");
+                      await login(loginUser.trim(), loginPw, needLoginTurnstile ? loginTurnstileToken : undefined);
+                      if (mountedRef.current) {
+                        setLoginUser("");
+                        setLoginPw("");
+                      }
                       toast("已登录");
                     } catch (ex) {
-                      setLoginErr((ex as Error).message || "登录失败");
+                      if (mountedRef.current) {
+                        setLoginErr((ex as Error).message || "登录失败");
+                      }
                     } finally {
-                      setLoginBusy(false);
+                      if (mountedRef.current) {
+                        setLoginBusy(false);
+                        if (needLoginTurnstile) {
+                          setLoginTurnstileToken("");
+                          setLoginTurnstileResetSeq((n) => n + 1);
+                        }
+                      }
                     }
                   }}
                 >
                   <div className="settings-block" style={{ padding: "12px 18px", borderBottom: "1px solid rgba(16,26,36,0.06)" }}>
-                    <div className="formhint">使用账号与密码登录后，可编辑导航、调整桌面组件与查看设备监控及告警</div>
+                    <div className="formhint" style={{ margin: 0 }}>使用账号与密码登录后，可编辑图标、调整桌面组件与查看设备监控及 AI 诊断</div>
                   </div>
                   {loginErr && (
                     <div className="settings-block" style={{ padding: "10px 18px 0" }}>
@@ -2612,7 +2751,7 @@ export function SettingsDrawer(props: {
                       autoComplete="username"
                       placeholder="请输入登录账号"
                       value={loginUser}
-                      onChange={(e) => setLoginUser(e.target.value)}
+                      onChange={(e) => { if (loginErr) setLoginErr(""); setLoginUser(e.target.value); }}
                       style={{ maxWidth: 240 }}
                     />
                   </div>
@@ -2623,13 +2762,23 @@ export function SettingsDrawer(props: {
                       autoComplete="current-password"
                       placeholder="请输入登录密码"
                       value={loginPw}
-                      onChange={(e) => setLoginPw(e.target.value)}
+                      onChange={(e) => { if (loginErr) setLoginErr(""); setLoginPw(e.target.value); }}
                       style={{ maxWidth: 240 }}
                     />
                   </div>
+                  {needLoginTurnstile && turnstileSiteKey && (
+                    <div className="settings-block" style={{ padding: "10px 18px 0" }}>
+                      <TurnstileBox
+                        siteKey={turnstileSiteKey}
+                        action="login"
+                        resetSeq={loginTurnstileResetSeq}
+                        onToken={setLoginTurnstileToken}
+                      />
+                    </div>
+                  )}
                   <div className="settings-block" style={{ padding: "14px 18px" }}>
                     <div className="formfoot" style={{ margin: 0 }}>
-                      <Button type="primary" htmlType="submit" loading={loginBusy} disabled={!loginUser.trim() || !loginPw}>登录</Button>
+                      <Button type="primary" htmlType="submit" loading={loginBusy} disabled={!loginUser.trim() || !loginPw || (needLoginTurnstile && !loginTurnstileToken)}>登录</Button>
                     </div>
                   </div>
                 </form>
@@ -2638,98 +2787,17 @@ export function SettingsDrawer(props: {
               {tab === "account" && authed && (
                 <>
                   <div className="settings-card">
-                    <div className={`settings-block-head${msStatus?.connected && msLists.length > 0 ? " with-border" : ""}`}>
+                    <div className="settings-card-title">访问权限</div>
+                    <div className="settings-row">
                       <div>
-                        <div style={{ fontSize: 14, fontWeight: 600, color: "var(--panel-fg)" }}>Microsoft To Do 多端同步</div>
-                        <div className="formhint" style={{ margin: "2px 0 0" }}>
-                          {msLoading && !msStatus
-                            ? "正在检查连接状态…"
-                            : msErr
-                              ? `检查失败：${msErr}`
-                              : !msStatus
-                                ? "暂无法获取同步状态"
-                                : !msStatus.configured
-                                  ? "需在 Cloudflare Secrets 配置 MS_CLIENT_ID 与 MS_CLIENT_SECRET"
-                                  : msStatus.connected
-                                    ? `已连接微软账户${msStatus.listName ? `（默认清单：${msStatus.listName}）` : ""}`
-                                    : "未连接，连接后桌面待办卡片将与微软 To Do 实时双向同步"}
-                        </div>
+                        <label>未登录访客可看导航图标</label>
+                        <div className="sr-desc">关闭后访问首页直接要求账号登录（设备监控与 AI 诊断始终需登录），修改后点击底部「保存设置」生效</div>
                       </div>
-                      <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-                        {msErr && (
-                          <Button size="small" loading={msLoading} onClick={() => void loadMsStatus()}>
-                            重试
-                          </Button>
-                        )}
-                        {msStatus?.connected ? (
-                          <Popconfirm
-                            title="确定断开 Microsoft To Do？"
-                            description="断开后桌面待办卡片将切回本机存储。"
-                            okText="断开"
-                            cancelText="取消"
-                            okButtonProps={{ danger: true }}
-                            onConfirm={async () => {
-                              setMsBusy(true);
-                              try {
-                                await api.msTodoDisconnect();
-                                setMsStatus((prev) => (prev ? { ...prev, connected: false, listId: null, listName: null } : prev));
-                                setMsLists([]);
-                                toast("已断开 Microsoft To Do");
-                              } catch (e) {
-                                toast(`断开失败：${(e as Error).message}`, true);
-                              } finally {
-                                setMsBusy(false);
-                              }
-                            }}
-                          >
-                            <Button size="small" danger loading={msBusy}>
-                              断开连接
-                            </Button>
-                          </Popconfirm>
-                        ) : (
-                          <Button
-                            size="small"
-                            type="primary"
-                            loading={msBusy}
-                            disabled={!msStatus?.configured}
-                            onClick={async () => {
-                              setMsBusy(true);
-                              try {
-                                const { url } = await api.msTodoAuthUrl();
-                                window.location.href = url;
-                              } catch (e) {
-                                toast(`无法获取授权链接：${(e as Error).message}`, true);
-                                setMsBusy(false);
-                              }
-                            }}
-                          >
-                            连接微软账号
-                          </Button>
-                        )}
-                      </div>
+                      <Switch
+                        checked={draft.privacy.publicNav}
+                        onChange={(checked) => setDraft((d) => ({ ...d, privacy: { publicNav: checked } }))}
+                      />
                     </div>
-                    {msStatus?.connected && msLists.length > 0 && (
-                      <div className="settings-row">
-                        <label htmlFor="settings-ms-list">默认同步清单</label>
-                        <Select
-                          id="settings-ms-list"
-                          value={msStatus.listId || msLists[0]?.id}
-                          style={{ minWidth: 200 }}
-                          options={msLists.map((l) => ({ label: l.displayName, value: l.id }))}
-                          onChange={async (id) => {
-                            const found = msLists.find((l) => l.id === id);
-                            const name = found?.displayName || "任务";
-                            try {
-                              await api.msTodoSelectList(id, name);
-                              setMsStatus((prev) => (prev ? { ...prev, listId: id, listName: name } : prev));
-                              toast(`默认清单已切换为「${name}」`);
-                            } catch (e) {
-                              toast(`切换失败：${(e as Error).message}`, true);
-                            }
-                          }}
-                        />
-                      </div>
-                    )}
                   </div>
 
                   <form
@@ -2788,7 +2856,7 @@ export function SettingsDrawer(props: {
                     <div className="settings-block" style={{ padding: "14px 18px" }}>
                       <div className="formfoot" style={{ margin: 0 }}>
                         <Button
-                          type="primary"
+                          type={isDirty ? "default" : "primary"}
                           htmlType="submit"
                           loading={accBusy}
                           disabled={
@@ -2800,7 +2868,7 @@ export function SettingsDrawer(props: {
                             || (!pwNew && (!newAccUser.trim() || newAccUser.trim() === (username || "")))
                           }
                         >
-                          保存账号设置
+                          更新账号密码
                         </Button>
                       </div>
                       <div className="formhint" style={{ marginTop: 10, marginBottom: 0 }}>
@@ -2816,7 +2884,13 @@ export function SettingsDrawer(props: {
               <div className="settings-unsaved-bar" role="alert">
                 <span>有未保存的配置修改，确定放弃并关闭设置吗？</span>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <Button size="small" onClick={() => setConfirmDiscard(false)}>
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setConfirmDiscard(false);
+                      pendingAfterCloseRef.current = null;
+                    }}
+                  >
                     继续编辑
                   </Button>
                   <Button
@@ -2824,7 +2898,10 @@ export function SettingsDrawer(props: {
                     danger
                     onClick={() => {
                       setConfirmDiscard(false);
+                      const nextAction = pendingAfterCloseRef.current;
+                      pendingAfterCloseRef.current = null;
                       props.onClose();
+                      nextAction?.();
                     }}
                   >
                     放弃并关闭
@@ -2835,7 +2912,12 @@ export function SettingsDrawer(props: {
                     loading={savingConfig}
                     onClick={async () => {
                       const ok = await doSave();
-                      if (ok) props.onClose();
+                      if (ok) {
+                        const nextAction = pendingAfterCloseRef.current;
+                        pendingAfterCloseRef.current = null;
+                        props.onClose();
+                        nextAction?.();
+                      }
                     }}
                   >
                     保存并关闭
@@ -2854,11 +2936,11 @@ export function SettingsDrawer(props: {
                   )}
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <Button disabled={!isDirty || savingConfig} onClick={() => { setDraft(cloneConfig(config)); setConfirmDiscard(false); }}>
+                  <Button disabled={!isDirty || savingConfig} onClick={() => { setDraft(cloneConfig(config)); setConfirmDiscard(false); pendingAfterCloseRef.current = null; }}>
                     还原
                   </Button>
                   <Button type="primary" loading={savingConfig} disabled={!authed || !isDirty} onClick={() => void doSave()}>
-                    保存设置
+                    {isConfigTab ? "保存设置" : "保存站点设置"}
                   </Button>
                 </div>
               </div>

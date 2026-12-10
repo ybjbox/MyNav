@@ -2,7 +2,20 @@
 import type { NavConfig } from "../types";
 import { resolveIconAppearance } from "./iconAppearance";
 
-export type SettingsDirtyTab = "appearance" | "iconStyle" | "search" | "monitor" | "ai";
+export type SettingsDirtyTab = "appearance" | "general" | "search" | "monitor" | "ai" | "account";
+
+/** 校验自定义壁纸（允许空值、内置预设 ID、R2 图床相对路径或 http(s) 外链） */
+export function validateCustomWallpaperUrl(
+  raw: string | null | undefined,
+  presetIds: readonly string[],
+): string | null {
+  const s = (raw || "").trim();
+  if (!s) return null;
+  if (presetIds.includes(s)) return null;
+  if (!s.includes("..") && !s.includes("//") && /^\/api\/media\/[a-z0-9/_.-]+$/i.test(s)) return null;
+  if (isValidHttpUrl(s)) return null;
+  return "请输入以 http:// 或 https:// 开头的有效图片地址";
+}
 
 export interface ImportPreviewOk {
   ok: true;
@@ -101,11 +114,17 @@ export function parseImportConfigJson(text: string): ImportPreviewResult {
 /** 计算哪些配置标签页存在未保存修改 */
 export function computeDirtyTabs(draft: NavConfig, saved: NavConfig): Set<SettingsDirtyTab> {
   const dirty = new Set<SettingsDirtyTab>();
+  const visualSite = (s: NavConfig["site"]) => ({
+    wallpaper: s.wallpaper ?? null,
+    accent: s.accent ?? null,
+    theme: s.theme,
+    iconAppearance: resolveIconAppearance(s),
+  });
+  if (JSON.stringify(visualSite(draft.site)) !== JSON.stringify(visualSite(saved.site))) {
+    dirty.add("appearance");
+  }
   const generalSite = (s: NavConfig["site"]) => ({
     title: s.title,
-    wallpaper: s.wallpaper,
-    accent: s.accent,
-    theme: s.theme,
     weather: s.weather,
     frequentBar: s.frequentBar,
     network: {
@@ -113,21 +132,20 @@ export function computeDirtyTabs(draft: NavConfig, saved: NavConfig): Set<Settin
       probeUrl: (s.network?.probeUrl || "").trim(),
     },
   });
-  if (
-    JSON.stringify({ site: generalSite(draft.site), privacy: draft.privacy })
-    !== JSON.stringify({ site: generalSite(saved.site), privacy: saved.privacy })
-  ) {
-    dirty.add("appearance");
-  }
-  if (JSON.stringify(resolveIconAppearance(draft.site)) !== JSON.stringify(resolveIconAppearance(saved.site))) {
-    dirty.add("iconStyle");
+  if (JSON.stringify(generalSite(draft.site)) !== JSON.stringify(generalSite(saved.site))) {
+    dirty.add("general");
   }
   if (JSON.stringify(draft.search) !== JSON.stringify(saved.search)) {
     dirty.add("search");
   }
   const monBase = (m: NavConfig["monitor"]) => ({
-    thresholds: m.thresholds,
-    sparkMinutes: m.sparkMinutes,
+    thresholds: {
+      cpu: m.thresholds.cpu,
+      mem: m.thresholds.mem,
+      disk: m.thresholds.disk,
+      temp: m.thresholds.temp,
+      conn: m.thresholds.conn,
+    },
     staleAlert: m.staleAlert,
   });
   if (JSON.stringify(monBase(draft.monitor)) !== JSON.stringify(monBase(saved.monitor))) {
@@ -145,6 +163,9 @@ export function computeDirtyTabs(draft: NavConfig, saved: NavConfig): Set<Settin
   });
   if (JSON.stringify(aiBase(draft.monitor)) !== JSON.stringify(aiBase(saved.monitor))) {
     dirty.add("ai");
+  }
+  if (Boolean(draft.privacy?.publicNav) !== Boolean(saved.privacy?.publicNav)) {
+    dirty.add("account");
   }
   return dirty;
 }

@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   clampInt,
   computeDirtyTabs,
   isValidHttpUrl,
   parseImportConfigJson,
+  validateCustomWallpaperUrl,
   validateNewPassword,
   validateSearchEngineUrl,
   validateUsername,
@@ -60,23 +63,54 @@ test("parseImportConfigJson validates structure and returns counts", () => {
   }
 });
 
-test("computeDirtyTabs isolates dirty state per configuration tab", () => {
+test("validateCustomWallpaperUrl allows empty, preset IDs, R2 media paths, and valid http(s) URLs", () => {
+  const presets = ["none", "grid", "aurora", "dune"];
+  assert.equal(validateCustomWallpaperUrl(null, presets), null);
+  assert.equal(validateCustomWallpaperUrl("", presets), null);
+  assert.equal(validateCustomWallpaperUrl("aurora", presets), null);
+  assert.equal(validateCustomWallpaperUrl("/api/media/wallpapers/1700000000_bg.webp", presets), null);
+  assert.equal(validateCustomWallpaperUrl("https://cdn.example.com/bg.jpg", presets), null);
+
+  assert.ok(validateCustomWallpaperUrl("not-a-url", presets));
+  assert.ok(validateCustomWallpaperUrl("javascript:alert(1)", presets));
+  assert.ok(validateCustomWallpaperUrl("/api/media/../secret", presets));
+});
+
+test("computeDirtyTabs isolates dirty state per streamlined configuration tab", () => {
   const base = cloneConfig(defaultConfig);
   const draft = cloneConfig(defaultConfig);
   assert.equal(computeDirtyTabs(draft, base).size, 0);
 
+  // 未实际展示的废弃字段不应误标脏状态
+  draft.monitor.thresholds.downMinutes = 9;
+  draft.monitor.sparkMinutes = 90;
+  assert.equal(computeDirtyTabs(draft, base).size, 0);
+
   draft.site.iconSizePx = 72;
-  assert.deepEqual([...computeDirtyTabs(draft, base)], ["iconStyle"]);
+  assert.deepEqual([...computeDirtyTabs(draft, base)], ["appearance"]);
 
   draft.site.title = "CustomNav";
-  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["appearance", "iconStyle"]);
+  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["appearance", "general"]);
 
   draft.monitor.aiReasoningEffort = "low";
-  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["ai", "appearance", "iconStyle"]);
+  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["ai", "appearance", "general"]);
 
   draft.monitor.thresholds.cpu = 75;
-  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["ai", "appearance", "iconStyle", "monitor"]);
+  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["ai", "appearance", "general", "monitor"]);
 
   draft.search.history = !draft.search.history;
-  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["ai", "appearance", "iconStyle", "monitor", "search"]);
+  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["ai", "appearance", "general", "monitor", "search"]);
+
+  draft.privacy.publicNav = !draft.privacy.publicNav;
+  assert.deepEqual([...computeDirtyTabs(draft, base)].sort(), ["account", "ai", "appearance", "general", "monitor", "search"]);
+});
+
+test("SettingsDrawer keeps <=9 nav items, integrates Turnstile, drops dead fields, and states accurate backup schedule", () => {
+  const src = fs.readFileSync(path.resolve("frontend/src/components/SettingsDrawer.tsx"), "utf8");
+  const navBlock = src.match(/const NAV_ITEMS[\s\S]*?=\s*\[([\s\S]*?)\];/)?.[1] || "";
+  const itemCount = (navBlock.match(/\{\s*id:/g) || []).length;
+  assert.ok(itemCount > 0 && itemCount <= 9, `expected <=9 nav items, got ${itemCount}`);
+  assert.match(src, /<TurnstileBox/);
+  assert.doesNotMatch(src, /id="mon-down"|id="mon-spark"/);
+  assert.match(src, /12:40（UTC 04:40）/);
 });
