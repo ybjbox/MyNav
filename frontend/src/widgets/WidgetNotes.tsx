@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { api, apiUrl } from "../api/client";
 import { RichNoteEditor } from "../components/RichNoteEditor";
 import { IconCopy, IconX } from "../components/icons";
+import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { stripHtmlToPlainText } from "../lib/modalHelpers";
 import { useStore } from "../state/store";
 import type { WidgetProps } from "./registry";
@@ -18,7 +19,8 @@ function loadNotes(): string {
   }
 }
 
-export function WidgetNotes(_props: WidgetProps) {
+export function WidgetNotes(props: WidgetProps) {
+  const hasCustomIcon = useWidgetIconResolved(props.inst?.icon);
   const { authed, toast } = useStore();
   const [content, setContent] = useState(() => loadNotes());
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -89,7 +91,14 @@ export function WidgetNotes(_props: WidgetProps) {
     <>
       <div className="widget-notes">
         <div className="notes-head">
-          <span className="notes-title">随手便签</span>
+          <span className="notes-title-wrap">
+            {hasCustomIcon && (
+              <span className="w-hdr-ico">
+                <WidgetIcon icon={props.inst?.icon} name="随手便签" size={14} />
+              </span>
+            )}
+            <span className="notes-title">随手便签</span>
+          </span>
           <div className="notes-head-right">
             <span className="notes-saved">{savedAt || "本机存储"}</span>
             <button

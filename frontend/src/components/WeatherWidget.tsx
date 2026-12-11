@@ -5,6 +5,7 @@ import { apiUrl } from "../api/client";
 import { clearWeatherCache, loadWeatherCache, saveWeatherCache, weatherInfo, type WeatherData } from "../lib/storage";
 import { useStore } from "../state/store";
 import { WeatherIcon } from "./WeatherIcon";
+import { WidgetIcon, useWidgetIconResolved } from "./WidgetIcon";
 import type { WidgetInstance } from "../types";
 
 function weatherGradient(code: number, isDay: boolean): string {
@@ -34,6 +35,7 @@ export function WeatherWidget(props: {
 }) {
   const { config } = useStore();
   const isWidget = !!props.inst;
+  const hasCustomIcon = useWidgetIconResolved(isWidget ? props.inst?.icon : undefined);
   const dataCity = typeof (props.data?.city ?? props.inst?.data?.city) === "string"
     ? String(props.data?.city ?? props.inst?.data?.city).trim()
     : "";
@@ -134,7 +136,14 @@ export function WeatherWidget(props: {
           </span>
           <span className="wc-cond">{info!.text}</span>
           <span className="wc-sub">
-            <span className="wc-city">{data.city}</span>
+            <span className="wc-city">
+              {hasCustomIcon && (
+                <span className="w-hdr-ico">
+                  <WidgetIcon icon={props.inst?.icon} name="天气" size={13} />
+                </span>
+              )}
+              <span>{data.city}</span>
+            </span>
             <span className="wc-range">{data.dailyMax}° / {data.dailyMin}°</span>
           </span>
         </div>
@@ -156,7 +165,14 @@ export function WeatherWidget(props: {
           </span>
           <span className="wc-cond">{info!.text}</span>
           <span className="wc-sub">
-            <span className="wc-city">{data.city}</span>
+            <span className="wc-city">
+              {hasCustomIcon && (
+                <span className="w-hdr-ico">
+                  <WidgetIcon icon={props.inst?.icon} name="天气" size={13} />
+                </span>
+              )}
+              <span>{data.city}</span>
+            </span>
             <span className="wc-range">{data.dailyMax}° / {data.dailyMin}°</span>
           </span>
         </div>

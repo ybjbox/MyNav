@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useStore } from "../state/store";
+import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { loadTodos, saveTodos, sortTodoItems, type TodoItem } from "../lib/storage";
 import { newId } from "../lib/defaultConfig";
 import type { WidgetProps } from "./registry";
@@ -26,8 +27,9 @@ interface MsListItem {
   displayName: string;
 }
 
-export function WidgetTodo(_props: WidgetProps) {
+export function WidgetTodo(props: WidgetProps) {
   const { authed, toast } = useStore();
+  const hasCustomIcon = useWidgetIconResolved(props.inst?.icon);
   const [localTodos, setLocalTodos] = useState<TodoItem[]>(() => loadTodos());
   const [cloudTodos, setCloudTodos] = useState<CloudTodo[]>([]);
   const cloudTodosRef = useRef<CloudTodo[]>([]);
@@ -285,6 +287,11 @@ export function WidgetTodo(_props: WidgetProps) {
       {syncMode !== "local" ? (
         <div className="todo-syncbar">
           <div className="todo-sync-left">
+            {hasCustomIcon && (
+              <span className="w-hdr-ico">
+                <WidgetIcon icon={props.inst?.icon} name="待办" size={14} />
+              </span>
+            )}
             <span className="todo-sync-tag">
               {syncMode === "mstodo" ? "MS To Do" : "云端同步"}
             </span>
@@ -322,7 +329,14 @@ export function WidgetTodo(_props: WidgetProps) {
         </div>
       ) : (
         <div className="todo-localhead">
-          <span className="todo-head-title">待办事项</span>
+          <span className="todo-local-left">
+            {hasCustomIcon && (
+              <span className="w-hdr-ico">
+                <WidgetIcon icon={props.inst?.icon} name="待办" size={14} />
+              </span>
+            )}
+            <span className="todo-head-title">待办事项</span>
+          </span>
           <span className="todo-count-text">
             {viewItems.length === 0 ? "本机存储" : `${openCount} 待办 · ${doneCount} 完成`}
           </span>

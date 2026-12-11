@@ -1,9 +1,10 @@
 /* 设备监控：NetPulse + Apple Bento 遥测卡片 */
 import { IconDown, IconUp, IconRouter, IconNas, IconChevron, IconLink } from "./icons";
 import { MiniRing, Sparkline } from "./primitives";
+import { WidgetIcon, useWidgetIconResolved } from "./WidgetIcon";
 import { fmtBps, fmtCompactUptime, fmtGB, fmtIfaceName, fmtMemBytes } from "../lib/format";
 import { useStore } from "../state/store";
-import type { DeviceSample, NavConfig } from "../types";
+import type { DeviceSample, NavConfig, WidgetInstance } from "../types";
 
 function barColor(pct: number, threshold: number, dangerAt?: number): string {
   const crit = dangerAt ?? threshold;
@@ -37,12 +38,15 @@ function DeviceCard({
   thresholds,
   activeAlerts: _activeAlerts,
   onTrend,
+  customIcon,
 }: {
   dev: DeviceSample;
   thresholds: NavConfig["monitor"]["thresholds"];
   activeAlerts: { device: string; severity: string }[];
   onTrend: () => void;
+  customIcon?: string;
 }) {
+  const hasCustomIcon = useWidgetIconResolved(customIcon);
   const offline = dev.status === "offline";
   const degraded = dev.status === "degraded";
   const isService = dev.kind === "service" || dev.id === "openclash";
@@ -172,8 +176,13 @@ function DeviceCard({
   return (
     <div className={`wm-card ${roleTone} enter${offline ? " is-offline" : ""}`}>
       <div className="wm-head">
-        <span className={`wm-ico ${roleTone}`}>
-          {isService ? <IconLink size={15} /> : isRouter ? <IconRouter size={15} /> : <IconNas size={15} />}
+        <span className={`wm-ico ${roleTone}${hasCustomIcon ? " is-custom" : ""}`}>
+          <WidgetIcon
+            icon={customIcon}
+            name={dev.name}
+            size={15}
+            fallback={isService ? <IconLink size={15} /> : isRouter ? <IconRouter size={15} /> : <IconNas size={15} />}
+          />
         </span>
         <div className="wm-title-wrap">
           <span className="wm-name">{dev.name}</span>
@@ -280,16 +289,18 @@ function DeviceCard({
 }
 
 /** 设备监控 widget 内容（支持按 kind 过滤为独立路由器 / NAS / OpenClash 监控卡片） */
-export function WidgetMonitor(props: { admin: boolean; onTrend?: (deviceId: string) => void; kind?: "router" | "nas" | "service" }) {
+export function WidgetMonitor(props: { admin: boolean; inst?: WidgetInstance; onTrend?: (deviceId: string) => void; kind?: "router" | "nas" | "service" }) {
   const { snapshot, config, authed } = useStore();
+  const customIcon = props.inst?.icon;
+  const hasCustomIcon = useWidgetIconResolved(customIcon);
   const kindTitle = props.kind === "router" ? "路由器" : props.kind === "nas" ? "NAS" : props.kind === "service" ? "OpenClash" : "设备";
   const KindIcon = props.kind === "nas" ? IconNas : props.kind === "service" ? IconLink : IconRouter;
 
   if (!authed) {
     return (
       <div className="widget-monitor is-guest">
-        <span className="wm-guest-ico">
-          <KindIcon size={18} />
+        <span className={`wm-guest-ico${hasCustomIcon ? " is-custom" : ""}`}>
+          <WidgetIcon icon={customIcon} name={kindTitle} size={18} fallback={<KindIcon size={18} />} />
         </span>
         <span className="wm-guest-title">{kindTitle}监控</span>
         <span className="wm-guest-sub">登录后可见{kindTitle}实时指标与历史趋势</span>
@@ -320,8 +331,8 @@ export function WidgetMonitor(props: { admin: boolean; onTrend?: (deviceId: stri
   if (devices.length === 0) {
     return (
       <div className="widget-monitor is-guest">
-        <span className="wm-guest-ico">
-          <KindIcon size={18} />
+        <span className={`wm-guest-ico${hasCustomIcon ? " is-custom" : ""}`}>
+          <WidgetIcon icon={customIcon} name={kindTitle} size={18} fallback={<KindIcon size={18} />} />
         </span>
         <span className="wm-guest-title">尚未发现{kindTitle}设备</span>
         <span className="wm-guest-sub">在设备上部署采集器并配置推送后，{kindTitle}状态会出现在这里</span>
@@ -337,20 +348,21 @@ export function WidgetMonitor(props: { admin: boolean; onTrend?: (deviceId: stri
           thresholds={config.monitor.thresholds}
           activeAlerts={snapshot.alerts.filter((a) => !a.resolved_at).map((a) => ({ device: a.device, severity: a.severity }))}
           onTrend={() => props.onTrend?.(d.id)}
+          customIcon={customIcon}
         />
       ))}
     </div>
   );
 }
 
-export function WidgetMonitorRouter(props: { admin: boolean; onTrend?: (deviceId: string) => void }) {
+export function WidgetMonitorRouter(props: { admin: boolean; inst?: WidgetInstance; onTrend?: (deviceId: string) => void }) {
   return <WidgetMonitor {...props} kind="router" />;
 }
 
-export function WidgetMonitorNas(props: { admin: boolean; onTrend?: (deviceId: string) => void }) {
+export function WidgetMonitorNas(props: { admin: boolean; inst?: WidgetInstance; onTrend?: (deviceId: string) => void }) {
   return <WidgetMonitor {...props} kind="nas" />;
 }
 
-export function WidgetMonitorOpenClash(props: { admin: boolean; onTrend?: (deviceId: string) => void }) {
+export function WidgetMonitorOpenClash(props: { admin: boolean; inst?: WidgetInstance; onTrend?: (deviceId: string) => void }) {
   return <WidgetMonitor {...props} kind="service" />;
 }

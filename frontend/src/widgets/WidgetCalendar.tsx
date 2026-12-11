@@ -1,5 +1,6 @@
 /* 日历 WeTab 风格组件：全尺寸自适应（1×1 经典红顶日历卡 / 2×1 本周进度条 / 2×2 & 4×2 完整月历网格） */
 import { useEffect, useMemo, useState } from "react";
+import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { buildMonthCalendar, buildWeekStrip } from "../lib/widgetLayout";
 import type { WidgetProps } from "./registry";
 
@@ -28,7 +29,8 @@ function getLunarDate(d: Date): string {
   }
 }
 
-export function WidgetCalendar(_props: WidgetProps) {
+export function WidgetCalendar(props: WidgetProps) {
+  const hasCustomIcon = useWidgetIconResolved(props.inst?.icon);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -50,7 +52,14 @@ export function WidgetCalendar(_props: WidgetProps) {
     <div className="widget-calendar">
       {/* 1×1 经典红色顶栏（默认隐藏，1×1 容器查询下显示） */}
       <div className="wcal-banner">
-        <span className="wcal-banner-ym">{year}年{month}月</span>
+        <span className="wcal-banner-ym">
+          {hasCustomIcon && (
+            <span className="w-hdr-ico">
+              <WidgetIcon icon={props.inst?.icon} name="日历" size={13} />
+            </span>
+          )}
+          <span>{year}年{month}月</span>
+        </span>
         <span className="wcal-banner-week">{weekday}</span>
       </div>
 
@@ -62,7 +71,14 @@ export function WidgetCalendar(_props: WidgetProps) {
         </div>
 
         <div className="wc-meta">
-          <div className="wc-ym">{year}年{month}月</div>
+          <div className="wc-ym">
+            {hasCustomIcon && (
+              <span className="w-hdr-ico">
+                <WidgetIcon icon={props.inst?.icon} name="日历" size={13} />
+              </span>
+            )}
+            <span>{year}年{month}月</span>
+          </div>
           {lunar && <div className="wc-lunar">农历 {lunar}</div>}
         </div>
       </div>

@@ -2,10 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { IconSparkles } from "../components/icons";
+import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { useStore } from "../state/store";
 import type { WidgetProps } from "./registry";
 
-export function WidgetAiDiagnose(_props: WidgetProps) {
+export function WidgetAiDiagnose(props: WidgetProps) {
+  const hasCustomIcon = useWidgetIconResolved(props.inst?.icon);
   const { authed, config, snapshot, toast } = useStore();
   const [logMeta, setLogMeta] = useState<{
     available: boolean;
@@ -103,8 +105,8 @@ export function WidgetAiDiagnose(_props: WidgetProps) {
     <div className="widget-ai">
       <div className="wai-head">
         <span className="wai-brand">
-          <span className="wai-icon">
-            <IconSparkles size={13} />
+          <span className={`wai-icon${hasCustomIcon ? " is-custom" : ""}`}>
+            <WidgetIcon icon={props.inst?.icon} name="AI 日志诊断" size={13} fallback={<IconSparkles size={13} />} />
           </span>
           <span className="wai-title">AI 日志诊断</span>
         </span>

@@ -370,3 +370,11 @@ export function buildQuickPresets(now: Date): CountdownPreset[] {
     { label: "100 天目标", title: "百日计划", date: hundredIso, repeat: "none" },
   ];
 }
+
+export function nextCarouselIndex(current: number, total: number, step = 1): number {
+  if (total <= 1 || !Number.isFinite(total)) return 0;
+  const n = Math.trunc(total);
+  const cur = Number.isFinite(current) ? Math.trunc(current) : 0;
+  const s = Number.isFinite(step) ? Math.trunc(step) : 1;
+  return (((cur + s) % n) + n) % n;
+}

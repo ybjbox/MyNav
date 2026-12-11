@@ -53,6 +53,7 @@ export interface WidgetInstance {
   type: WidgetType;
   span: 1 | 2; // 网格跨列（兼容旧配置）
   size?: WidgetSize;
+  icon?: string; // 自定义图标（指向 D1 图标库 brand:<slug>）
   x?: number; // GridStack 自由列坐标（0..7）
   y?: number; // GridStack 自由行坐标
   w?: number; // GridStack 自由列宽（1..8）

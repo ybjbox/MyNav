@@ -352,6 +352,35 @@ html[data-theme="light"].wallpaper-light .edit-dots-btn {
   color: rgba(248, 250, 252, 0.86);
   font-variant-numeric: tabular-nums;
 }
+.wetab-icon-btn {
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(248, 250, 252, 0.9);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: background 140ms ease, color 140ms ease, transform 140ms ease;
+}
+.wetab-icon-btn.has-icon {
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.wetab-icon-btn:hover {
+  background: var(--accent);
+  color: var(--accent-ink, #fff);
+  transform: scale(1.06);
+}
+.wetab-icon-btn .wico-block {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
 .wetab-wtools-del {
   width: 18px;
   height: 18px;
@@ -1162,6 +1191,11 @@ html[data-theme="light"].wallpaper-light .card .name { color: var(--fg); text-sh
 }
 .iconlib-card:hover { transform: translateY(-2px); border-color: var(--accent); background: #ffffff; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06); }
 .iconlib-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; background: #ffffff; }
+.iconlib-card.is-selected {
+  border-color: var(--accent);
+  background: #ffffff;
+  box-shadow: 0 0 0 2px var(--accent-dim), 0 6px 16px rgba(15, 23, 42, 0.08);
+}
 .iconlib-card .il-name {
   font-size: 12px; font-weight: 500; max-width: 100%; color: #1e293b;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -2511,7 +2545,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 .wc-temp i { font-style: normal; font-weight: 400; color: var(--muted); }
 .wc-cond { font-size: var(--fs-md); font-weight: 600; color: var(--fg); }
 .wc-sub { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-xs); font-family: var(--font-num); color: var(--muted); }
-.wc-city { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wc-city { display: inline-flex; align-items: center; gap: 4px; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wc-range { color: var(--faint); }
 .weather-card .wc-ico { width: 58px; height: 58px; flex: none; }
 .wc-ico,
@@ -2615,7 +2649,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 .widget-calendar .wc-day { font-size: 40px; font-weight: 700; line-height: 1; color: #ef4444; font-variant-numeric: tabular-nums; }
 .widget-calendar .wc-week { margin-top: 4px; font-size: 12px; font-weight: 600; color: #ef4444; white-space: nowrap; }
 .widget-calendar .wc-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.widget-calendar .wc-ym { font-size: 14px; font-weight: 650; color: #0f172a; white-space: nowrap; }
+.widget-calendar .wc-ym { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 650; color: #0f172a; white-space: nowrap; }
 .widget-calendar .wc-lunar { font-size: 12px; color: #64748b; white-space: nowrap; }
 .widget-calendar .wcal-weekstrip {
   display: none;
@@ -2866,6 +2900,78 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+.widget-countdown .wcd-vslot {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+}
+.widget-countdown .wcd-vlayer {
+  width: 100%;
+  min-width: 0;
+  will-change: transform, opacity;
+}
+.widget-countdown .wcd-vlayer-out {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.widget-countdown .wcd-vlayer-out.dir-up {
+  animation: wcd-slide-out-up 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.widget-countdown .wcd-vlayer-in.dir-up {
+  animation: wcd-slide-in-up 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.widget-countdown .wcd-vlayer-out.dir-down {
+  animation: wcd-slide-out-down 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.widget-countdown .wcd-vlayer-in.dir-down {
+  animation: wcd-slide-in-down 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes wcd-slide-out-up {
+  from { transform: translate3d(0, 0, 0); opacity: 1; }
+  to { transform: translate3d(0, -100%, 0); opacity: 0; }
+}
+@keyframes wcd-slide-in-up {
+  from { transform: translate3d(0, 100%, 0); opacity: 0; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+@keyframes wcd-slide-out-down {
+  from { transform: translate3d(0, 0, 0); opacity: 1; }
+  to { transform: translate3d(0, 100%, 0); opacity: 0; }
+}
+@keyframes wcd-slide-in-down {
+  from { transform: translate3d(0, -100%, 0); opacity: 0; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .widget-countdown .wcd-vlayer-out { display: none; }
+  .widget-countdown .wcd-vlayer-in { animation: none; }
+}
+.widget-countdown .wcd-head-slot {
+  flex: 1;
+  min-width: 0;
+}
+.widget-countdown .wcd-head-inner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+}
+.widget-countdown .wcd-stage-slot {
+  padding: 2px 0;
+  margin: -2px 0;
+}
+.widget-countdown .wcd-foot-slot {
+  flex: 1;
+  min-width: 0;
+}
+.widget-countdown .wcd-foot-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
 .widget-countdown.is-admin .wcd-head {
@@ -3442,7 +3548,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   font-variant-numeric: tabular-nums;
 }
 .widget-pomodoro .wpm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; }
-.widget-pomodoro .wpm-modes { display: flex; gap: 4px; }
+.widget-pomodoro .wpm-modes { display: flex; align-items: center; gap: 4px; }
 .widget-pomodoro .wpm-mode-btn {
   font-size: 12px;
   font-weight: 500;
@@ -3524,6 +3630,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   gap: 8px;
   flex-shrink: 0;
 }
+.widget-todo .todo-local-left,
 .widget-todo .todo-sync-left,
 .widget-todo .todo-sync-right { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .widget-todo .todo-sync-tag {
@@ -3689,6 +3796,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   gap: 8px;
 }
 .widget-notes .notes-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0; }
+.widget-notes .notes-title-wrap { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .widget-notes .notes-title { font-size: 14px; font-weight: 650; color: #0f172a; white-space: nowrap; }
 .widget-notes .notes-head-right { display: flex; align-items: center; gap: 6px; }
 .widget-notes .notes-saved { font-size: 11px; color: #94a3b8; white-space: nowrap; }
@@ -3707,6 +3815,44 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   gap: 10px;
 }
 .widget-frequent .wf-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; }
+/* 小组件自定义图标容器（复用 IconBlock 样式但移除卡片大阴影，贴合标题栏尺寸） */
+.w-hdr-ico,
+.wf-title-ico {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.wico-block {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: none !important;
+  --ico-size: 18px;
+  --ico-radius: 5px;
+}
+.wico-block.ico-site img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+  filter: none !important;
+}
+.wico-block .ico-svg {
+  width: 68%;
+  height: 68%;
+}
+.wico-block .ico-glyph {
+  font-size: 10px;
+}
 .widget-frequent .wf-title { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 650; color: #0f172a; white-space: nowrap; }
 .widget-frequent .wf-sub { font-size: 11.5px; color: #64748b; white-space: nowrap; }
 .widget-frequent .wf-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 12.5px; }
@@ -3767,7 +3913,9 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   color: var(--accent);
   display: grid;
   place-items: center;
+  overflow: hidden;
 }
+.widget-monitor .wm-guest-ico.is-custom { background: transparent; }
 .widget-monitor .wm-guest-title { font-size: 14px; font-weight: 650; color: #0f172a; }
 .widget-monitor .wm-guest-sub { font-size: 12px; color: #64748b; max-width: 260px; line-height: 1.45; }
 .widget-monitor .wm-skel { height: 100%; min-height: 120px; border-radius: 12px; background: rgba(15, 23, 42, 0.06); }
@@ -3826,6 +3974,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 .widget-monitor .wm-ico.is-router { background: rgba(59, 130, 246, 0.12); color: #2563eb; }
 .widget-monitor .wm-ico.is-clash { background: rgba(99, 102, 241, 0.12); color: #4f46e5; }
 .widget-monitor .wm-ico.is-nas { background: rgba(16, 185, 129, 0.12); color: #059669; }
+.widget-monitor .wm-ico.is-custom { background: transparent; padding: 0; overflow: hidden; }
 .widget-monitor .wm-title-wrap {
   display: flex;
   align-items: center;
@@ -4139,7 +4288,9 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
 }
+.widget-ai .wai-icon.is-custom { background: transparent; padding: 0; }
 .widget-ai .wai-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .widget-ai .wai-expand {
   border: none;
@@ -4331,6 +4482,12 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
     color: #0f172a;
   }
   .widget-countdown[data-theme="calendar"] .wcd-foot {
+    justify-content: center;
+  }
+  .widget-countdown[data-theme="calendar"] .wcd-foot-slot {
+    flex: 0 1 auto;
+  }
+  .widget-countdown[data-theme="calendar"] .wcd-foot-inner {
     justify-content: center;
   }
 
@@ -5024,8 +5181,11 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 
 /* ==================== 极小自由缩放兜底（1×1 微缩方卡 w=1,h=1 约 125×113px / 单行扁条 w>=2,h=1） ==================== */
 @container wcard (max-width: 155px) {
+  .w-hdr-ico,
+  .wf-title-ico { width: 14px; height: 14px; border-radius: 4px; }
   .widget-calendar .wcal-banner { padding: 5px 9px; font-size: 10px; justify-content: space-between; gap: 4px; white-space: nowrap; }
   .widget-calendar .wcal-banner-ym { display: inline; }
+  .widget-calendar .wcal-banner-ym .w-hdr-ico { vertical-align: -2.5px; margin-right: 3px; }
   .widget-calendar .wcal-hero { padding: 4px 6px 8px; gap: 2px; }
   .widget-calendar .wc-day { font-size: 34px; }
   .widget-calendar .wc-lunar { font-size: 10px; }
@@ -5043,7 +5203,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-countdown[data-theme="calendar"] .wcd-title { font-size: 10.5px; }
   .widget-countdown .wcd-repeat-chip,
   .widget-countdown .wcd-dots { display: none; }
-  .widget-countdown .wcd-title { font-size: 11.5px; width: 100%; text-align: center; }
+  .widget-countdown .wcd-title { font-size: 11.5px; min-width: 0; text-align: center; }
   .widget-countdown .wcd-edit {
     position: absolute;
     top: 7px;
@@ -5081,6 +5241,8 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
     outline: none;
     transform: none;
   }
+  .widget-countdown .wcd-head-inner { justify-content: center; }
+  .widget-countdown .wcd-foot-inner { justify-content: center; width: 100%; }
   .widget-countdown .wcd-days { justify-content: center; gap: 3px; margin: 0; }
   .widget-countdown .wcd-num { font-size: 28px; }
   .widget-countdown .wcd-unit { font-size: 11px; }
@@ -5171,6 +5333,8 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 
 /* 宽矮单行扁条（w >= 2, h = 1，例如 264×113px）横向紧凑排布，避免命中 1×1 微缩方卡 */
 @container wcard (min-width: 156px) and (max-height: 118px) {
+  .w-hdr-ico,
+  .wf-title-ico { width: 14px; height: 14px; border-radius: 4px; }
   .widget-calendar { padding: 6px 12px; flex-direction: row; justify-content: center; align-items: center; gap: 10px; background: rgba(255, 255, 255, 0.96); }
   .widget-calendar .wcal-banner,
   .widget-calendar .wcal-weekstrip,
@@ -5190,6 +5354,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-countdown .wcd-edit { display: none; }
   .widget-countdown .wcd-body { flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
   .widget-countdown .wcd-head { flex: 1; min-width: 0; }
+  .widget-countdown .wcd-stage-slot { flex-shrink: 0; padding: 0; margin: 0; }
   .widget-countdown .wcd-title { font-size: 12px; }
   .widget-countdown .wcd-days { flex-shrink: 0; gap: 3px; margin: 0; }
   .widget-countdown .wcd-num { font-size: 20px; }
@@ -7494,6 +7659,11 @@ html[data-theme="dark"] .iconlib-item {
 }
 html[data-theme="dark"] .iconlib-item:hover {
   background: rgba(255, 255, 255, 0.11);
+}
+html[data-theme="dark"] .iconlib-card.is-selected {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 0 0 2px var(--accent-dim);
 }
 
 

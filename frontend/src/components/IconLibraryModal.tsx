@@ -33,6 +33,10 @@ interface EditDraft {
 export function IconLibraryModal(props: {
   onClose: () => void;
   onPick?: (entry: IconLibraryEntry) => void;
+  onReset?: () => void;
+  resetLabel?: string;
+  title?: string;
+  selectedIcon?: string;
   embedded?: boolean;
 }) {
   const { authed, toast } = useStore();
@@ -263,6 +267,17 @@ export function IconLibraryModal(props: {
         <Button size="small" icon={<IconRefresh size={13} />} loading={loading} onClick={() => void handleRefresh(false)} title="刷新数据库图标">
           刷新
         </Button>
+        {props.onReset && (
+          <Button
+            size="small"
+            onClick={() => {
+              props.onReset?.();
+              props.onClose();
+            }}
+          >
+            {props.resetLabel || "恢复默认图标"}
+          </Button>
+        )}
         {authed && (
           <>
             <Button type="primary" size="small" icon={<IconPlus size={13} />} onClick={openNew}>
@@ -433,69 +448,73 @@ export function IconLibraryModal(props: {
             paddingRight: 2,
           }}
         >
-          {filtered.map((entry) => (
-            <div
-              key={entry.id}
-              className="iconlib-card"
-              role={props.onPick || authed ? "button" : undefined}
-              tabIndex={props.onPick || authed ? 0 : undefined}
-              title={`${entry.name} · ${entry.category}${entry.source ? `\n来源：${entry.source}` : ""}${entry.site_url ? `\n站点：${entry.site_url}` : ""}${!props.onPick && !authed ? "\n（登录后可编辑图标）" : ""}`}
-              onClick={() => {
-                if (props.onPick) {
-                  props.onPick(entry);
-                  props.onClose();
-                } else if (authed) {
-                  openEdit(entry);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter" && e.key !== " ") return;
-                if (props.onPick) {
-                  e.preventDefault();
-                  props.onPick(entry);
-                  props.onClose();
-                } else if (authed) {
-                  e.preventDefault();
-                  openEdit(entry);
-                }
-              }}
-              style={{ cursor: props.onPick || authed ? "pointer" : "default" }}
-            >
-              <IconBlock url={entry.site_url} name={entry.name} icon={`brand:${entry.slug}`} size={20} className="ico-block" />
-              <div className="il-name">{entry.name}</div>
-              {entry.source && <div className="il-src">{entry.source}</div>}
-              {authed && (
-                <div className="il-actions" onClick={(e) => e.stopPropagation()}>
-                  <Button
-                    size="small"
-                    type="text"
-                    title="编辑"
-                    aria-label={`编辑 ${entry.name}`}
-                    icon={<IconEdit size={11} />}
-                    style={{ width: 22, height: 22, padding: 0 }}
-                    onClick={() => openEdit(entry)}
-                  />
-                  <Popconfirm
-                    title={`确定删除图标「${entry.name}」？`}
-                    okText="删除"
-                    cancelText="取消"
-                    okButtonProps={{ danger: true }}
-                    onConfirm={() => void removeEntry(entry.id)}
-                  >
+          {filtered.map((entry) => {
+            const isSelected = Boolean(props.selectedIcon && props.selectedIcon === `brand:${entry.slug}`);
+            return (
+              <div
+                key={entry.id}
+                className={`iconlib-card${isSelected ? " is-selected" : ""}`}
+                role={props.onPick || authed ? "button" : undefined}
+                tabIndex={props.onPick || authed ? 0 : undefined}
+                aria-pressed={props.onPick ? isSelected : undefined}
+                title={`${entry.name} · ${entry.category}${entry.source ? `\n来源：${entry.source}` : ""}${entry.site_url ? `\n站点：${entry.site_url}` : ""}${!props.onPick && !authed ? "\n（登录后可编辑图标）" : ""}`}
+                onClick={() => {
+                  if (props.onPick) {
+                    props.onPick(entry);
+                    props.onClose();
+                  } else if (authed) {
+                    openEdit(entry);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" && e.key !== " ") return;
+                  if (props.onPick) {
+                    e.preventDefault();
+                    props.onPick(entry);
+                    props.onClose();
+                  } else if (authed) {
+                    e.preventDefault();
+                    openEdit(entry);
+                  }
+                }}
+                style={{ cursor: props.onPick || authed ? "pointer" : "default" }}
+              >
+                <IconBlock url={entry.site_url} name={entry.name} icon={`brand:${entry.slug}`} size={20} className="ico-block" />
+                <div className="il-name">{entry.name}</div>
+                {entry.source && <div className="il-src">{entry.source}</div>}
+                {authed && (
+                  <div className="il-actions" onClick={(e) => e.stopPropagation()}>
                     <Button
                       size="small"
                       type="text"
-                      danger
-                      title="删除"
-                      aria-label={`删除 ${entry.name}`}
-                      icon={<IconTrash size={11} />}
+                      title="编辑"
+                      aria-label={`编辑 ${entry.name}`}
+                      icon={<IconEdit size={11} />}
                       style={{ width: 22, height: 22, padding: 0 }}
+                      onClick={() => openEdit(entry)}
                     />
-                  </Popconfirm>
-                </div>
-              )}
-            </div>
-          ))}
+                    <Popconfirm
+                      title={`确定删除图标「${entry.name}」？`}
+                      okText="删除"
+                      cancelText="取消"
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => void removeEntry(entry.id)}
+                    >
+                      <Button
+                        size="small"
+                        type="text"
+                        danger
+                        title="删除"
+                        aria-label={`删除 ${entry.name}`}
+                        icon={<IconTrash size={11} />}
+                        style={{ width: 22, height: 22, padding: 0 }}
+                      />
+                    </Popconfirm>
+                  </div>
+                )}
+              </div>
+            );
+          })}
           {!loading && filtered.length === 0 && (
             <div className="empty" style={{ gridColumn: "1 / -1", padding: "28px 0" }}>
               未找到匹配的图标
@@ -534,7 +553,7 @@ export function IconLibraryModal(props: {
     >
       <div className="modal" style={{ maxWidth: 760, width: "94vw", maxHeight: "88vh", display: "flex", flexDirection: "column" }}>
         <div className="modal-head">
-          <span className="t">图标库管理（{entries.length}）</span>
+          <span className="t">{props.title || "图标库管理"}（{entries.length}）</span>
           <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}>
             <IconX size={15} />
           </button>

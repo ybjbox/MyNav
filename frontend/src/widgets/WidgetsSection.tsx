@@ -9,7 +9,8 @@ import {
 import "react-grid-layout/css/styles.css";
 
 import { manifestOf } from "./registry";
-import { IconGrip, IconPlus } from "../components/icons";
+import { IconGrip, IconImage, IconPlus } from "../components/icons";
+import { WidgetIcon } from "../components/WidgetIcon";
 import { computeWidgetRowHeight, deriveResponsiveWidgetLayout, WIDGET_GRID_MARGIN, widgetSizeToWH } from "../lib/widgetLayout";
 import { formatWidgetSizeBadge } from "../lib/navInteraction";
 import type { WidgetInstance, WidgetSize, WidgetType } from "../types";
@@ -45,6 +46,8 @@ export function WidgetsSection(props: {
   onToggleSpan?: (id: string) => void;
   onCycleSize?: (id: string, nextSize: WidgetSize) => void;
   onUpdateWidgetData?: (id: string, nextData: Record<string, unknown>) => void;
+  onPickIcon?: (inst: WidgetInstance) => void;
+  onContextWidget?: (e: React.MouseEvent, inst: WidgetInstance) => void;
   onOpenStore?: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -207,6 +210,18 @@ export function WidgetsSection(props: {
                             <IconGrip size={12} />
                           </span>
                         )}
+                        {props.onPickIcon && (
+                          <button
+                            type="button"
+                            className={`wetab-icon-btn${inst.icon ? " has-icon" : ""}`}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={() => props.onPickIcon?.(inst)}
+                            title={inst.icon ? "更换小组件图标（图标库）" : "设置小组件图标（图标库）"}
+                            aria-label={`设置 ${m.name} 图标`}
+                          >
+                            <WidgetIcon icon={inst.icon} name={m.name} size={12} fallback={<IconImage size={12} />} />
+                          </button>
+                        )}
                         {canArrange && props.onCycleSize ? (
                           <button
                             type="button"
@@ -241,6 +256,14 @@ export function WidgetsSection(props: {
 
                     <div
                       className={`wetab-wcard${canArrange ? " is-admin" : ""}`}
+                      onContextMenu={(e) => {
+                        const el = e.target as HTMLElement | null;
+                        if (el?.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return;
+                        if (props.onContextWidget) {
+                          e.preventDefault();
+                          props.onContextWidget(e, inst);
+                        }
+                      }}
                       style={{
                         flex: 1,
                         minHeight: 0,

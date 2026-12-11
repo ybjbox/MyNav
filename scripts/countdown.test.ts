@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   buildQuickPresets,
   computeCountdown,
   formatDateZh,
   isValidIsoDate,
+  nextCarouselIndex,
   normalizeCountdownConfig,
 } from "../frontend/src/lib/countdown.ts";
 
@@ -111,4 +114,25 @@ test("formatDateZh and buildQuickPresets produce valid outputs", () => {
   for (const p of presets) {
     assert.equal(isValidIsoDate(p.date), true);
   }
+});
+
+test("nextCarouselIndex wraps cleanly across multi-event bounds", () => {
+  assert.equal(nextCarouselIndex(0, 0), 0);
+  assert.equal(nextCarouselIndex(0, 1), 0);
+  assert.equal(nextCarouselIndex(0, 3, 1), 1);
+  assert.equal(nextCarouselIndex(2, 3, 1), 0);
+  assert.equal(nextCarouselIndex(0, 3, -1), 2);
+  assert.equal(nextCarouselIndex(5, 3, 1), 0);
+});
+
+test("WidgetCountdown wires smooth vertical auto-carousel with hover pause and reduced motion", () => {
+  const widget = fs.readFileSync(path.resolve("frontend/src/widgets/WidgetCountdown.tsx"), "utf8");
+  const css = fs.readFileSync(path.resolve("frontend/src/styles/app.css"), "utf8");
+
+  assert.ok(widget.includes("CAROUSEL_INTERVAL_MS") && widget.includes("VerticalSlideSlot"));
+  assert.ok(widget.includes("nextCarouselIndex") && widget.includes("visibilityState"));
+  assert.ok(widget.includes("onMouseEnter={() => setPaused(true)}") && widget.includes("onFocusCapture={() => setPaused(true)}"));
+  assert.ok(css.includes("@keyframes wcd-slide-in-up") && css.includes("@keyframes wcd-slide-out-up"));
+  assert.ok(css.includes(".widget-countdown .wcd-vlayer-out"));
+  assert.ok(css.includes("prefers-reduced-motion: reduce") && css.includes(".widget-countdown .wcd-vlayer-in { animation: none; }"));
 });

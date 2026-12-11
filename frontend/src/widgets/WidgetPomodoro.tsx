@@ -1,6 +1,7 @@
 /* 番茄钟 WeTab 风格组件：全尺寸自适应（1×1 紧凑计时 / 2×1 横排舒展 / 2×2 & 4×2 SVG 环形表盘） */
 import { useEffect, useRef, useState } from "react";
 import { IconPlay, IconRefresh } from "../components/icons";
+import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { restorePomodoroState, type PersistedPomodoro, type PomodoroMode } from "../lib/modalHelpers";
 import { useStore } from "../state/store";
 import type { WidgetProps } from "./registry";
@@ -36,8 +37,9 @@ function fmtTimer(sec: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-export function WidgetPomodoro(_props: WidgetProps) {
+export function WidgetPomodoro(props: WidgetProps) {
   const { toast } = useStore();
+  const hasCustomIcon = useWidgetIconResolved(props.inst?.icon);
   const initialRef = useRef<ReturnType<typeof loadInitialPomodoro> | null>(null);
   if (!initialRef.current) initialRef.current = loadInitialPomodoro();
 
@@ -125,6 +127,11 @@ export function WidgetPomodoro(_props: WidgetProps) {
     <div className={`widget-pomodoro mode-${mode}`}>
       <div className="wpm-head">
         <div className="wpm-modes">
+          {hasCustomIcon && (
+            <span className="w-hdr-ico">
+              <WidgetIcon icon={props.inst?.icon} name="番茄钟" size={14} />
+            </span>
+          )}
           {(["focus", "break"] as const).map((m) => {
             const active = mode === m;
             return (

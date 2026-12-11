@@ -355,6 +355,13 @@ function basicValid(c: NavConfigLike): boolean {
       }
     }
   }
+  if (Array.isArray(c.widgets)) {
+    for (const w of c.widgets as { icon?: unknown }[]) {
+      if (typeof w?.icon === "string" && /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(w.icon)) {
+        if (!/^(https?:|data:image\/|brand:|glyph:)/i.test(w.icon)) return false;
+      }
+    }
+  }
   const wp = c.site.wallpaper;
   if (typeof wp === "string" && wp.includes(":") && !isSafeHttpUrl(wp)) return false;
   const net = c.site.network as { probeUrl?: unknown } | undefined;

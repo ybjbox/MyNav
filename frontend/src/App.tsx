@@ -18,7 +18,7 @@ import type { SettingsTab } from "./components/SettingsDrawer";
 import type { GroupDialogState } from "./components/GroupModal";
 import {
   IconGrip, IconPlus, IconEdit, IconCheck, IconActivity, IconExternalLink,
-  IconCopy, IconFolder, IconSearch, IconTrash, IconWarn, IconX,
+  IconCopy, IconFolder, IconImage, IconRefresh, IconSearch, IconTrash, IconWarn, IconX,
 } from "./components/icons";
 
 const LazyAntdShell = lazy(() => import("./components/AntdShell"));
@@ -29,7 +29,8 @@ const LazyLoginModal = lazy(() => import("./components/LoginModal").then((m) => 
 const LazyEditServiceModal = lazy(() => import("./components/EditServiceModal").then((m) => ({ default: m.EditServiceModal })));
 const LazyGroupModal = lazy(() => import("./components/GroupModal").then((m) => ({ default: m.GroupModal })));
 const LazyAiDiagnoseModal = lazy(() => import("./components/AiDiagnoseModal").then((m) => ({ default: m.AiDiagnoseModal })));
-import { widgetRegistry } from "./widgets/registry";
+const LazyIconLibraryModal = lazy(() => import("./components/IconLibraryModal").then((m) => ({ default: m.IconLibraryModal })));
+import { manifestOf, widgetRegistry } from "./widgets/registry";
 import { cloneConfig, newId } from "./lib/defaultConfig";
 import { resolveSearchAction } from "./lib/navInteraction";
 import { describeNetworkSource, resolveAltServiceUrl, resolveServiceUrl } from "./lib/networkMode";
@@ -58,12 +59,15 @@ function AppInner() {
   const [editing, setEditing] = useState<{ groupId: string; item: ServiceItem | null; parentFolderId?: string } | null>(null);
   const [groupDialog, setGroupDialog] = useState<GroupDialogState | null>(null);
   const [ctx, setCtx] = useState<{ x: number; y: number; groupId: string; item: ServiceItem; parentFolderId?: string } | null>(null);
+  const [widgetCtx, setWidgetCtx] = useState<{ x: number; y: number; inst: WidgetInstance } | null>(null);
+  const [widgetIconTargetId, setWidgetIconTargetId] = useState<string | null>(null);
   const [folderPopId, setFolderPopId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [activeEngine, setActiveEngine] = useState<SearchEngine | null>(null);
   const [activeTab, setActiveTab] = useState<string>("home");
   const pendingEditRef = React.useRef(false);
   const pendingEditTargetRef = React.useRef<{ groupId: string; item: ServiceItem | null; parentFolderId?: string } | null>(null);
+  const pendingWidgetIconIdRef = React.useRef<string | null>(null);
 
   const openAlerts = useCallback(() => {
     setAlertsEverOpened(true);
@@ -79,6 +83,11 @@ function AppInner() {
       const target = pendingEditTargetRef.current;
       pendingEditTargetRef.current = null;
       setEditing(target);
+    }
+    if (authed && pendingWidgetIconIdRef.current) {
+      const wId = pendingWidgetIconIdRef.current;
+      pendingWidgetIconIdRef.current = null;
+      setWidgetIconTargetId(wId);
     }
   }, [authed, setAdmin]);
 
@@ -626,6 +635,55 @@ function AppInner() {
     updateWidgets((ws) => [...ws, { id: newId("w"), type, span: m.defaultSpan, ...(chosenSize ? { size: chosenSize } : {}) }]);
   };
   const removeWidget = (id: string) => updateWidgets((ws) => ws.filter((w) => w.id !== id));
+  const updateWidgetIcon = (id: string, icon: string | undefined) => {
+    updateWidgets((ws) =>
+      ws.map((w) => {
+        if (w.id !== id) return w;
+        const next = { ...w };
+        if (icon) next.icon = icon;
+        else delete next.icon;
+        return next;
+      }),
+    );
+    const suffix = draft ? "（记得保存配置）" : "";
+    toast(icon ? `已更新小组件图标${suffix}` : `已恢复小组件默认图标${suffix}`);
+  };
+  const widgetCtxItems = (inst: WidgetInstance): MenuItem[] => {
+    const items: MenuItem[] = [
+      {
+        key: "icon",
+        label: inst.icon ? "更换图标（图标库）" : "设置图标（图标库）",
+        icon: <IconImage size={13} />,
+        onSelect: () => {
+          if (authed) {
+            setWidgetIconTargetId(inst.id);
+          } else {
+            pendingWidgetIconIdRef.current = inst.id;
+            setLoginOpen(true);
+          }
+        },
+      },
+    ];
+    if (authed && inst.icon) {
+      items.push({
+        key: "reset-icon",
+        label: "恢复默认图标",
+        icon: <IconRefresh size={13} />,
+        onSelect: () => updateWidgetIcon(inst.id, undefined),
+      });
+    }
+    if (authed) {
+      items.push({
+        key: "remove",
+        label: "移除组件",
+        icon: <IconTrash size={13} />,
+        danger: true,
+        dividerBefore: true,
+        onSelect: () => removeWidget(inst.id),
+      });
+    }
+    return items;
+  };
 
   /* 过滤（同时检索顶层卡片与文件夹内子卡片） */
   const q = query.trim().toLowerCase();
@@ -858,7 +916,7 @@ function AppInner() {
                       status={item.check ? statusOf(item.name) : undefined}
                       statusOf={statusOf}
                       onOpenFolder={(f) => setFolderPopId(f.id)}
-                      onContext={(e, it) => setCtx({ x: e.clientX, y: e.clientY, groupId: group.id, item: it, parentFolderId })}
+                      onContext={(e, it) => { setWidgetCtx(null); setCtx({ x: e.clientX, y: e.clientY, groupId: group.id, item: it, parentFolderId }); }}
                       onEdit={() => setEditing({ groupId: group.id, item, parentFolderId })}
                       onDelete={() => requestDeleteService(group.id, item, parentFolderId)}
                       cardStyle={{ animationDelay: `${Math.min(i * 22, 240)}ms` }}
@@ -894,7 +952,7 @@ function AppInner() {
                 onAdd={() => setEditing({ groupId: activeGroup.id, item: null })}
                 onEditItem={(item) => setEditing({ groupId: activeGroup.id, item })}
                 onDeleteItem={(item) => requestDeleteService(activeGroup.id, item)}
-                onContext={(e, item) => setCtx({ x: e.clientX, y: e.clientY, groupId: activeGroup.id, item })}
+                onContext={(e, item) => { setWidgetCtx(null); setCtx({ x: e.clientX, y: e.clientY, groupId: activeGroup.id, item }); }}
               />
             ) : (
               <>
@@ -923,6 +981,17 @@ function AppInner() {
                       ws.map((w) => (w.id === id ? { ...w, data: nextData } : w)),
                     );
                   }}
+                  onPickIcon={(inst) => {
+                    if (authed) setWidgetIconTargetId(inst.id);
+                    else {
+                      pendingWidgetIconIdRef.current = inst.id;
+                      setLoginOpen(true);
+                    }
+                  }}
+                  onContextWidget={(e, inst) => {
+                    setCtx(null);
+                    setWidgetCtx({ x: e.clientX, y: e.clientY, inst });
+                  }}
                   onOpenStore={openWidgetStore}
                 />
                 {homeGroup && (
@@ -940,7 +1009,7 @@ function AppInner() {
                     onAdd={() => setEditing({ groupId: homeGroup.id, item: null })}
                     onEditItem={(item) => setEditing({ groupId: homeGroup.id, item })}
                     onDeleteItem={(item) => requestDeleteService(homeGroup.id, item)}
-                    onContext={(e, item) => setCtx({ x: e.clientX, y: e.clientY, groupId: homeGroup.id, item })}
+                    onContext={(e, item) => { setWidgetCtx(null); setCtx({ x: e.clientX, y: e.clientY, groupId: homeGroup.id, item }); }}
                   />
                 )}
               </>
@@ -975,6 +1044,15 @@ function AppInner() {
             y={ctx.y}
             onClose={() => setCtx(null)}
             items={ctxItems(ctx.item, ctx.groupId, ctx.parentFolderId)}
+          />
+        )}
+
+        {widgetCtx && (
+          <ContextMenu
+            x={widgetCtx.x}
+            y={widgetCtx.y}
+            onClose={() => setWidgetCtx(null)}
+            items={widgetCtxItems(widgetCtx.inst)}
           />
         )}
       </div>
@@ -1031,7 +1109,7 @@ function AppInner() {
         </div>
       )}
 
-      {(settingsTab !== null || !!editing || !!groupDialog || loginOpen || !!trendDevice || alertsEverOpened || aiOpen) && (
+      {(settingsTab !== null || !!editing || !!groupDialog || loginOpen || !!trendDevice || alertsEverOpened || aiOpen || !!widgetIconTargetId) && (
         <Suspense fallback={null}>
           <LazyAntdShell>
             {trendDevice && <LazyTrendModal deviceId={trendDevice} onClose={() => setTrendDevice(null)} />}
@@ -1045,10 +1123,35 @@ function AppInner() {
                 activeConfig={cfg}
                 onAddWidget={addWidget}
                 onRemoveWidget={removeWidget}
+                onUpdateWidgetIcon={updateWidgetIcon}
                 onSaved={(saved) => { if (admin && draft) setDraft(cloneConfig(saved)); }}
                 onClose={() => setSettingsTab(null)}
               />
             )}
+            {widgetIconTargetId && (() => {
+              const target = (cfg.widgets || []).find((w) => w.id === widgetIconTargetId);
+              if (!target) return null;
+              const name = manifestOf(target.type)?.name || "小组件";
+              return (
+                <LazyIconLibraryModal
+                  title={`设置「${name}」图标`}
+                  selectedIcon={target.icon}
+                  onClose={() => setWidgetIconTargetId(null)}
+                  onPick={(entry) => {
+                    updateWidgetIcon(target.id, `brand:${entry.slug}`);
+                    setWidgetIconTargetId(null);
+                  }}
+                  onReset={
+                    target.icon
+                      ? () => {
+                          updateWidgetIcon(target.id, undefined);
+                          setWidgetIconTargetId(null);
+                        }
+                      : undefined
+                  }
+                />
+              );
+            })()}
             {loginOpen && <LazyLoginModal onClose={() => setLoginOpen(false)} />}
             {groupDialog && (
               <LazyGroupModal

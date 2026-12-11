@@ -1,7 +1,9 @@
 /* 组件库弹窗（Widget Store）：分类筛选 + 实时组件预览 + 尺寸选择 + 一键添加/移除 */
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button, Input, Segmented } from "antd";
-import { IconX, IconPlus, IconTrash, IconRouter, IconNas, IconSearch } from "../components/icons";
+import { IconX, IconPlus, IconTrash, IconRouter, IconNas, IconSearch, IconImage } from "../components/icons";
+import { IconLibraryModal } from "../components/IconLibraryModal";
 import { widgetRegistry, type WidgetCategory, type WidgetManifest } from "./registry";
 import { previewCanvasForSize } from "../lib/widgetLayout";
 import { fitPreviewScale } from "../lib/modalHelpers";
@@ -70,7 +72,7 @@ function MonitorDemoPreview({ kind }: { kind?: "router" | "nas" | "service" }) {
   );
 }
 
-function WidgetPreviewBox({ m, size, authed }: { m: WidgetManifest; size: WidgetSize; authed: boolean }) {
+function WidgetPreviewBox({ m, size, authed, icon }: { m: WidgetManifest; size: WidgetSize; authed: boolean; icon?: string }) {
   const Comp = m.Component;
   const canvas = previewCanvasForSize(size);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -96,6 +98,7 @@ function WidgetPreviewBox({ m, size, authed }: { m: WidgetManifest; size: Widget
     type: m.type,
     span: size === "4x2" ? 2 : m.defaultSpan,
     size,
+    ...(icon ? { icon } : {}),
   };
 
   return (
@@ -128,6 +131,7 @@ export function WidgetStoreModal(props: {
   widgets: WidgetInstance[];
   onAdd?: (type: WidgetType, size?: WidgetSize) => void;
   onRemove?: (id: string) => void;
+  onUpdateWidgetIcon?: (id: string, icon: string | undefined) => void;
   onClose: () => void;
   onRequireLogin?: () => void;
   embedded?: boolean;
@@ -136,6 +140,7 @@ export function WidgetStoreModal(props: {
   const [cat, setCat] = useState<"全部" | WidgetCategory>("全部");
   const [query, setQuery] = useState("");
   const [selectedSizes, setSelectedSizes] = useState<Partial<Record<WidgetType, WidgetSize>>>({});
+  const [iconPickerTarget, setIconPickerTarget] = useState<{ inst: WidgetInstance; name: string } | null>(null);
 
   const onCloseRef = useRef(props.onClose);
   onCloseRef.current = props.onClose;
@@ -233,7 +238,7 @@ export function WidgetStoreModal(props: {
                 </div>
               </div>
 
-              <WidgetPreviewBox m={m} size={curSize} authed={authed} />
+              <WidgetPreviewBox m={m} size={curSize} authed={authed} icon={existing?.icon} />
 
               <div style={{ fontSize: 12.5, color: "#64748b", lineHeight: 1.45 }}>{m.desc}</div>
 
@@ -260,6 +265,16 @@ export function WidgetStoreModal(props: {
                       }}
                     >
                       {matched.length > 1 ? `移除一个（剩 ${matched.length - 1}）` : "移除"}
+                    </Button>
+                    <Button
+                      size="small"
+                      disabled={!canMutate || !props.onUpdateWidgetIcon}
+                      title={existing.icon ? "更换组件图标（图标库）" : "设置组件图标（图标库）"}
+                      aria-label={`设置 ${m.name} 图标`}
+                      icon={<IconImage size={13} />}
+                      onClick={() => setIconPickerTarget({ inst: existing, name: m.name })}
+                    >
+                      图标
                     </Button>
                     <Button
                       size="small"
@@ -293,6 +308,28 @@ export function WidgetStoreModal(props: {
           );
         })}
       </div>
+
+      {iconPickerTarget &&
+        createPortal(
+          <IconLibraryModal
+            title={`设置「${iconPickerTarget.name}」图标`}
+            selectedIcon={iconPickerTarget.inst.icon}
+            onClose={() => setIconPickerTarget(null)}
+            onPick={(entry) => {
+              props.onUpdateWidgetIcon?.(iconPickerTarget.inst.id, `brand:${entry.slug}`);
+              setIconPickerTarget(null);
+            }}
+            onReset={
+              iconPickerTarget.inst.icon
+                ? () => {
+                    props.onUpdateWidgetIcon?.(iconPickerTarget.inst.id, undefined);
+                    setIconPickerTarget(null);
+                  }
+                : undefined
+            }
+          />,
+          document.body,
+        )}
     </>
   );
 

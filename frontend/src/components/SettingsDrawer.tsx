@@ -248,6 +248,7 @@ export function SettingsDrawer(props: {
   activeConfig?: NavConfig;
   onAddWidget?: (type: WidgetType, size?: WidgetSize) => void;
   onRemoveWidget?: (id: string) => void;
+  onUpdateWidgetIcon?: (id: string, icon: string | undefined) => void;
   onSaved?: (saved: NavConfig) => void;
 }) {
   const {
@@ -1812,6 +1813,7 @@ export function SettingsDrawer(props: {
                   widgets={props.widgets ?? config.widgets ?? []}
                   onAdd={props.onAddWidget}
                   onRemove={props.onRemoveWidget}
+                  onUpdateWidgetIcon={props.onUpdateWidgetIcon}
                   onClose={props.onClose}
                   onRequireLogin={() => setTab("account")}
                 />

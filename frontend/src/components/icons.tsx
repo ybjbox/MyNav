@@ -76,6 +76,7 @@ export const IconMore = make(<><circle cx="5" cy="12" r="1.5" fill="currentColor
 export const IconSparkles = make(<><path d="m12 3-1.8 4.6L5.5 9.5l4.7 1.9L12 16l1.8-4.6 4.7-1.9-4.7-1.9Z" /><path d="M5 17l-.8 2L2 19.8l2.2.8L5 23l.8-2.4L8 19.8 5.8 19Z" /><path d="M19 3l-.6 1.5L17 5l1.4.5L19 7l.6-1.5L21 5l-1.4-.5Z" /></>);
 export const IconGrid = make(<><rect x="3.5" y="3.5" width="7" height="7" rx="1.8" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.8" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.8" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.8" /></>);
 export const IconStar = make(<path d="m12 3.4 2.65 5.37 5.93.86-4.29 4.18 1.01 5.9L12 16.92l-5.3 2.79 1.01-5.9-4.29-4.18 5.93-.86Z" />);
+export const IconImage = make(<><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="m4.5 17 4.8-4.8a1.2 1.2 0 0 1 1.7 0l3.2 3.2 2.3-2.3a1.2 1.2 0 0 1 1.7 0l2.3 2.3" /></>);
 
 const MAP: Record<string, (p: IconProps) => React.JSX.Element> = {
   activity: IconActivity,
@@ -122,6 +123,7 @@ const MAP: Record<string, (p: IconProps) => React.JSX.Element> = {
   calendar: IconCalendar,
   clock: IconClock,
   flame: IconFlame,
+  image: IconImage,
 };
 
 export const iconKeys = Object.keys(MAP);

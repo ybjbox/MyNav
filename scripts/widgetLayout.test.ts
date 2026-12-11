@@ -207,3 +207,25 @@ test("widgets enforce responsive ring sizing, overflow containment, and boundary
   assert.equal(monitor.includes("宽带质量"), false);
   assert.equal(monitor.includes("dev.version"), false);
 });
+
+test("widgets support custom icon configuration backed by icon library", () => {
+  const types = fs.readFileSync(path.resolve("frontend/src/types.ts"), "utf8");
+  const handlers = fs.readFileSync(path.resolve("worker/handlers.ts"), "utf8");
+  const widgetIcon = fs.readFileSync(path.resolve("frontend/src/components/WidgetIcon.tsx"), "utf8");
+  const section = fs.readFileSync(path.resolve("frontend/src/widgets/WidgetsSection.tsx"), "utf8");
+  const storeModal = fs.readFileSync(path.resolve("frontend/src/widgets/WidgetStoreModal.tsx"), "utf8");
+  const iconLibModal = fs.readFileSync(path.resolve("frontend/src/components/IconLibraryModal.tsx"), "utf8");
+  const monitor = fs.readFileSync(path.resolve("frontend/src/components/Monitor.tsx"), "utf8");
+  const app = fs.readFileSync(path.resolve("frontend/src/App.tsx"), "utf8");
+  const css = fs.readFileSync(path.resolve("frontend/src/styles/app.css"), "utf8");
+
+  assert.ok(/interface\s+WidgetInstance[\s\S]*?icon\?:\s*string;/.test(types));
+  assert.ok(handlers.includes("c.widgets") && handlers.includes("brand:|glyph:"));
+  assert.ok(widgetIcon.includes("export function WidgetIcon") && widgetIcon.includes("export function useWidgetIconResolved"));
+  assert.ok(section.includes("onPickIcon") && section.includes("onContextWidget") && section.includes("wetab-icon-btn"));
+  assert.ok(storeModal.includes("onUpdateWidgetIcon") && storeModal.includes("IconLibraryModal") && storeModal.includes("...(icon ? { icon } : {})"));
+  assert.ok(iconLibModal.includes("onReset") && iconLibModal.includes("selectedIcon") && iconLibModal.includes("is-selected"));
+  assert.ok(monitor.includes("WidgetIcon") && monitor.includes("props.inst?.icon"));
+  assert.ok(app.includes("updateWidgetIcon") && app.includes("LazyIconLibraryModal") && app.includes("`brand:${entry.slug}`"));
+  assert.ok(css.includes(".wico-block") && css.includes(".wetab-icon-btn") && css.includes(".iconlib-card.is-selected"));
+});

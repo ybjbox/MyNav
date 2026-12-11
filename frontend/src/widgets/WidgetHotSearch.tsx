@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiUrl } from "../api/client";
 import { IconRefresh } from "../components/icons";
+import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { formatHotValue } from "../lib/widgetLayout";
 import type { WidgetProps } from "./registry";
 
@@ -57,6 +58,7 @@ function saveHotSource(key: string, src: HotSource): void {
 }
 
 export function WidgetHotSearch({ inst, data }: WidgetProps) {
+  const hasCustomIcon = useWidgetIconResolved(inst?.icon);
   const storageKey = `nav:hotsearch:source:${inst?.id || "default"}`;
   const initSrc = data?.source ?? inst?.data?.source;
   const [source, setSourceState] = useState<HotSource>(() => {
@@ -124,6 +126,11 @@ export function WidgetHotSearch({ inst, data }: WidgetProps) {
           >
             ‹
           </button>
+          {hasCustomIcon && (
+            <span className="w-hdr-ico">
+              <WidgetIcon icon={inst?.icon} name="热搜" size={14} />
+            </span>
+          )}
           <span className="whs-cur">{curLabel}热搜</span>
           <button
             type="button"

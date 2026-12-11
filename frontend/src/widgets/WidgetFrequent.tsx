@@ -2,12 +2,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { IconBlock } from "../components/IconBlock";
 import { IconFlame } from "../components/icons";
+import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { loadVisits, recordVisit, VISITS_EVENT } from "../lib/storage";
 import { resolveServiceUrl } from "../lib/networkMode";
 import { useStore } from "../state/store";
 import type { WidgetProps } from "./registry";
 
-export function WidgetFrequent(_props: WidgetProps) {
+export function WidgetFrequent(props: WidgetProps) {
+  const hasCustomIcon = useWidgetIconResolved(props.inst?.icon);
   const { config, effectiveNet } = useStore();
   const isLan = effectiveNet === "lan";
   const [visitsTick, setVisitsTick] = useState(0);
@@ -68,7 +70,9 @@ export function WidgetFrequent(_props: WidgetProps) {
     <div className="widget-frequent">
       <div className="wf-head">
         <span className="wf-title">
-          <IconFlame size={15} />
+          <span className={`wf-title-ico${hasCustomIcon ? " is-custom" : ""}`}>
+            <WidgetIcon icon={props.inst?.icon} name="常用图标" size={15} fallback={<IconFlame size={15} />} />
+          </span>
           常用图标
         </span>
         <span className="wf-sub">

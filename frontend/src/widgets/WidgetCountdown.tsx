@@ -4,16 +4,18 @@
  * - 支持单组件多条纪念日（2×2 / 4×2 展示次要清单，1×1 / 2×1 圆点切换）
  * - 管理编辑态回写 inst.data 随云端配置同步；访客模式仅本机保存并可一键恢复默认
  * - 按容器是否显示表盘自动降频定时器（1×1 隐藏时钟时降至分钟级刷新） */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "antd";
 import { IconCheck, IconEdit, IconPlus, IconRefresh, IconTrash, IconX } from "../components/icons";
+import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import {
   buildQuickPresets,
   computeCountdown,
   COUNTDOWN_THEMES,
   formatDateZh,
   isValidIsoDate,
+  nextCarouselIndex,
   normalizeCountdownConfig,
   type CountdownConfig,
   type CountdownEventItem,
@@ -21,6 +23,9 @@ import {
   type CountdownThemeId,
 } from "../lib/countdown";
 import type { WidgetProps } from "./registry";
+
+const CAROUSEL_INTERVAL_MS = 5000;
+const CAROUSEL_TRANSITION_MS = 520;
 
 const REPEAT_OPTIONS: readonly { value: CountdownRepeat; label: string }[] = [
   { value: "none", label: "不重复" },
@@ -57,6 +62,29 @@ function formatClockText(d: Date): string {
 function formatShortDays(days: number, mode: "future" | "past" | "today"): string {
   if (mode === "today") return "就是今天";
   return mode === "future" ? `${days} 天后` : `已 ${days} 天`;
+}
+
+function VerticalSlideSlot(props: {
+  className?: string;
+  slideKey: string;
+  outgoingKey?: string;
+  dir: 1 | -1;
+  current: ReactNode;
+  outgoing?: ReactNode;
+}) {
+  const dirCls = props.dir > 0 ? "dir-up" : "dir-down";
+  return (
+    <div className={`wcd-vslot${props.outgoing ? " is-animating" : ""}${props.className ? ` ${props.className}` : ""}`}>
+      {props.outgoing && (
+        <div key={`out-${props.outgoingKey || "prev"}`} className={`wcd-vlayer wcd-vlayer-out ${dirCls}`} aria-hidden="true">
+          {props.outgoing}
+        </div>
+      )}
+      <div key={props.outgoing ? `in-${props.slideKey}` : "steady"} className={`wcd-vlayer${props.outgoing ? ` wcd-vlayer-in ${dirCls}` : ""}`}>
+        {props.current}
+      </div>
+    </div>
+  );
 }
 
 function AnalogClock({ now }: { now: Date }) {
@@ -132,12 +160,17 @@ function AnalogClock({ now }: { now: Date }) {
 }
 
 export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps) {
+  const hasCustomIcon = useWidgetIconResolved(inst?.icon);
   const instId = inst?.id || "default";
   const cfgData = data ?? inst?.data;
   const baseConfig = useMemo(() => normalizeCountdownConfig(cfgData), [cfgData]);
 
   const [override, setOverride] = useState<CountdownConfig | null>(() => loadOverride(instId, baseConfig));
   const [activeIdx, setActiveIdx] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [transition, setTransition] = useState<{ fromIdx: number; dir: 1 | -1; seq: number } | null>(null);
+  const transitionSeqRef = useRef(0);
+  const transitionTimerRef = useRef<number | null>(null);
   const [editing, setEditing] = useState(false);
   const [draftTheme, setDraftTheme] = useState<CountdownThemeId>(baseConfig.theme);
   const [draftItems, setDraftItems] = useState<CountdownEventItem[]>(baseConfig.items);
@@ -149,8 +182,65 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
   // 管理编辑态且云端配置变更时同步最新基础配置；本地覆盖仅用于访客/非管理态
   const canPersistCloud = Boolean(admin && onUpdateData);
   const effectiveConfig = !canPersistCloud && override ? override : baseConfig;
-  const safeActiveIdx = activeIdx < effectiveConfig.items.length ? activeIdx : 0;
+  const itemCount = effectiveConfig.items.length;
+  const safeActiveIdx = activeIdx < itemCount ? activeIdx : 0;
   const activeItem = effectiveConfig.items[safeActiveIdx] || effectiveConfig.items[0];
+
+  const clearTransition = useCallback(() => {
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = null;
+    }
+    setTransition(null);
+  }, []);
+
+  useEffect(() => () => {
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = null;
+    }
+  }, []);
+
+  const switchToIndex = useCallback(
+    (nextIdx: number, dirOverride?: 1 | -1) => {
+      if (itemCount <= 1) return;
+      const target = ((nextIdx % itemCount) + itemCount) % itemCount;
+      if (target === safeActiveIdx) return;
+      const dir: 1 | -1 = dirOverride ?? (target > safeActiveIdx ? 1 : -1);
+      const seq = ++transitionSeqRef.current;
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+      setTransition({ fromIdx: safeActiveIdx, dir, seq });
+      setActiveIdx(target);
+      transitionTimerRef.current = window.setTimeout(() => {
+        transitionTimerRef.current = null;
+        setTransition((prev) => (prev?.seq === seq ? null : prev));
+      }, CAROUSEL_TRANSITION_MS);
+    },
+    [itemCount, safeActiveIdx],
+  );
+
+  // 多事件数量变化时钳制索引并清理过时切换动画
+  useEffect(() => {
+    if (itemCount <= 1) {
+      clearTransition();
+      setActiveIdx(0);
+    } else if (activeIdx >= itemCount) {
+      clearTransition();
+      setActiveIdx(0);
+    }
+  }, [itemCount, activeIdx, clearTransition]);
+
+  // 多事件自动平滑垂直轮播（悬停、聚焦、编辑或后台标签页自动暂停）
+  useEffect(() => {
+    if (itemCount <= 1 || editing || paused) return;
+    const timer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      switchToIndex(nextCarouselIndex(safeActiveIdx, itemCount, 1), 1);
+    }, CAROUSEL_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [itemCount, editing, paused, safeActiveIdx, switchToIndex]);
 
   // 检测容器尺寸决定是否需要 1Hz 秒表刷新（1×1 隐藏表盘时降至 60s 一次省电减重绘）
   useEffect(() => {
@@ -287,6 +377,7 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
       setOverride(nextConfig);
     }
 
+    clearTransition();
     setActiveIdx(0);
     setEditing(false);
   };
@@ -294,11 +385,67 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
   const resetLocalOverride = () => {
     saveOverride(instId, null);
     setOverride(null);
+    clearTransition();
     setActiveIdx(0);
     setEditing(false);
   };
 
-  const secondaryLabel = metrics.spanLabel || metrics.cycleLabel;
+  const outgoingEntry =
+    transition && transition.fromIdx !== safeActiveIdx && transition.fromIdx < allMetrics.length
+      ? allMetrics[transition.fromIdx]
+      : null;
+  const transitionDir: 1 | -1 = transition?.dir ?? 1;
+  const activeSlideKey = `${activeItem.id}-${safeActiveIdx}`;
+  const outgoingSlideKey = outgoingEntry ? `${outgoingEntry.item.id}-${transition?.fromIdx ?? "prev"}` : undefined;
+
+  const renderHeadInner = (item: CountdownEventItem) => (
+    <span className="wcd-head-inner">
+      <span className="wcd-title" title={item.title}>
+        {item.title}
+      </span>
+      {item.repeat && item.repeat !== "none" && (
+        <span className="wcd-repeat-chip">
+          {item.repeat === "yearly" ? "每年" : "每月"}
+        </span>
+      )}
+    </span>
+  );
+
+  const renderStageInner = (m: ReturnType<typeof computeCountdown>) => {
+    const sub = m.spanLabel || m.cycleLabel;
+    return (
+      <>
+        <div className="wcd-days">
+          <span className={`wcd-num${m.mode === "today" ? " is-today" : ""}`}>
+            {m.mode === "today" ? "今天" : m.days.toLocaleString("en-US")}
+          </span>
+          {m.mode !== "today" && (
+            <span className="wcd-unit">
+              {m.mode === "future" ? "天后" : "天"}
+            </span>
+          )}
+          {m.mode === "today" && (
+            <span className="wcd-today-badge" aria-hidden="true">
+              ★
+            </span>
+          )}
+        </div>
+
+        {sub && (
+          <div className="wcd-span" title={sub}>
+            {sub}
+          </div>
+        )}
+      </>
+    );
+  };
+
+  const renderFootInner = (m: ReturnType<typeof computeCountdown>) => (
+    <span className="wcd-foot-inner">
+      <span className="wcd-date">{formatDateZh(m.displayDate)}</span>
+      <span className="wcd-mode-tag">{m.badgeText}</span>
+    </span>
+  );
 
   return (
     <>
@@ -306,20 +453,33 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
         ref={rootRef}
         className={`widget-countdown${admin ? " is-admin" : ""}${metrics.mode === "today" ? " is-today" : ""}`}
         data-theme={effectiveConfig.theme}
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onFocusCapture={() => setPaused(true)}
+        onBlurCapture={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setPaused(false);
+          }
+        }}
       >
         <div className="wcd-horizon" aria-hidden="true" />
 
         <div className="wcd-main-row">
           <div className="wcd-body">
             <div className="wcd-head">
-              <span className="wcd-title" title={activeItem.title}>
-                {activeItem.title}
-              </span>
-              {activeItem.repeat && activeItem.repeat !== "none" && (
-                <span className="wcd-repeat-chip">
-                  {activeItem.repeat === "yearly" ? "每年" : "每月"}
+              {hasCustomIcon && (
+                <span className="w-hdr-ico">
+                  <WidgetIcon icon={inst?.icon} name={activeItem.title} size={14} />
                 </span>
               )}
+              <VerticalSlideSlot
+                className="wcd-head-slot"
+                slideKey={activeSlideKey}
+                outgoingKey={outgoingSlideKey}
+                dir={transitionDir}
+                current={renderHeadInner(activeItem)}
+                outgoing={outgoingEntry ? renderHeadInner(outgoingEntry.item) : undefined}
+              />
               <button
                 type="button"
                 className={`iconbtn wcd-edit${admin ? " is-admin" : ""}`}
@@ -332,31 +492,24 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
               </button>
             </div>
 
-            <div className="wcd-days">
-              <span className={`wcd-num${metrics.mode === "today" ? " is-today" : ""}`}>
-                {metrics.mode === "today" ? "今天" : metrics.days.toLocaleString("en-US")}
-              </span>
-              {metrics.mode !== "today" && (
-                <span className="wcd-unit">
-                  {metrics.mode === "future" ? "天后" : "天"}
-                </span>
-              )}
-              {metrics.mode === "today" && (
-                <span className="wcd-today-badge" aria-hidden="true">
-                  ★
-                </span>
-              )}
-            </div>
-
-            {secondaryLabel && (
-              <div className="wcd-span" title={secondaryLabel}>
-                {secondaryLabel}
-              </div>
-            )}
+            <VerticalSlideSlot
+              className="wcd-stage-slot"
+              slideKey={activeSlideKey}
+              outgoingKey={outgoingSlideKey}
+              dir={transitionDir}
+              current={renderStageInner(metrics)}
+              outgoing={outgoingEntry ? renderStageInner(outgoingEntry.m) : undefined}
+            />
 
             <div className="wcd-foot">
-              <span className="wcd-date">{formatDateZh(metrics.displayDate)}</span>
-              <span className="wcd-mode-tag">{metrics.badgeText}</span>
+              <VerticalSlideSlot
+                className="wcd-foot-slot"
+                slideKey={activeSlideKey}
+                outgoingKey={outgoingSlideKey}
+                dir={transitionDir}
+                current={renderFootInner(metrics)}
+                outgoing={outgoingEntry ? renderFootInner(outgoingEntry.m) : undefined}
+              />
               {effectiveConfig.items.length > 1 && (
                 <div className="wcd-dots" role="tablist" aria-label="切换纪念日">
                   {effectiveConfig.items.map((it, idx) => (
@@ -368,7 +521,7 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
                       aria-label={`切换到 ${it.title}`}
                       className={`wcd-dot${idx === safeActiveIdx ? " on" : ""}`}
                       onPointerDown={(e) => e.stopPropagation()}
-                      onClick={() => setActiveIdx(idx)}
+                      onClick={() => switchToIndex(idx)}
                     />
                   ))}
                 </div>
@@ -390,7 +543,7 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
                 type="button"
                 className={`wcd-subitem${idx === safeActiveIdx ? " on" : ""}`}
                 onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => setActiveIdx(idx)}
+                onClick={() => switchToIndex(idx)}
               >
                 <span className="wcd-sub-title">{item.title}</span>
                 <span className="wcd-sub-val">{formatShortDays(m.days, m.mode)}</span>
