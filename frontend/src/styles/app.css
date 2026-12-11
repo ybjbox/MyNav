@@ -3865,6 +3865,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 .widget-monitor .wm-tag.is-danger { color: #ef4444; background: rgba(239, 68, 68, 0.12); }
 .widget-monitor .wm-tag.is-warn { color: #d97706; background: rgba(245, 158, 11, 0.14); }
 .widget-monitor .wm-status-pill {
+  --wm-pill-h: 16px;
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -3875,6 +3876,37 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   white-space: nowrap;
 }
 .widget-monitor .wm-status-pill.is-off { color: #ef4444; background: rgba(239, 68, 68, 0.1); }
+.widget-monitor .wm-status-pill.is-rolling {
+  display: inline-flex;
+  align-items: flex-start;
+  height: calc(var(--wm-pill-h) + 4px);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.widget-monitor .wm-pill-track {
+  display: flex;
+  flex-direction: column;
+  animation: wm-pill-roll 8s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+}
+.widget-monitor .wm-status-pill.is-rolling:hover .wm-pill-track {
+  animation-play-state: paused;
+}
+.widget-monitor .wm-pill-slide {
+  display: block;
+  height: var(--wm-pill-h);
+  line-height: var(--wm-pill-h);
+  white-space: nowrap;
+}
+@keyframes wm-pill-roll {
+  0%, 40% { transform: translateY(0); }
+  48%, 90% { transform: translateY(calc(var(--wm-pill-h) * -1)); }
+  98%, 100% { transform: translateY(calc(var(--wm-pill-h) * -2)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .widget-monitor .wm-pill-track {
+    animation: none;
+  }
+}
 
 /* Bento 主体 */
 .widget-monitor .wm-bento-body {
@@ -4368,7 +4400,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-monitor .wm-bento-body { gap: 6px; }
   .widget-monitor .wm-ico { width: 24px; height: 24px; border-radius: 7px; }
   .widget-monitor .wm-name { font-size: 13px; }
-  .widget-monitor .wm-status-pill { font-size: 10.5px; padding: 2px 7px; }
+  .widget-monitor .wm-status-pill { --wm-pill-h: 15px; font-size: 10.5px; padding: 2px 7px; }
   .widget-monitor .wm-throughput { padding: 6px 8px 4px; gap: 2px; }
   .widget-monitor .wm-rv { font-size: 14.5px; }
   .widget-monitor .wm-spark svg { height: 18px; }
@@ -4773,7 +4805,8 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-monitor.is-single .wm-card { padding: 9px 11px; gap: 5px; --ring-size: 34px; }
   .widget-monitor .wm-ico { width: 22px; height: 22px; border-radius: 7px; }
   .widget-monitor .wm-name { font-size: 13px; }
-  .widget-monitor .wm-status-pill { font-size: 10px; padding: 1px 6px; }
+  .widget-monitor .wm-status-pill { --wm-pill-h: 14px; font-size: 10px; padding: 1px 6px; }
+  .widget-monitor .wm-status-pill.is-rolling { height: calc(var(--wm-pill-h) + 2px); }
   .widget-monitor .wm-bento-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
   .widget-monitor .wm-throughput { padding: 5px 7px; }
   .widget-monitor .wm-rv { font-size: 13px; }
@@ -4917,7 +4950,8 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-monitor.is-single .wm-card { padding: 9px 10px; gap: 5px; --ring-size: 35px; }
   .widget-monitor .wm-ico { width: 20px; height: 20px; border-radius: 6px; }
   .widget-monitor .wm-name { font-size: 12px; }
-  .widget-monitor .wm-status-pill { font-size: 9.5px; padding: 1px 5px; }
+  .widget-monitor .wm-status-pill { --wm-pill-h: 13px; font-size: 9.5px; padding: 1px 5px; }
+  .widget-monitor .wm-status-pill.is-rolling { height: calc(var(--wm-pill-h) + 2px); }
   .widget-monitor .wm-bento-body { gap: 5px; }
   .widget-monitor .wm-clash-node { padding: 4px 7px; }
   .widget-monitor .wm-node-lbl { display: none; }

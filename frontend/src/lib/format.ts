@@ -43,6 +43,19 @@ export function fmtMemBytes(bytes?: number): string {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
+/** 将底层网卡/接口名转换为中文友好名称 */
+export function fmtIfaceName(iface?: string, kind?: "router" | "nas" | "service" | "other"): string {
+  const s = (iface || "").trim().toLowerCase();
+  if (!s) return kind === "router" ? "宽带口" : kind === "nas" ? "主网卡" : "网络";
+  if (s.startsWith("pppoe")) return "宽带拨号";
+  if (s.startsWith("wan")) return "宽带口";
+  if (s === "clash" || s.startsWith("utun") || s.startsWith("tun")) return "代理通道";
+  if (s === "br-lan") return "局域网";
+  if (/^(eth|enp|ens|eno)/.test(s)) return kind === "nas" ? "有线网卡" : "主网口";
+  if (/^(wlan|phy|wl)/.test(s)) return "无线网口";
+  return kind === "router" ? "宽带口" : kind === "nas" ? "主网卡" : "网络";
+}
+
 export function fmtClock(d: Date): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }

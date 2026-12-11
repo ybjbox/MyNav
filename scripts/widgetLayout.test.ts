@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   fmtCompactUptime,
+  fmtIfaceName,
 } from "../frontend/src/lib/format";
 import {
   buildMonthCalendar,
@@ -192,8 +193,17 @@ test("widgets enforce responsive ring sizing, overflow containment, and boundary
   assert.equal(fmtCompactUptime(6 * 3600 + 28 * 60), "6小时28分");
   assert.equal(fmtCompactUptime(5 * 86400 + 21 * 3600), "5天21小时");
   assert.equal(fmtCompactUptime(18 * 60), "18分钟");
-  assert.ok(monitor.includes("宽带 ${fmtCompactUptime"));
+  assert.equal(fmtIfaceName("pppoe-wan", "router"), "宽带拨号");
+  assert.equal(fmtIfaceName("clash", "service"), "代理通道");
+  assert.equal(fmtIfaceName("eth0", "nas"), "有线网卡");
+  assert.ok(monitor.includes("Math.min(dev.wan_uptime_s, dev.uptime_s)"));
+  assert.ok(monitor.includes("宽带在线 ${fmtCompactUptime"));
+  assert.ok(monitor.includes("系统运行 ${fmtCompactUptime"));
+  assert.ok(monitor.includes("tx_total"));
+  assert.ok(monitor.includes("流量统计"));
   assert.ok(monitor.includes('"连接数"'));
+  assert.ok(css.includes("@keyframes wm-pill-roll"));
+  assert.ok(css.includes("prefers-reduced-motion: reduce"));
   assert.equal(monitor.includes("宽带质量"), false);
   assert.equal(monitor.includes("dev.version"), false);
 });

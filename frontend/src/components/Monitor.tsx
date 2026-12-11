@@ -1,7 +1,7 @@
 /* 设备监控：NetPulse + Apple Bento 遥测卡片 */
 import { IconDown, IconUp, IconRouter, IconNas, IconChevron, IconLink } from "./icons";
 import { MiniRing, Sparkline } from "./primitives";
-import { fmtBps, fmtCompactUptime, fmtGB, fmtMemBytes, fmtUptime } from "../lib/format";
+import { fmtBps, fmtCompactUptime, fmtGB, fmtIfaceName, fmtMemBytes } from "../lib/format";
 import { useStore } from "../state/store";
 import type { DeviceSample, NavConfig } from "../types";
 
@@ -53,22 +53,23 @@ function DeviceCard({
   const rx = dev.traffic ? fmtBps(dev.traffic.rx_bps) : null;
   const tx = dev.traffic ? fmtBps(dev.traffic.tx_bps) : null;
 
-  // 右上角状态胶囊（路由器优先显示宽带真实在线时长）
+  // 宽带在线时长不可超过设备开机总时长，统一使用同等中文精度避免视觉倒挂
+  const safeWanUptime = dev.wan_uptime_s && dev.uptime_s ? Math.min(dev.wan_uptime_s, dev.uptime_s) : dev.wan_uptime_s;
+  const wanUptimeText = safeWanUptime && safeWanUptime > 0 ? `宽带在线 ${fmtCompactUptime(safeWanUptime)}` : "";
+  const sysUptimeText = dev.uptime_s && dev.uptime_s > 0 ? `系统运行 ${fmtCompactUptime(dev.uptime_s)}` : "";
+  const rollItems = !offline && isRouter && wanUptimeText && sysUptimeText ? [wanUptimeText, sysUptimeText] : null;
+
   const statusPillText = offline
     ? "离线"
     : isService
       ? clashModeLabel(dev.proxy_mode)
-      : isRouter && dev.wan_uptime_s && dev.wan_uptime_s > 0
-        ? `宽带 ${fmtCompactUptime(dev.wan_uptime_s)}`
-        : dev.uptime_s && dev.uptime_s > 0
-          ? fmtCompactUptime(dev.uptime_s)
-          : "在线";
+      : isRouter
+        ? wanUptimeText || sysUptimeText || "在线"
+        : sysUptimeText || "在线";
 
-  const statusPillTitle = isRouter && dev.wan_uptime_s
-    ? `宽带已在线 ${fmtCompactUptime(dev.wan_uptime_s)}${dev.uptime_s ? ` · 系统${fmtUptime(dev.uptime_s)}` : ""}`
-    : dev.uptime_s
-      ? fmtUptime(dev.uptime_s)
-      : undefined;
+  const statusPillTitle = isRouter && (wanUptimeText || sysUptimeText)
+    ? [wanUptimeText, sysUptimeText].filter(Boolean).join(" · ")
+    : sysUptimeText || undefined;
 
   const pulseCls = offline || dev.internet === false ? "is-off" : degraded || dev.stale ? "is-warn" : "is-ok";
   const roleTone = isService ? "is-clash" : isRouter ? "is-router" : "is-nas";
@@ -146,10 +147,26 @@ function DeviceCard({
     }
   }
 
-  const footParts: string[] = [];
-  if (dev.traffic?.iface) footParts.push(dev.traffic.iface);
-  if (dev.traffic?.rx_total && dev.traffic.rx_total > 0) footParts.push(`累计 ↓${fmtGB(dev.traffic.rx_total)}`);
-  const footInfo = offline ? "等待设备恢复" : footParts.join(" · ") || "遥测同步中";
+  const ifaceLabel = dev.traffic?.iface ? fmtIfaceName(dev.traffic.iface, dev.kind) : "";
+  const hasTotalRx = Boolean(dev.traffic?.rx_total && dev.traffic.rx_total > 0);
+  const hasTotalTx = Boolean(dev.traffic?.tx_total && dev.traffic.tx_total > 0);
+  const totals: string[] = [];
+  if (hasTotalRx) totals.push(`↓ ${fmtGB(dev.traffic!.rx_total!)}`);
+  if (hasTotalTx) totals.push(`↑ ${fmtGB(dev.traffic!.tx_total!)}`);
+  const footInfo = offline
+    ? "等待设备恢复"
+    : totals.length > 0
+      ? `流量统计 · ${totals.join("\u00A0\u00A0\u00A0")}`
+      : ifaceLabel || "遥测同步中";
+  const footTitle = offline
+    ? footInfo
+    : [
+        dev.traffic?.iface ? `${ifaceLabel} (${dev.traffic.iface})` : "",
+        hasTotalRx ? `累计下行 ${fmtGB(dev.traffic!.rx_total!)}` : "",
+        hasTotalTx ? `累计上行 ${fmtGB(dev.traffic!.tx_total!)}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ") || footInfo;
   const delayTone = proxyDelayTone(dev.proxy_delay_ms);
 
   return (
@@ -165,9 +182,19 @@ function DeviceCard({
         <div className="wm-badges">
           {dev.internet === false && <span className="wm-tag is-danger">断网</span>}
           {dev.stale && <span className="wm-tag is-warn">滞后</span>}
-          <span className={`wm-status-pill${offline ? " is-off" : ""}`} title={statusPillTitle}>
-            {statusPillText}
-          </span>
+          {rollItems ? (
+            <span className="wm-status-pill is-rolling" title={statusPillTitle} aria-label={statusPillTitle}>
+              <span className="wm-pill-track">
+                <span className="wm-pill-slide">{rollItems[0]}</span>
+                <span className="wm-pill-slide">{rollItems[1]}</span>
+                <span className="wm-pill-slide" aria-hidden="true">{rollItems[0]}</span>
+              </span>
+            </span>
+          ) : (
+            <span className={`wm-status-pill${offline ? " is-off" : ""}`} title={statusPillTitle}>
+              {statusPillText}
+            </span>
+          )}
         </div>
       </div>
 
@@ -241,7 +268,7 @@ function DeviceCard({
       </div>
 
       <div className="wm-foot">
-        <span className="wm-meta" title={footInfo}>
+        <span className="wm-meta" title={footTitle}>
           {footInfo}
         </span>
         <button type="button" className="wm-trend-btn" onClick={onTrend}>
