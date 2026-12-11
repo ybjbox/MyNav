@@ -159,3 +159,24 @@ test("app.css guards flat-strip max-height container query so 1x1 mini squares a
   assert.ok(css.includes("@container wcard (min-width: 156px) and (max-height: 118px)"));
   assert.equal(/@container\s+wcard\s*\(\s*max-height:\s*118px\s*\)\s*\{/.test(css), false);
 });
+
+test("widgets enforce responsive ring sizing, overflow containment, and boundary breakpoints", () => {
+  const css = fs.readFileSync(path.resolve("frontend/src/styles/app.css"), "utf8");
+  const primitives = fs.readFileSync(path.resolve("frontend/src/components/primitives.tsx"), "utf8");
+  const monitor = fs.readFileSync(path.resolve("frontend/src/components/Monitor.tsx"), "utf8");
+  const countdown = fs.readFileSync(path.resolve("frontend/src/widgets/WidgetCountdown.tsx"), "utf8");
+
+  // MiniRing 应由 CSS --ring-size 控制真实尺寸，避免 transform:scale 留下占位空白
+  assert.ok(css.includes("--ring-size"));
+  assert.ok(primitives.includes("wm-ring-svg") && !primitives.includes("style={{ width: size, height: size }}"));
+  assert.ok(monitor.includes("wm-card ${roleTone}"));
+  assert.ok(countdown.includes("h >= 301"));
+
+  // 单设备监控防滚动条溢出 + OpenClash 2x1 专用双栏 + 手机 1x2 流体月历 + AI 横向指标宽屏保护
+  assert.ok(/\.widget-monitor\.is-single\s*\{[^}]*overflow:\s*hidden/.test(css));
+  assert.ok(css.includes(".widget-monitor .wm-card.is-clash .wm-pills"));
+  assert.ok(css.includes(".widget-calendar .wcal-mgrid.rows-6 .wcal-mcell"));
+  assert.ok(css.includes("@container wcard (min-width: 450px) and (max-height: 300px)"));
+  assert.ok(css.includes("@container wcard (max-width: 245px) and (max-height: 245px)"));
+  assert.ok(css.includes("@container wcard (min-width: 321px) and (max-width: 440px) and (max-height: 220px)"));
+});

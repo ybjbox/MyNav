@@ -46,14 +46,13 @@ export function Sparkline({ data, color = "var(--accent)" }: { data: number[]; c
   );
 }
 
-/** 轻量 SVG 圆环进度仪（NetPulse + Apple Bento 风格） */
+/** 轻量 SVG 圆环进度仪（NetPulse + Apple Bento 风格；尺寸由 CSS 变量 --ring-size 驱动以消除缩放留白） */
 export function MiniRing({
   pct,
   color,
   value,
   unit,
   label,
-  size = 48,
 }: {
   pct: number;
   color: string;
@@ -64,24 +63,25 @@ export function MiniRing({
 }) {
   const clamped = Math.max(0, Math.min(100, pct));
   const stroke = 4.2;
-  const r = (size - stroke) / 2;
+  const vb = 48;
+  const r = (vb - stroke) / 2;
   const c = 2 * Math.PI * r;
   const offset = c * (1 - clamped / 100);
   return (
     <div className="wm-ring-item">
-      <div className="wm-ring-wrap" style={{ width: size, height: size }}>
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+      <div className="wm-ring-wrap">
+        <svg className="wm-ring-svg" viewBox={`0 0 ${vb} ${vb}`} aria-hidden="true">
           <circle
             className="wm-ring-track"
-            cx={size / 2}
-            cy={size / 2}
+            cx={vb / 2}
+            cy={vb / 2}
             r={r}
             fill="none"
             strokeWidth={stroke}
           />
           <circle
-            cx={size / 2}
-            cy={size / 2}
+            cx={vb / 2}
+            cy={vb / 2}
             r={r}
             fill="none"
             stroke={color}
@@ -89,7 +89,7 @@ export function MiniRing({
             strokeLinecap="round"
             strokeDasharray={c}
             strokeDashoffset={offset}
-            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+            transform={`rotate(-90 ${vb / 2} ${vb / 2})`}
             style={{ transition: "stroke-dashoffset 0.35s ease" }}
           />
         </svg>
@@ -98,7 +98,7 @@ export function MiniRing({
           {unit && <small>{unit}</small>}
         </span>
       </div>
-      <span className="wm-ring-lbl">{label}</span>
+      <span className="wm-ring-lbl" title={label}>{label}</span>
     </div>
   );
 }

@@ -3775,6 +3775,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   padding: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 .widget-monitor.is-multi {
   padding: 12px 14px;
@@ -3790,6 +3791,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   gap: 9px;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   background: rgba(248, 250, 252, 0.78);
   border: 1px solid rgba(15, 23, 42, 0.06);
   border-radius: 16px;
@@ -3880,6 +3882,8 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   flex: 1;
   justify-content: space-evenly;
 }
@@ -3988,6 +3992,14 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   position: relative;
   display: grid;
   place-items: center;
+  width: var(--ring-size, 44px);
+  height: var(--ring-size, 44px);
+  flex-shrink: 0;
+}
+.widget-monitor .wm-ring-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 .widget-monitor .wm-ring-track { stroke: rgba(15, 23, 42, 0.08); }
 .widget-monitor .wm-ring-val {
@@ -4347,19 +4359,21 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item { --ico-size: 40px; --ico-radius: 11px; gap: 4px; }
   .widget-frequent .wf-name { font-size: 11px; }
 
-  /* 监控 1×1 / 紧凑 2×2：保持 Bento 呼吸感，同时避免文字截断 */
+  /* 监控 1×1 / 紧凑 2×2：保持 Bento 呼吸感，同时避免文字截断与溢出 */
   .widget-monitor.is-guest { padding: 14px 16px; gap: 8px; }
   .widget-monitor .wm-guest-ico { width: 34px; height: 34px; border-radius: 10px; }
   .widget-monitor .wm-guest-title { font-size: 13.5px; }
   .widget-monitor .wm-guest-sub { display: none; }
-  .widget-monitor.is-single .wm-card { padding: 11px 13px 10px; gap: 7px; }
+  .widget-monitor.is-single .wm-card { padding: 10px 12px 9px; gap: 6px; --ring-size: 38px; }
+  .widget-monitor .wm-bento-body { gap: 6px; }
   .widget-monitor .wm-ico { width: 24px; height: 24px; border-radius: 7px; }
   .widget-monitor .wm-name { font-size: 13px; }
   .widget-monitor .wm-status-pill { font-size: 10.5px; padding: 2px 7px; }
-  .widget-monitor .wm-throughput { padding: 6px 8px 4px; }
+  .widget-monitor .wm-throughput { padding: 6px 8px 4px; gap: 2px; }
   .widget-monitor .wm-rv { font-size: 14.5px; }
-  .widget-monitor .wm-spark svg { height: 22px; }
-  .widget-monitor .wm-ring-wrap { transform: scale(0.92); transform-origin: center; }
+  .widget-monitor .wm-spark svg { height: 18px; }
+  .widget-monitor .wm-ring-val { font-size: 10.5px; }
+  .widget-monitor .wm-ring-lbl { font-size: 10px; }
   .widget-monitor .wm-pill { padding: 4px 6px; }
   .widget-monitor .wm-pv { font-size: 11px; }
   .widget-monitor .wm-foot .wm-meta { font-size: 10.5px; }
@@ -4379,6 +4393,33 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-ai .wai-stop { padding: 8px 10px; font-size: 12px; }
 }
 
+/* ==================== 笔记本 / 中矮方卡微调（覆盖 1024px 笔记本 ~214×215px） ==================== */
+@container wcard (max-width: 245px) and (max-height: 245px) {
+  .widget-calendar .wcal-banner { padding: 8px 12px; font-size: 11.5px; }
+  .widget-calendar .wcal-hero { gap: 5px; padding: 8px 10px 10px; }
+  .widget-calendar .wc-day { font-size: 48px; }
+
+  .widget-todo { padding: 10px 11px; gap: 6px; }
+  .widget-todo .todo-syncbar,
+  .widget-todo .todo-localhead { display: none; }
+  .widget-todo .todo-input { height: 30px; font-size: 12px; padding: 0 8px; }
+  .widget-todo .todo-addbtn { height: 30px; font-size: 11.5px; padding: 0 9px; }
+
+  .widget-frequent { padding: 10px 11px; gap: 6px; overflow: hidden; }
+  .widget-frequent .wf-grid { gap: 8px 4px; }
+  .widget-frequent .wf-item { --ico-size: 36px; --ico-radius: 10px; }
+  .widget-frequent .wf-item:nth-child(n+7) { display: none; }
+
+  .widget-monitor.is-single .wm-card { padding: 9px 11px; gap: 5px; --ring-size: 34px; }
+  .widget-monitor .wm-spark,
+  .widget-monitor .wm-foot .wm-meta { display: none; }
+  .widget-monitor .wm-foot { justify-content: flex-end; }
+  .widget-monitor .wm-ring-val { font-size: 10px; }
+  .widget-monitor .wm-pill { padding: 3px 5px; }
+  .widget-monitor .wm-pk { font-size: 9px; }
+  .widget-monitor .wm-pv { font-size: 10px; }
+}
+
 /* ==================== 档位 2：窄高卡片 1×2（约 264×569px / 172×385px） ==================== */
 @container wcard (max-width: 320px) and (min-height: 301px) {
   .widget-calendar .wcal-month {
@@ -4390,7 +4431,15 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
     padding: 12px 12px 8px;
   }
   .widget-calendar .wc-day { font-size: 46px; }
-  .widget-calendar .wcal-mcell { width: 26px; height: 26px; font-size: 11.5px; }
+  .widget-calendar .wcal-mcell,
+  .widget-calendar .wcal-mgrid.rows-6 .wcal-mcell {
+    width: 100%;
+    max-width: 26px;
+    height: auto;
+    aspect-ratio: 1;
+    margin: 0 auto;
+    font-size: 11px;
+  }
 
   .widget-countdown { padding: 18px; }
   .widget-countdown .wcd-main-row { flex-direction: column; justify-content: space-between; align-items: stretch; }
@@ -4412,7 +4461,10 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; align-content: start; }
   .widget-frequent .wf-item { --ico-size: 42px; }
   .widget-frequent .wf-item:nth-child(n+7) { display: flex; }
-  .widget-monitor .wm-spark svg { height: 36px; }
+  .widget-monitor.is-single .wm-card { --ring-size: 40px; }
+  .widget-monitor .wm-spark { display: block; }
+  .widget-monitor .wm-spark svg { height: 32px; }
+  .widget-monitor .wm-pills { display: grid; }
   .widget-ai .wai-metrics { margin: 0; }
   .widget-ai .wai-hint { display: flex; }
 }
@@ -4452,27 +4504,43 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item { --ico-size: 46px; --ico-radius: 13px; gap: 5px; }
   .widget-frequent .wf-name { font-size: 11.5px; line-height: 1.25; }
 
-  /* 监控 2×1：速率与圆环/胶囊横向并排，保持单屏饱满无溢出 */
-  .widget-monitor.is-single .wm-card { padding: 12px 15px; gap: 8px; }
+  /* 监控 2×1：桌面双栏 Bento（路由器/NAS 左速右环；OpenClash 上节点下左速右胶囊） */
+  .widget-monitor.is-single .wm-card { padding: 12px 15px; gap: 8px; --ring-size: 42px; }
   .widget-monitor .wm-bento-body {
     display: grid;
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-    gap: 10px;
+    gap: 8px 10px;
     align-items: center;
   }
+  .widget-monitor .wm-spark svg { height: 22px; }
   .widget-monitor .wm-clash-node { grid-column: 1 / -1; padding: 6px 9px; }
-  .widget-monitor .wm-spark { display: none; }
   .widget-monitor .wm-pills { grid-column: 1 / -1; }
+  .widget-monitor .wm-card.is-clash .wm-pills {
+    grid-column: auto;
+    grid-template-columns: 1fr !important;
+    gap: 4px;
+  }
+  .widget-monitor .wm-card.is-clash .wm-pill {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px;
+    gap: 6px;
+  }
 
   /* AI 诊断 2×1：隐藏冗长说明，指标居中 + 按钮沉底平衡 */
   .widget-ai { padding: 16px 20px; gap: 10px; }
   .widget-ai .wai-hint { display: none; }
   .widget-ai .wai-metrics { margin: auto 0; }
-  .widget-ai .wai-metric { padding: 9px 12px; flex-direction: row; align-items: baseline; justify-content: space-between; gap: 6px; }
   .widget-ai .wai-mv { font-size: 15px; }
 }
 
-/* 桌面宽幅 2×1（≥450px 宽）：热搜启用双列排布 */
+/* 矮于 220px 的宽条隐藏迷你曲线防止纵向挤压 */
+@container wcard (min-width: 321px) and (max-height: 220px) {
+  .widget-monitor .wm-spark { display: none; }
+}
+
+/* 桌面宽幅 2×1（≥450px 宽）：热搜双列排布、AI 指标横向紧凑展示 */
 @container wcard (min-width: 450px) and (max-height: 300px) {
   .widget-hotsearch .whs-list {
     display: grid;
@@ -4480,6 +4548,13 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
     column-gap: 18px;
     row-gap: 5px;
     align-content: start;
+  }
+  .widget-ai .wai-metric {
+    padding: 9px 12px;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
   }
 }
 
@@ -4563,7 +4638,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-name { font-size: 12px; }
 
   /* 监控 2×2：舒展 Bento 仪表与加高曲线 */
-  .widget-monitor.is-single .wm-card { padding: 16px 18px 14px; gap: 10px; }
+  .widget-monitor.is-single .wm-card { padding: 16px 18px 14px; gap: 10px; --ring-size: 48px; }
   .widget-monitor .wm-rv { font-size: 18px; }
   .widget-monitor .wm-spark svg { height: 38px; }
   .widget-monitor .wm-pill { padding: 7px 9px; }
@@ -4645,12 +4720,15 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-weather .wc-sub { font-size: 12px; }
   .widget-weather .wc-ico { width: 68px; height: 68px; }
 
-  .widget-calendar { padding: 12px 14px; gap: 10px; }
-  .widget-calendar .wc-day { font-size: 34px; }
-  .widget-calendar .wc-ym { font-size: 13px; }
+  .widget-calendar { padding: 10px 12px; gap: 8px; }
+  .widget-calendar .wcal-hero { flex-shrink: 0; gap: 8px; }
+  .widget-calendar .wc-day { font-size: 32px; }
+  .widget-calendar .wc-ym { font-size: 12.5px; }
   .widget-calendar .wc-lunar { font-size: 11px; }
-  .widget-calendar .wcal-wcell { padding: 4px 1px; gap: 3px; }
-  .widget-calendar .wcal-wnum { font-size: 12px; }
+  .widget-calendar .wcal-weekstrip { min-width: 0; flex: 1; padding-left: 10px; gap: 2px; }
+  .widget-calendar .wcal-wcell { padding: 4px 1px; gap: 2px; }
+  .widget-calendar .wcal-wlbl { font-size: 10px; }
+  .widget-calendar .wcal-wnum { font-size: 11.5px; }
 
   .widget-countdown { padding: 13px 16px; }
   .widget-countdown .wcd-num { font-size: 36px; }
@@ -4692,29 +4770,52 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item:nth-child(n+11) { display: none; }
 
   /* 监控手机 2×1：紧凑 Bento 横排 */
-  .widget-monitor.is-single .wm-card { padding: 10px 12px; gap: 6px; }
+  .widget-monitor.is-single .wm-card { padding: 9px 11px; gap: 5px; --ring-size: 34px; }
   .widget-monitor .wm-ico { width: 22px; height: 22px; border-radius: 7px; }
   .widget-monitor .wm-name { font-size: 13px; }
   .widget-monitor .wm-status-pill { font-size: 10px; padding: 1px 6px; }
   .widget-monitor .wm-bento-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
   .widget-monitor .wm-throughput { padding: 5px 7px; }
   .widget-monitor .wm-rv { font-size: 13px; }
-  .widget-monitor .wm-ring-wrap { transform: scale(0.84); }
+  .widget-monitor .wm-ring-val { font-size: 9.5px; }
   .widget-monitor .wm-pill { padding: 4px 6px; }
   .widget-monitor .wm-pv { font-size: 11px; }
   .widget-monitor .wm-foot { font-size: 10px; }
 
-  /* AI 诊断手机 2×1：短标签单行数值，消除数字与单位折行 */
+  /* AI 诊断手机 2×1：保持纵向指标卡 + 短标签单行数值，消除 3 列错位折行 */
   .widget-ai { padding: 10px 13px; gap: 7px; }
   .widget-ai .wai-brand { font-size: 13px; }
   .widget-ai .wai-metrics { gap: 6px; }
-  .widget-ai .wai-metric { padding: 6px 8px; border-radius: 9px; gap: 4px; }
+  .widget-ai .wai-metric { padding: 6px 8px; border-radius: 9px; gap: 3px; flex-direction: column; align-items: stretch; }
   .widget-ai .wai-mk-full { display: none; }
   .widget-ai .wai-mk-short { display: inline; }
   .widget-ai .wai-mk { font-size: 10.5px; }
   .widget-ai .wai-mv { font-size: 13px; }
   .widget-ai .wai-run,
   .widget-ai .wai-stop { padding: 6px 10px; font-size: 12px; border-radius: 9px; }
+}
+
+/* 手机真实 2×1 高度（≤220px，如 390px 机 ~173px、360px 机 ~157px）防纵向溢出 */
+@container wcard (min-width: 321px) and (max-width: 440px) and (max-height: 220px) {
+  .widget-monitor.is-single .wm-card { padding: 8px 11px; gap: 4px; --ring-size: 30px; }
+  .widget-monitor .wm-bento-body { gap: 5px 8px; }
+  .widget-monitor .wm-card.is-clash .wm-clash-node { grid-column: auto; padding: 5px 7px; }
+  .widget-monitor .wm-card.is-clash .wm-pills {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 5px;
+  }
+  .widget-monitor .wm-pill,
+  .widget-monitor .wm-card.is-clash .wm-pill {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 3px 6px;
+    gap: 4px;
+  }
+  .widget-monitor .wm-pk { font-size: 9.5px; }
+  .widget-monitor .wm-pv { font-size: 10.5px; }
+  .widget-monitor .wm-ring-lbl { font-size: 9.5px; }
 }
 
 /* ==================== 平板/移动端 2×2 窄幅大方卡微调（321–440px 宽 × ≥301px 高） ==================== */
@@ -4752,9 +4853,13 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item { --ico-size: 42px; --ico-radius: 12px; gap: 4px; }
   .widget-frequent .wf-name { font-size: 11px; }
 
-  .widget-monitor.is-single .wm-card { padding: 13px 14px; gap: 8px; }
+  .widget-monitor.is-single .wm-card { padding: 13px 14px; gap: 8px; --ring-size: 42px; }
   .widget-monitor .wm-rv { font-size: 15.5px; }
   .widget-ai { padding: 14px 16px; gap: 8px; }
+}
+
+@container wcard (min-width: 321px) and (max-width: 440px) and (min-height: 301px) and (max-height: 395px) {
+  .widget-countdown .wcd-subitem:nth-child(n+3) { display: none; }
 }
 
 /* ==================== 平板/移动端 1×1 紧凑方卡微调（156–210px 宽） ==================== */
@@ -4763,18 +4868,27 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-calendar .wcal-hero { padding: 8px 10px 10px; gap: 4px; }
   .widget-calendar .wc-day { font-size: 44px; }
   .widget-calendar .wc-lunar { font-size: 11.5px; }
+  .widget-calendar .wcal-month { padding: 0 8px 10px; gap: 4px; }
+  .widget-calendar .wcal-mhead { font-size: 10.5px; }
+  .widget-calendar .wcal-mcell,
+  .widget-calendar .wcal-mgrid.rows-6 .wcal-mcell {
+    max-width: 22px;
+    font-size: 10.5px;
+  }
 
-  .widget-countdown { padding: 13px 14px; }
-  .widget-countdown[data-theme="calendar"] .wcd-head { margin: -13px -14px 0; padding: 3px 8px 3px 10px; min-height: 29px; }
+  .widget-countdown { padding: 12px 13px; }
+  .widget-countdown[data-theme="calendar"] .wcd-head { margin: -12px -13px 0; padding: 3px 8px 3px 10px; min-height: 29px; }
   .widget-countdown .wcd-title { font-size: 12.5px; }
   .widget-countdown .wcd-num { font-size: 36px; }
   .widget-countdown .wcd-unit { font-size: 12px; }
   .widget-countdown .wcd-date { font-size: 11px; }
+  .widget-countdown .wcd-span,
+  .widget-countdown .wcd-mode-tag { display: none; }
 
-  .widget-weather { padding: 12px 13px; }
+  .widget-weather { padding: 11px 12px; }
   .widget-weather .ww-top { gap: 4px; }
-  .widget-weather .wc-temp { font-size: 30px; }
-  .widget-weather .wc-cond { font-size: 12px; }
+  .widget-weather .wc-temp { font-size: 29px; }
+  .widget-weather .wc-cond { font-size: 11.5px; }
   .widget-weather .wc-sub { font-size: 10.5px; }
   .widget-weather .wc-ico { width: 60px; height: 60px; }
 
@@ -4789,7 +4903,9 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-todo .todo-input { height: 27px; padding: 0 6px; font-size: 11px; }
   .widget-todo .todo-addbtn { height: 27px; padding: 0 7px; font-size: 11px; }
   .widget-todo .todo-list { gap: 4px; }
-  .widget-todo .todo-item { padding: 5px 6px; font-size: 11.5px; gap: 5px; }
+  .widget-todo .todo-item { padding: 5px 6px; font-size: 11.5px; gap: 4px; }
+  .widget-todo .todo-item input[type="checkbox"] { width: 14px; height: 14px; }
+  .widget-todo .todo-star { font-size: 12px; padding: 0 1px; }
 
   /* 常用图标手机 1×1 / 1×2 紧凑图标尺寸 */
   .widget-frequent { padding: 9px 9px; gap: 4px; }
@@ -4797,8 +4913,8 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item { --ico-size: 36px; --ico-radius: 10px; gap: 3px; }
   .widget-frequent .wf-name { font-size: 10px; }
 
-  /* 监控手机/平板 1×1 & 1×2：精简展示核心速率与节点/双环，防止裁切 */
-  .widget-monitor.is-single .wm-card { padding: 9px 10px; gap: 5px; }
+  /* 监控手机/平板 1×1 & 1×2：使用真实尺寸变量缩放圆环，胶囊双列自排，防止裁切 */
+  .widget-monitor.is-single .wm-card { padding: 9px 10px; gap: 5px; --ring-size: 35px; }
   .widget-monitor .wm-ico { width: 20px; height: 20px; border-radius: 6px; }
   .widget-monitor .wm-name { font-size: 12px; }
   .widget-monitor .wm-status-pill { font-size: 9.5px; padding: 1px 5px; }
@@ -4817,7 +4933,8 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-monitor .wm-pill:nth-child(n+3) { display: none; }
   .widget-monitor .wm-rings,
   .widget-monitor .wm-pills { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  .widget-monitor .wm-ring-wrap { transform: scale(0.84); }
+  .widget-monitor .wm-ring-val { font-size: 9.5px; }
+  .widget-monitor .wm-ring-lbl { font-size: 9.5px; }
   .widget-monitor .wm-pill { padding: 4px 5px; }
   .widget-monitor .wm-pk { font-size: 9px; }
   .widget-monitor .wm-pv { font-size: 10.5px; }
@@ -4837,15 +4954,38 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-ai .wai-stop { padding: 6px 8px; font-size: 11.5px; border-radius: 8px; }
 }
 
+/* 手机 1×2（≤210px 宽 × ≥301px 高）天气详情紧凑兜底，防 "Open-Meteo" 撑爆格子 */
+@container wcard (min-width: 156px) and (max-width: 210px) and (min-height: 301px) {
+  .widget-weather { padding: 14px 12px; }
+  .widget-weather .ww-stats { padding: 8px 9px; gap: 6px; }
+  .widget-weather .ww-sk { font-size: 10px; }
+  .widget-weather .ww-sv { font-size: 12px; }
+}
+
+/* 超窄小卡（360px/375px 手机 1×1：156–185px 宽）极限收紧字号与间距 */
+@container wcard (min-width: 156px) and (max-width: 185px) {
+  .widget-weather { padding: 9px 10px; }
+  .widget-weather .wc-temp { font-size: 26px; }
+  .widget-weather .wc-ico { width: 48px; height: 48px; }
+  .widget-weather .wc-range { display: none; }
+  .widget-pomodoro .wpm-mode-btn { padding: 2px 5px; font-size: 10px; }
+  .widget-pomodoro .wpm-play,
+  .widget-pomodoro .wpm-reset { width: 22px; height: 22px; }
+}
+
 /* 手机 1×1 矮方卡（≤210px 宽 × ≤230px 高）：精简头部与次要项，满屏不裁切；高卡 1×2 保留完整内容 */
 @container wcard (max-width: 210px) and (max-height: 230px) {
   .widget-todo .todo-localhead,
+  .widget-todo .todo-syncbar,
   .widget-frequent .wf-head,
   .widget-frequent .wf-item:nth-child(n+7),
+  .widget-monitor .wm-pills,
   .widget-monitor .wm-ring-item:nth-child(n+3),
-  .widget-monitor .wm-pill:nth-child(n+3),
   .widget-ai .wai-metric:nth-child(3) { display: none; }
   .widget-frequent .wf-grid { align-content: center; }
+  .widget-monitor.is-single .wm-card { padding: 8px 9px; gap: 4px; --ring-size: 32px; }
+  .widget-monitor .wm-bento-body { gap: 4px; }
+  .widget-monitor .wm-ring-lbl { font-size: 9px; }
 }
 
 /* ==================== 极小自由缩放兜底（1×1 微缩方卡 w=1,h=1 约 125×113px / 单行扁条 w>=2,h=1） ==================== */
@@ -4925,12 +5065,14 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-pomodoro { padding: 8px; gap: 4px; }
   .widget-pomodoro .wpm-head { gap: 3px; }
   .widget-pomodoro .wpm-mode-btn { padding: 2px 4px; font-size: 9.5px; }
-  .widget-pomodoro .wpm-play,
-  .widget-pomodoro .wpm-reset { width: 20px; height: 20px; border-radius: 6px; }
+  .widget-pomodoro .wpm-play { width: 20px; height: 20px; border-radius: 6px; }
+  .widget-pomodoro .wpm-reset,
+  .widget-pomodoro .wpm-bar { display: none; }
   .widget-pomodoro .wpm-time { font-size: 22px; }
 
   .widget-todo { padding: 7px 8px; gap: 4px; }
-  .widget-todo .todo-localhead { display: none; }
+  .widget-todo .todo-localhead,
+  .widget-todo .todo-syncbar { display: none; }
   .widget-todo .todo-input { height: 24px; padding: 0 5px; font-size: 10.5px; }
   .widget-todo .todo-addbtn { height: 24px; padding: 0 6px; font-size: 10.5px; }
 
@@ -4953,7 +5095,11 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-monitor .wm-rate-sep,
   .widget-monitor .wm-rings,
   .widget-monitor .wm-pills,
-  .widget-monitor .wm-spark { display: none; }
+  .widget-monitor .wm-spark,
+  .widget-monitor .wm-status-pill,
+  .widget-monitor .wm-foot { display: none; }
+  .widget-monitor .wm-card.is-clash .wm-clash-node { display: flex; padding: 4px 6px; }
+  .widget-monitor .wm-card.is-clash .wm-throughput { display: none; }
 
   .widget-ai { padding: 8px; gap: 4px; }
   .widget-ai .wai-icon { width: 18px; height: 18px; }
@@ -5019,6 +5165,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-hotsearch { padding: 6px 10px; gap: 4px; }
   .widget-hotsearch .whs-head { padding-bottom: 3px; }
   .widget-hotsearch .whs-link { padding: 1px 2px; font-size: 11.5px; }
+  .widget-hotsearch .whs-item:nth-child(n+3) { display: none; }
 
   .widget-frequent { padding: 6px 10px; gap: 4px; }
   .widget-frequent .wf-head { display: none; }
@@ -5049,12 +5196,26 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-ai .wai-expand,
   .widget-ai .wai-metrics,
   .widget-ai .wai-hint,
+  .widget-ai .wai-report,
   .widget-ai .wai-guest-desc,
   .widget-ai .wai-guest-short { display: none; }
   .widget-ai .wai-guest { flex: 0 0 auto; }
   .widget-ai .wai-actions { margin-top: 0; flex-shrink: 0; }
   .widget-ai .wai-run,
   .widget-ai .wai-stop { flex: 0 0 auto; padding: 5px 8px; font-size: 11px; border-radius: 8px; }
+}
+
+@container wcard (min-width: 340px) and (max-height: 118px) {
+  .widget-monitor .wm-card.is-clash .wm-bento-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 6px;
+    align-items: center;
+  }
+  .widget-monitor .wm-card.is-clash .wm-clash-node {
+    display: flex;
+    padding: 3px 7px;
+  }
 }
 
 /* 加载骨架：整卡 shimmer + 占位条 */

@@ -159,7 +159,7 @@ function DeviceCard({
   const delayTone = proxyDelayTone(dev.proxy_delay_ms);
 
   return (
-    <div className={`wm-card enter${offline ? " is-offline" : ""}`}>
+    <div className={`wm-card ${roleTone} enter${offline ? " is-offline" : ""}`}>
       <div className="wm-head">
         <span className={`wm-ico ${roleTone}`}>
           {isService ? <IconLink size={15} /> : isRouter ? <IconRouter size={15} /> : <IconNas size={15} />}
@@ -237,7 +237,7 @@ function DeviceCard({
         {pills.length > 0 && (
           <div className="wm-pills" style={{ gridTemplateColumns: `repeat(${Math.min(pills.length, 3)}, minmax(0, 1fr))` }}>
             {pills.map((p) => (
-              <div className={`wm-pill${p.tone ? ` is-${p.tone}` : ""}`} key={p.label}>
+              <div className={`wm-pill${p.tone ? ` is-${p.tone}` : ""}`} key={p.label} title={`${p.label}: ${p.value}`}>
                 <span className="wm-pk">{p.label}</span>
                 <span className="wm-pv">{p.value}</span>
               </div>

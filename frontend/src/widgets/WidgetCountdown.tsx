@@ -159,7 +159,7 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
     const updateVisibility = () => {
       const w = el.clientWidth;
       const h = el.clientHeight;
-      const visible = h >= 119 && (w > 320 || h >= 310);
+      const visible = h >= 119 && (w > 320 || h >= 301);
       setClockVisible((prev) => (prev === visible ? prev : visible));
     };
     updateVisibility();
