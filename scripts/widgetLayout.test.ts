@@ -179,4 +179,9 @@ test("widgets enforce responsive ring sizing, overflow containment, and boundary
   assert.ok(css.includes("@container wcard (min-width: 450px) and (max-height: 300px)"));
   assert.ok(css.includes("@container wcard (max-width: 245px) and (max-height: 245px)"));
   assert.ok(css.includes("@container wcard (min-width: 321px) and (max-width: 440px) and (max-height: 220px)"));
+
+  // w=1,h=1 微缩方卡（≤155px）：单行横排速率、隐藏中文方向字与占位徽章、OpenClash 双行显示节点与延迟
+  assert.ok(monitor.includes('className="wm-rlbl-txt"'));
+  assert.ok(css.includes(".widget-monitor .wm-rlbl-txt"));
+  assert.ok(css.includes(".widget-monitor .wm-card.is-clash .wm-delay-chip"));
 });

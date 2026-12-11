@@ -5090,15 +5090,40 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item { --ico-size: 30px; --ico-radius: 8px; }
   .widget-frequent .wf-item:nth-child(n+5) { display: none; }
 
-  .widget-monitor.is-single .wm-card { padding: 8px 9px; gap: 4px; }
-  .widget-monitor .wm-rate-row { grid-template-columns: 1fr; gap: 3px; }
+  .widget-monitor.is-single .wm-card { padding: 7px 8px; gap: 5px; justify-content: space-between; }
+  .widget-monitor .wm-head { gap: 4px; }
+  .widget-monitor .wm-ico { width: 18px; height: 18px; border-radius: 5px; }
+  .widget-monitor .wm-ico svg { width: 11px; height: 11px; }
+  .widget-monitor .wm-title-wrap { gap: 4px; flex: 1; justify-content: space-between; }
+  .widget-monitor .wm-name { font-size: 11.5px; }
+  .widget-monitor .wm-pulse { width: 6px; height: 6px; box-shadow: none; }
+  .widget-monitor .wm-badges,
   .widget-monitor .wm-rate-sep,
   .widget-monitor .wm-rings,
   .widget-monitor .wm-pills,
   .widget-monitor .wm-spark,
   .widget-monitor .wm-status-pill,
-  .widget-monitor .wm-foot { display: none; }
-  .widget-monitor .wm-card.is-clash .wm-clash-node { display: flex; padding: 4px 6px; }
+  .widget-monitor .wm-foot,
+  .widget-monitor .wm-rlbl-txt,
+  .widget-monitor .wm-node-lbl { display: none; }
+  .widget-monitor .wm-bento-body { justify-content: center; gap: 0; }
+  .widget-monitor .wm-throughput { padding: 6px 7px; border-radius: 10px; }
+  .widget-monitor .wm-rate-row { grid-template-columns: 1fr; gap: 5px; }
+  .widget-monitor .wm-rate { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 4px; }
+  .widget-monitor .wm-rlbl { gap: 2px; flex-shrink: 0; }
+  .widget-monitor .wm-rv { font-size: 12px; line-height: 1.2; }
+  .widget-monitor .wm-rv small { font-size: 9px; margin-left: 1px; }
+  .widget-monitor .wm-card.is-clash .wm-clash-node {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 6px 7px;
+    border-radius: 10px;
+  }
+  .widget-monitor .wm-card.is-clash .wm-node-main { width: 100%; gap: 4px; }
+  .widget-monitor .wm-card.is-clash .wm-node-name { font-size: 11px; }
+  .widget-monitor .wm-card.is-clash .wm-delay-chip { align-self: flex-start; font-size: 10.5px; padding: 1px 7px; }
   .widget-monitor .wm-card.is-clash .wm-throughput { display: none; }
 
   .widget-ai { padding: 8px; gap: 4px; }

@@ -198,7 +198,7 @@ function DeviceCard({
                 <span className="wm-rlbl">
                   <span className="wm-dot is-rx" aria-hidden="true" />
                   <IconDown size={11} />
-                  <span>下行</span>
+                  <span className="wm-rlbl-txt">下行</span>
                 </span>
                 <span className="wm-rv">
                   {rx.val}
@@ -210,7 +210,7 @@ function DeviceCard({
                 <span className="wm-rlbl">
                   <span className="wm-dot is-tx" aria-hidden="true" />
                   <IconUp size={11} />
-                  <span>上行</span>
+                  <span className="wm-rlbl-txt">上行</span>
                 </span>
                 <span className="wm-rv">
                   {tx.val}
