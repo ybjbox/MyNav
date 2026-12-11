@@ -136,3 +136,14 @@ test("WidgetCountdown wires smooth vertical auto-carousel with hover pause and r
   assert.ok(css.includes(".widget-countdown .wcd-vlayer-out"));
   assert.ok(css.includes("prefers-reduced-motion: reduce") && css.includes(".widget-countdown .wcd-vlayer-in { animation: none; }"));
 });
+
+test("WidgetCountdown syncs directly to cloud when logged in without requiring admin mode", () => {
+  const widget = fs.readFileSync(path.resolve("frontend/src/widgets/WidgetCountdown.tsx"), "utf8");
+  const section = fs.readFileSync(path.resolve("frontend/src/widgets/WidgetsSection.tsx"), "utf8");
+  const app = fs.readFileSync(path.resolve("frontend/src/App.tsx"), "utf8");
+
+  assert.ok(section.includes("props.admin || props.authed") && section.includes("authed?: boolean"));
+  assert.ok(app.includes("authed={authed}"));
+  assert.ok(widget.includes("useStore") && widget.includes("Boolean((admin || authed) && onUpdateData)"));
+  assert.ok(widget.includes("保存并同步") && widget.includes("导入本机旧记录"));
+});

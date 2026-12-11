@@ -38,6 +38,7 @@ export function WidgetDragPreview({ inst }: { inst: WidgetInstance }) {
 export function WidgetsSection(props: {
   widgets: WidgetInstance[];
   admin: boolean;
+  authed?: boolean;
   onTrend: (id: string) => void;
   onReorder?: (oldIdx: number, newIdx: number) => void;
   onLayoutChange?: (items: { id: string; x: number; y: number; w: number; h: number }[]) => void;
@@ -284,7 +285,7 @@ export function WidgetsSection(props: {
                           data={inst.data}
                           onTrend={props.onTrend}
                           onUpdateData={
-                            props.admin && props.onUpdateWidgetData
+                            (props.admin || props.authed) && props.onUpdateWidgetData
                               ? (nextData) => props.onUpdateWidgetData?.(inst.id, nextData)
                               : undefined
                           }

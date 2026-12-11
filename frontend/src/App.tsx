@@ -959,6 +959,7 @@ function AppInner() {
                 <WidgetsSection
                   widgets={cfg.widgets || []}
                   admin={admin && !!draft}
+                  authed={authed}
                   onTrend={setTrendDevice}
                   onLayoutChange={(items) => {
                     updateWidgets((ws) =>

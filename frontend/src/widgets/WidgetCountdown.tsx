@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { Button } from "antd";
 import { IconCheck, IconEdit, IconPlus, IconRefresh, IconTrash, IconX } from "../components/icons";
 import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
+import { useStore } from "../state/store";
 import {
   buildQuickPresets,
   computeCountdown,
@@ -160,6 +161,7 @@ function AnalogClock({ now }: { now: Date }) {
 }
 
 export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps) {
+  const { authed, toast } = useStore();
   const hasCustomIcon = useWidgetIconResolved(inst?.icon);
   const instId = inst?.id || "default";
   const cfgData = data ?? inst?.data;
@@ -179,8 +181,9 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
   const [clockVisible, setClockVisible] = useState(true);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  // 管理编辑态且云端配置变更时同步最新基础配置；本地覆盖仅用于访客/非管理态
-  const canPersistCloud = Boolean(admin && onUpdateData);
+  // 已登录或处于管理编辑态时直连云端配置同步；未登录访客仅保存在本机
+  const canPersistCloud = Boolean((admin || authed) && onUpdateData);
+  const isDraftMode = Boolean(admin);
   const effectiveConfig = !canPersistCloud && override ? override : baseConfig;
   const itemCount = effectiveConfig.items.length;
   const safeActiveIdx = activeIdx < itemCount ? activeIdx : 0;
@@ -372,6 +375,7 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
       });
       saveOverride(instId, null);
       setOverride(null);
+      toast(isDraftMode ? "纪念日已写入草稿（记得保存配置）" : "纪念日已同步至云端");
     } else {
       saveOverride(instId, nextConfig);
       setOverride(nextConfig);
@@ -485,7 +489,13 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
                 className={`iconbtn wcd-edit${admin ? " is-admin" : ""}`}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={openEditor}
-                title={canPersistCloud ? "编辑纪念日（将随配置同步云端）" : "自定义纪念日（仅保存在本机）"}
+                title={
+                  canPersistCloud
+                    ? isDraftMode
+                      ? "编辑纪念日（写入草稿并同步云端）"
+                      : "编辑纪念日（自动同步云端）"
+                    : "自定义纪念日（仅保存在本机）"
+                }
                 aria-label="编辑纪念日"
               >
                 <IconEdit size={12} />
@@ -581,9 +591,11 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
 
               <div className="wcd-modal-body">
                 <div className={`wcd-scope-tip${canPersistCloud ? " is-cloud" : ""}`}>
-                  {canPersistCloud
+                  {canPersistCloud && isDraftMode
                     ? "当前处于管理编辑态：保存后将写入桌面配置草稿，点击顶部「保存配置」即可同步云端。"
-                    : "访客 / 浏览模式：修改仅保存在当前浏览器本机，不影响云端默认配置。"}
+                    : canPersistCloud
+                      ? "已登录：保存后将自动同步至云端（Cloudflare KV），多端实时生效。"
+                      : "访客模式：修改仅保存在当前浏览器本机，登录后可自动云端同步。"}
                 </div>
 
                 <div className="wcd-section">
@@ -712,11 +724,25 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
                       恢复默认
                     </Button>
                   )}
+                  {canPersistCloud && override && (
+                    <Button
+                      size="middle"
+                      icon={<IconRefresh size={13} />}
+                      onClick={() => {
+                        setDraftTheme(override.theme);
+                        setDraftItems(override.items.map((it) => ({ ...it, repeat: it.repeat || "none" })));
+                        setFormError(null);
+                        toast("已载入本机旧记录，点击「保存并同步」即可写入云端");
+                      }}
+                    >
+                      导入本机旧记录
+                    </Button>
+                  )}
                 </div>
                 <div className="wcd-modal-foot-right">
                   <Button onClick={() => setEditing(false)}>取消</Button>
                   <Button type="primary" onClick={commitEdit}>
-                    {canPersistCloud ? "应用到草稿" : "保存本机"}
+                    {canPersistCloud ? (isDraftMode ? "应用到草稿" : "保存并同步") : "保存本机"}
                   </Button>
                 </div>
               </div>
