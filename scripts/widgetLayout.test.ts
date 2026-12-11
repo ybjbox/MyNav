@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  fmtCompactUptime,
+} from "../frontend/src/lib/format";
+import {
   buildMonthCalendar,
   buildWeekStrip,
   computeWidgetRowHeight,
@@ -184,4 +187,13 @@ test("widgets enforce responsive ring sizing, overflow containment, and boundary
   assert.ok(monitor.includes('className="wm-rlbl-txt"'));
   assert.ok(css.includes(".widget-monitor .wm-rlbl-txt"));
   assert.ok(css.includes(".widget-monitor .wm-card.is-clash .wm-delay-chip"));
+
+  // 主路由卡片：中文宽带在线时间、连接数替补宽带质量、不显示固件版本
+  assert.equal(fmtCompactUptime(6 * 3600 + 28 * 60), "6小时28分");
+  assert.equal(fmtCompactUptime(5 * 86400 + 21 * 3600), "5天21小时");
+  assert.equal(fmtCompactUptime(18 * 60), "18分钟");
+  assert.ok(monitor.includes("宽带 ${fmtCompactUptime"));
+  assert.ok(monitor.includes('"连接数"'));
+  assert.equal(monitor.includes("宽带质量"), false);
+  assert.equal(monitor.includes("dev.version"), false);
 });

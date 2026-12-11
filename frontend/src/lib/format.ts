@@ -24,15 +24,15 @@ export function fmtUptime(s?: number): string {
   return `运行 ${m} 分钟`;
 }
 
-/** 紧凑时长格式（如 5天21h / 14h22m / 18m），适合 Bento 状态胶囊 */
+/** 紧凑中文时长格式（如 5天21小时 / 6小时28分 / 18分钟），适合 Bento 状态胶囊 */
 export function fmtCompactUptime(s?: number): string {
   if (!s || s <= 0) return "—";
   const d = Math.floor(s / 86400);
   const h = Math.floor((s % 86400) / 3600);
   const m = Math.floor((s % 3600) / 60);
-  if (d > 0) return h > 0 ? `${d}天${h}h` : `${d}天`;
-  if (h > 0) return m > 0 ? `${h}h${m}m` : `${h}h`;
-  return `${Math.max(1, m)}m`;
+  if (d > 0) return h > 0 ? `${d}天${h}小时` : `${d}天`;
+  if (h > 0) return m > 0 ? `${h}小时${m}分` : `${h}小时`;
+  return `${Math.max(1, m)}分钟`;
 }
 
 /** 字节转紧凑内存显示（用于 OpenClash 进程内存等） */

@@ -1,7 +1,7 @@
 /* 设备监控：NetPulse + Apple Bento 遥测卡片 */
 import { IconDown, IconUp, IconRouter, IconNas, IconChevron, IconLink } from "./icons";
 import { MiniRing, Sparkline } from "./primitives";
-import { fmtBps, fmtCompactUptime, fmtMemBytes, fmtUptime } from "../lib/format";
+import { fmtBps, fmtCompactUptime, fmtGB, fmtMemBytes, fmtUptime } from "../lib/format";
 import { useStore } from "../state/store";
 import type { DeviceSample, NavConfig } from "../types";
 
@@ -10,13 +10,6 @@ function barColor(pct: number, threshold: number, dangerAt?: number): string {
   if (pct >= crit) return "#ef4444";
   if (pct >= threshold - 15) return "#f59e0b";
   return "#10b981";
-}
-
-function qualityTone(latencyMs?: number, lossPct?: number): "ok" | "warn" | "bad" {
-  if (lossPct !== undefined && lossPct >= 5) return "bad";
-  if (latencyMs !== undefined && latencyMs >= 120) return "bad";
-  if ((lossPct !== undefined && lossPct > 0) || (latencyMs !== undefined && latencyMs >= 50)) return "warn";
-  return "ok";
 }
 
 function proxyDelayTone(delayMs?: number): "ok" | "warn" | "bad" | "muted" {
@@ -60,19 +53,19 @@ function DeviceCard({
   const rx = dev.traffic ? fmtBps(dev.traffic.rx_bps) : null;
   const tx = dev.traffic ? fmtBps(dev.traffic.tx_bps) : null;
 
-  // 右上角状态胶囊（路由器优先显示 WAN 口真实在线时长）
+  // 右上角状态胶囊（路由器优先显示宽带真实在线时长）
   const statusPillText = offline
     ? "离线"
     : isService
       ? clashModeLabel(dev.proxy_mode)
       : isRouter && dev.wan_uptime_s && dev.wan_uptime_s > 0
-        ? `WAN ${fmtCompactUptime(dev.wan_uptime_s)}`
+        ? `宽带 ${fmtCompactUptime(dev.wan_uptime_s)}`
         : dev.uptime_s && dev.uptime_s > 0
           ? fmtCompactUptime(dev.uptime_s)
           : "在线";
 
   const statusPillTitle = isRouter && dev.wan_uptime_s
-    ? `WAN 连续在线 ${fmtCompactUptime(dev.wan_uptime_s)}${dev.uptime_s ? ` · 系统${fmtUptime(dev.uptime_s)}` : ""}`
+    ? `宽带已在线 ${fmtCompactUptime(dev.wan_uptime_s)}${dev.uptime_s ? ` · 系统${fmtUptime(dev.uptime_s)}` : ""}`
     : dev.uptime_s
       ? fmtUptime(dev.uptime_s)
       : undefined;
@@ -114,25 +107,27 @@ function DeviceCard({
       label: "在线终端",
       value: dev.clients !== undefined && dev.clients > 0 ? `${dev.clients} 台` : "—",
     });
-    if (dev.net_loss_pct !== undefined) {
-      const loss = Math.round(dev.net_loss_pct);
-      const qualityText = loss >= 100 ? "丢包 100%" : `${Math.round(dev.net_latency_ms || 0)}ms · ${loss}%`;
-      pills.push({
-        label: "宽带质量",
-        value: qualityText,
-        tone: qualityTone(dev.net_latency_ms, dev.net_loss_pct),
-      });
-    } else {
-      pills.push({ label: "宽带质量", value: dev.internet === false ? "断网" : "检测中", tone: dev.internet === false ? "bad" : "muted" });
-    }
+    const connLimit = thresholds.conn > 0 ? thresholds.conn : 30000;
+    pills.push({
+      label: "连接数",
+      value: dev.connections !== undefined ? String(dev.connections) : "—",
+      tone:
+        dev.connections !== undefined
+          ? dev.connections >= connLimit
+            ? "bad"
+            : dev.connections >= connLimit * 0.75
+              ? "warn"
+              : undefined
+          : "muted",
+    });
     if (dev.temp !== undefined && dev.temp > 0) {
       pills.push({
         label: "温度",
         value: `${Math.round(dev.temp)}°C`,
         tone: dev.temp >= thresholds.temp ? "bad" : dev.temp >= thresholds.temp - 10 ? "warn" : "ok",
       });
-    } else if (dev.connections !== undefined && dev.connections > 0) {
-      pills.push({ label: "连接", value: String(dev.connections) });
+    } else if (dev.traffic?.rx_total && dev.traffic.rx_total > 0) {
+      pills.push({ label: "累计下行", value: fmtGB(dev.traffic.rx_total) });
     }
   } else {
     if (dev.load1 !== undefined && dev.load1 < 100) {
@@ -153,8 +148,7 @@ function DeviceCard({
 
   const footParts: string[] = [];
   if (dev.traffic?.iface) footParts.push(dev.traffic.iface);
-  if (isRouter && dev.connections !== undefined && dev.connections > 0) footParts.push(`${dev.connections} 连接`);
-  if (dev.version) footParts.push(dev.version);
+  if (dev.traffic?.rx_total && dev.traffic.rx_total > 0) footParts.push(`累计 ↓${fmtGB(dev.traffic.rx_total)}`);
   const footInfo = offline ? "等待设备恢复" : footParts.join(" · ") || "遥测同步中";
   const delayTone = proxyDelayTone(dev.proxy_delay_ms);
 
