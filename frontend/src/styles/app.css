@@ -5289,13 +5289,13 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item { --ico-size: 30px; --ico-radius: 8px; }
   .widget-frequent .wf-item:nth-child(n+5) { display: none; }
 
-  .widget-monitor.is-single .wm-card { padding: 8px 9px; gap: 5px; justify-content: space-between; cursor: pointer; }
-  .widget-monitor .wm-head { gap: 5px; }
-  .widget-monitor .wm-ico { width: 18px; height: 18px; border-radius: 5px; }
-  .widget-monitor .wm-ico svg { width: 11px; height: 11px; }
+  .widget-monitor.is-single .wm-card { padding: 6px 7px; gap: 3px; justify-content: space-between; cursor: pointer; }
+  .widget-monitor .wm-head { gap: 4px; line-height: 1; }
+  .widget-monitor .wm-ico { width: 16px; height: 16px; border-radius: 5px; }
+  .widget-monitor .wm-ico svg { width: 10px; height: 10px; }
   .widget-monitor .wm-title-wrap { gap: 4px; flex: 1; justify-content: space-between; }
-  .widget-monitor .wm-name { font-size: 11.5px; }
-  .widget-monitor .wm-pulse { width: 6px; height: 6px; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.18); }
+  .widget-monitor .wm-name { font-size: 11px; line-height: 1.15; }
+  .widget-monitor .wm-pulse { width: 5.5px; height: 5.5px; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.18); }
   .widget-monitor .wm-badges,
   .widget-monitor .wm-rate-sep,
   .widget-monitor .wm-rings,
@@ -5305,27 +5305,30 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-monitor .wm-foot,
   .widget-monitor .wm-rlbl-txt,
   .widget-monitor .wm-node-lbl { display: none; }
-  .widget-monitor .wm-bento-body { justify-content: space-between; gap: 5px; }
+  .widget-monitor .wm-bento-body { justify-content: space-between; gap: 3px; }
   .widget-monitor .wm-throughput {
-    padding: 5px 7px;
-    border-radius: 10px;
+    padding: 3.5px 6px;
+    border-radius: 8px;
     border: 1px solid rgba(15, 23, 42, 0.05);
+    gap: 0;
   }
-  .widget-monitor .wm-rate-row { grid-template-columns: 1fr; gap: 3px; }
-  .widget-monitor .wm-rate { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 4px; }
-  .widget-monitor .wm-rlbl { gap: 2px; flex-shrink: 0; }
-  .widget-monitor .wm-rv { font-size: 11.5px; line-height: 1.2; }
-  .widget-monitor .wm-rv small { font-size: 8.5px; margin-left: 1.5px; }
+  .widget-monitor .wm-rate-row { grid-template-columns: 1fr; gap: 2px; }
+  .widget-monitor .wm-rate { flex-direction: row; align-items: center; justify-content: space-between; gap: 3px; line-height: 1; }
+  .widget-monitor .wm-rlbl { gap: 2px; flex-shrink: 0; line-height: 1; }
+  .widget-monitor .wm-rlbl svg { width: 9px; height: 9px; }
+  .widget-monitor .wm-dot { width: 5px; height: 5px; }
+  .widget-monitor .wm-rv { font-size: 11px; line-height: 1.15; }
+  .widget-monitor .wm-rv small { font-size: 8.5px; margin-left: 1px; line-height: 1; }
   .widget-monitor .wm-tiny-stats {
     display: grid;
-    gap: 4px;
+    gap: 3px;
     min-width: 0;
   }
   .widget-monitor .wm-tstat {
     position: relative;
     overflow: hidden;
-    padding: 4px 2px 6px;
-    border-radius: 8px;
+    padding: 3px 2px 5px;
+    border-radius: 7px;
     background: rgba(15, 23, 42, 0.035);
     border: 1px solid rgba(15, 23, 42, 0.05);
     display: flex;
@@ -5333,20 +5336,21 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
     align-items: center;
     justify-content: center;
     gap: 1px;
+    line-height: 1;
     min-width: 0;
   }
   .widget-monitor .wm-tstat-k {
-    font-size: 8.5px;
+    font-size: 8px;
     color: #64748b;
     line-height: 1.1;
     white-space: nowrap;
   }
   .widget-monitor .wm-tstat-v {
-    font-size: 10.5px;
+    font-size: 10px;
     font-weight: 700;
     color: #0f172a;
     font-variant-numeric: tabular-nums;
-    line-height: 1.2;
+    line-height: 1.15;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -5358,8 +5362,8 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
     position: absolute;
     left: 4px;
     right: 4px;
-    bottom: 3px;
-    height: 2.5px;
+    bottom: 2px;
+    height: 2px;
     border-radius: 999px;
     background: rgba(15, 23, 42, 0.08);
     overflow: hidden;
@@ -5373,25 +5377,29 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 4px;
-    padding: 5px 7px;
-    border-radius: 10px;
+    gap: 3px;
+    padding: 3.5px 6px;
+    border-radius: 8px;
     border: 1px solid rgba(15, 23, 42, 0.05);
+    line-height: 1;
   }
-  .widget-monitor .wm-card.is-clash .wm-node-main { width: 100%; gap: 4px; }
-  .widget-monitor .wm-card.is-clash .wm-node-name { font-size: 10.5px; }
+  .widget-monitor .wm-card.is-clash .wm-node-main { width: 100%; gap: 4px; line-height: 1; }
+  .widget-monitor .wm-card.is-clash .wm-node-dot { width: 6px; height: 6px; }
+  .widget-monitor .wm-card.is-clash .wm-node-name { font-size: 10.5px; line-height: 1.15; }
   .widget-monitor .wm-card.is-clash .wm-node-meta {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 4px;
+    gap: 3px;
+    line-height: 1;
   }
-  .widget-monitor .wm-card.is-clash .wm-delay-chip { font-size: 9.5px; padding: 1px 6px; }
+  .widget-monitor .wm-card.is-clash .wm-delay-chip { font-size: 9px; line-height: 1.2; padding: 1px 5px; }
   .widget-monitor .wm-card.is-clash .wm-mode-chip {
     display: inline-flex;
     align-items: center;
-    font-size: 9px;
+    font-size: 8.5px;
     font-weight: 600;
+    line-height: 1.2;
     padding: 1px 5px;
     border-radius: 999px;
     color: #4f46e5;
@@ -5407,6 +5415,15 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-ai .wai-hint { display: none; }
   .widget-ai .wai-run,
   .widget-ai .wai-stop { padding: 4px 7px; font-size: 10.5px; }
+}
+
+/* 极矮微缩方卡（如窄桌面 w=1,h=1 高度 ≤106px）再收紧 2px 留白，杜绝底部裁切 */
+@container wcard (max-width: 155px) and (max-height: 106px) {
+  .widget-monitor.is-single .wm-card { padding: 5px 6px; gap: 2px; }
+  .widget-monitor .wm-bento-body { gap: 2px; }
+  .widget-monitor .wm-throughput,
+  .widget-monitor .wm-card.is-clash .wm-clash-node { padding: 2.5px 5px; }
+  .widget-monitor .wm-tstat { padding: 2px 2px 4px; }
 }
 
 /* 宽矮单行扁条（w >= 2, h = 1，例如 264×113px）横向紧凑排布，避免命中 1×1 微缩方卡 */
