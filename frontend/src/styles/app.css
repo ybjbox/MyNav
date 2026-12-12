@@ -4249,6 +4249,13 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   white-space: nowrap;
   min-width: 0;
 }
+.widget-monitor .wm-meta-compact {
+  display: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
 .widget-monitor .wm-trend-btn {
   display: inline-flex;
   align-items: center;
@@ -5167,19 +5174,97 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-pomodoro .wpm-reset { width: 22px; height: 22px; }
 }
 
-/* 手机 1×1 矮方卡（≤210px 宽 × ≤230px 高）：精简头部与次要项，满屏不裁切；高卡 1×2 保留完整内容 */
+/* 手机 1×1 矮方卡（≤210px 宽 × ≤230px 高，约 172×173px）：完整标题不截断 + 3 格 Bento 微指标（含磁盘/终端）+ 底栏运行状态 */
 @container wcard (max-width: 210px) and (max-height: 230px) {
   .widget-todo .todo-localhead,
   .widget-todo .todo-syncbar,
   .widget-frequent .wf-head,
   .widget-frequent .wf-item:nth-child(n+7),
-  .widget-monitor .wm-pills,
-  .widget-monitor .wm-ring-item:nth-child(n+3),
   .widget-ai .wai-metric:nth-child(3) { display: none; }
   .widget-frequent .wf-grid { align-content: center; }
-  .widget-monitor.is-single .wm-card { padding: 8px 9px; gap: 4px; --ring-size: 32px; }
-  .widget-monitor .wm-bento-body { gap: 4px; }
-  .widget-monitor .wm-ring-lbl { font-size: 9px; }
+  .widget-monitor.is-single .wm-card { padding: 10px 11px 9px; gap: 6px; justify-content: space-between; }
+  .widget-monitor .wm-head { gap: 6px; }
+  .widget-monitor .wm-title-wrap { flex: 1; justify-content: space-between; }
+  .widget-monitor .wm-name { font-size: 12.5px; }
+  .widget-monitor .wm-status-pill,
+  .widget-monitor .wm-rings { display: none; }
+  .widget-monitor .wm-card:not(.is-clash) .wm-pills { display: none; }
+  .widget-monitor .wm-bento-body { justify-content: space-between; gap: 5px; }
+  .widget-monitor .wm-throughput { padding: 5px 7px; border-radius: 10px; border: 1px solid rgba(15, 23, 42, 0.05); }
+  .widget-monitor .wm-rate-row { gap: 6px; }
+  .widget-monitor .wm-rv { font-size: 12px; }
+  .widget-monitor .wm-rv small { font-size: 8.5px; }
+  .widget-monitor .wm-tiny-stats {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+  }
+  .widget-monitor .wm-tstat {
+    position: relative;
+    overflow: hidden;
+    padding: 5px 3px 8px;
+    border-radius: 9px;
+    background: rgba(15, 23, 42, 0.035);
+    border: 1px solid rgba(15, 23, 42, 0.05);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    line-height: 1;
+    min-width: 0;
+  }
+  .widget-monitor .wm-tstat-k { font-size: 9px; color: #64748b; line-height: 1.1; white-space: nowrap; }
+  .widget-monitor .wm-tstat-v {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .widget-monitor .wm-tstat-v.is-warn { color: #d97706; }
+  .widget-monitor .wm-tstat-v.is-bad { color: #ef4444; }
+  .widget-monitor .wm-tstat-bar {
+    position: absolute;
+    left: 5px;
+    right: 5px;
+    bottom: 3px;
+    height: 2.5px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+  }
+  .widget-monitor .wm-tstat-bar > i { display: block; height: 100%; border-radius: 999px; }
+  .widget-monitor .wm-card.is-clash .wm-clash-node {
+    padding: 4px 7px;
+    border-radius: 9px;
+    gap: 5px;
+    border: 1px solid rgba(15, 23, 42, 0.05);
+  }
+  .widget-monitor .wm-card.is-clash .wm-node-name { font-size: 11px; }
+  .widget-monitor .wm-card.is-clash .wm-delay-chip { font-size: 9.5px; padding: 1px 5px; }
+  .widget-monitor .wm-card.is-clash .wm-pills {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 5px;
+  }
+  .widget-monitor .wm-card.is-clash .wm-pill {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 6px;
+    border-radius: 8px;
+  }
+  .widget-monitor .wm-card.is-clash .wm-pk { font-size: 9px; }
+  .widget-monitor .wm-card.is-clash .wm-pv { font-size: 10.5px; }
+  .widget-monitor .wm-foot { justify-content: space-between; gap: 6px; padding-top: 0; }
+  .widget-monitor .wm-foot .wm-meta { display: none; }
+  .widget-monitor .wm-foot .wm-meta-compact { display: block; font-size: 10px; color: #64748b; }
+  .widget-monitor .wm-trend-btn { font-size: 10.5px; padding: 2px 7px; }
 }
 
 /* ==================== 极小自由缩放兜底（1×1 微缩方卡 w=1,h=1 约 125×113px / 单行扁条 w>=2,h=1） ==================== */
@@ -7520,6 +7605,7 @@ html[data-theme="dark"] .widget-monitor .wm-pk,
 html[data-theme="dark"] .widget-monitor .wm-node-lbl,
 html[data-theme="dark"] .widget-monitor .wm-tstat-k,
 html[data-theme="dark"] .widget-monitor .wm-foot,
+html[data-theme="dark"] .widget-monitor .wm-meta-compact,
 html[data-theme="dark"] .widget-ai .wai-guest,
 html[data-theme="dark"] .widget-ai .wai-mk,
 html[data-theme="dark"] .widget-ai .wai-mv small {

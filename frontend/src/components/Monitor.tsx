@@ -186,6 +186,19 @@ function DeviceCard({
       ]
         .filter(Boolean)
         .join(" · ") || footInfo;
+  const compactFootText = offline
+    ? "离线"
+    : isService
+      ? clashModeLabel(dev.proxy_mode)
+      : isRouter
+        ? safeWanUptime && safeWanUptime > 0
+          ? `宽带 ${fmtCompactUptime(safeWanUptime)}`
+          : dev.uptime_s && dev.uptime_s > 0
+            ? `运行 ${fmtCompactUptime(dev.uptime_s)}`
+            : "在线"
+        : dev.uptime_s && dev.uptime_s > 0
+          ? `运行 ${fmtCompactUptime(dev.uptime_s)}`
+          : "在线";
   const delayTone = proxyDelayTone(dev.proxy_delay_ms);
 
   // 1×1 微缩方卡（≤155px）专用紧凑指标格：Router (CPU/内存/终端) · NAS (CPU/内存/磁盘) · OpenClash 无速率时回退 (连接/规则)
@@ -387,6 +400,9 @@ function DeviceCard({
       <div className="wm-foot">
         <span className="wm-meta" title={footTitle}>
           {footInfo}
+        </span>
+        <span className="wm-meta-compact" title={statusPillTitle || footTitle}>
+          {compactFootText}
         </span>
         <button type="button" className="wm-trend-btn" onClick={onTrend}>
           趋势 <IconChevron size={12} />
