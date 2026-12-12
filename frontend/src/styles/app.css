@@ -4111,6 +4111,9 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 .widget-monitor .wm-delay-chip.is-ok { color: #059669; background: rgba(16, 185, 129, 0.12); }
 .widget-monitor .wm-delay-chip.is-warn { color: #d97706; background: rgba(245, 158, 11, 0.14); }
 .widget-monitor .wm-delay-chip.is-bad { color: #ef4444; background: rgba(239, 68, 68, 0.12); }
+.widget-monitor .wm-node-meta { display: contents; }
+.widget-monitor .wm-mode-chip { display: none; }
+.widget-monitor .wm-tiny-stats { display: none; }
 
 /* 速率 + 迷你曲线组合区（无内框割裂） */
 .widget-monitor .wm-throughput {
@@ -5286,13 +5289,13 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-frequent .wf-item { --ico-size: 30px; --ico-radius: 8px; }
   .widget-frequent .wf-item:nth-child(n+5) { display: none; }
 
-  .widget-monitor.is-single .wm-card { padding: 7px 8px; gap: 5px; justify-content: space-between; }
-  .widget-monitor .wm-head { gap: 4px; }
+  .widget-monitor.is-single .wm-card { padding: 8px 9px; gap: 5px; justify-content: space-between; cursor: pointer; }
+  .widget-monitor .wm-head { gap: 5px; }
   .widget-monitor .wm-ico { width: 18px; height: 18px; border-radius: 5px; }
   .widget-monitor .wm-ico svg { width: 11px; height: 11px; }
   .widget-monitor .wm-title-wrap { gap: 4px; flex: 1; justify-content: space-between; }
   .widget-monitor .wm-name { font-size: 11.5px; }
-  .widget-monitor .wm-pulse { width: 6px; height: 6px; box-shadow: none; }
+  .widget-monitor .wm-pulse { width: 6px; height: 6px; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.18); }
   .widget-monitor .wm-badges,
   .widget-monitor .wm-rate-sep,
   .widget-monitor .wm-rings,
@@ -5302,25 +5305,100 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-monitor .wm-foot,
   .widget-monitor .wm-rlbl-txt,
   .widget-monitor .wm-node-lbl { display: none; }
-  .widget-monitor .wm-bento-body { justify-content: center; gap: 0; }
-  .widget-monitor .wm-throughput { padding: 6px 7px; border-radius: 10px; }
-  .widget-monitor .wm-rate-row { grid-template-columns: 1fr; gap: 5px; }
+  .widget-monitor .wm-bento-body { justify-content: space-between; gap: 5px; }
+  .widget-monitor .wm-throughput {
+    padding: 5px 7px;
+    border-radius: 10px;
+    border: 1px solid rgba(15, 23, 42, 0.05);
+  }
+  .widget-monitor .wm-rate-row { grid-template-columns: 1fr; gap: 3px; }
   .widget-monitor .wm-rate { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 4px; }
   .widget-monitor .wm-rlbl { gap: 2px; flex-shrink: 0; }
-  .widget-monitor .wm-rv { font-size: 12px; line-height: 1.2; }
-  .widget-monitor .wm-rv small { font-size: 9px; margin-left: 1px; }
+  .widget-monitor .wm-rv { font-size: 11.5px; line-height: 1.2; }
+  .widget-monitor .wm-rv small { font-size: 8.5px; margin-left: 1.5px; }
+  .widget-monitor .wm-tiny-stats {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  .widget-monitor .wm-tstat {
+    position: relative;
+    overflow: hidden;
+    padding: 4px 2px 6px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.035);
+    border: 1px solid rgba(15, 23, 42, 0.05);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-width: 0;
+  }
+  .widget-monitor .wm-tstat-k {
+    font-size: 8.5px;
+    color: #64748b;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .widget-monitor .wm-tstat-v {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .widget-monitor .wm-tstat-v.is-warn { color: #d97706; }
+  .widget-monitor .wm-tstat-v.is-bad { color: #ef4444; }
+  .widget-monitor .wm-tstat-bar {
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    bottom: 3px;
+    height: 2.5px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+  }
+  .widget-monitor .wm-tstat-bar > i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+  }
   .widget-monitor .wm-card.is-clash .wm-clash-node {
     display: flex;
     flex-direction: column;
     align-items: stretch;
     gap: 4px;
-    padding: 6px 7px;
+    padding: 5px 7px;
     border-radius: 10px;
+    border: 1px solid rgba(15, 23, 42, 0.05);
   }
   .widget-monitor .wm-card.is-clash .wm-node-main { width: 100%; gap: 4px; }
-  .widget-monitor .wm-card.is-clash .wm-node-name { font-size: 11px; }
-  .widget-monitor .wm-card.is-clash .wm-delay-chip { align-self: flex-start; font-size: 10.5px; padding: 1px 7px; }
-  .widget-monitor .wm-card.is-clash .wm-throughput { display: none; }
+  .widget-monitor .wm-card.is-clash .wm-node-name { font-size: 10.5px; }
+  .widget-monitor .wm-card.is-clash .wm-node-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .widget-monitor .wm-card.is-clash .wm-delay-chip { font-size: 9.5px; padding: 1px 6px; }
+  .widget-monitor .wm-card.is-clash .wm-mode-chip {
+    display: inline-flex;
+    align-items: center;
+    font-size: 9px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 999px;
+    color: #4f46e5;
+    background: rgba(99, 102, 241, 0.11);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
 
   .widget-ai { padding: 8px; gap: 4px; }
   .widget-ai .wai-icon { width: 18px; height: 18px; }
@@ -7406,6 +7484,7 @@ html[data-theme="dark"] .widget-monitor .wm-rv,
 html[data-theme="dark"] .widget-monitor .wm-ring-val,
 html[data-theme="dark"] .widget-monitor .wm-pv,
 html[data-theme="dark"] .widget-monitor .wm-node-name,
+html[data-theme="dark"] .widget-monitor .wm-tstat-v,
 html[data-theme="dark"] .widget-ai .wai-brand,
 html[data-theme="dark"] .widget-ai .wai-mv {
   color: #f8fafc;
@@ -7417,6 +7496,7 @@ html[data-theme="dark"] .widget-monitor .wm-ring-lbl,
 html[data-theme="dark"] .widget-monitor .wm-ring-val small,
 html[data-theme="dark"] .widget-monitor .wm-pk,
 html[data-theme="dark"] .widget-monitor .wm-node-lbl,
+html[data-theme="dark"] .widget-monitor .wm-tstat-k,
 html[data-theme="dark"] .widget-monitor .wm-foot,
 html[data-theme="dark"] .widget-ai .wai-guest,
 html[data-theme="dark"] .widget-ai .wai-mk,
@@ -7431,6 +7511,7 @@ html[data-theme="dark"] .widget-monitor.is-multi .wm-card {
 html[data-theme="dark"] .widget-monitor .wm-throughput,
 html[data-theme="dark"] .widget-monitor .wm-clash-node,
 html[data-theme="dark"] .widget-monitor .wm-pill,
+html[data-theme="dark"] .widget-monitor .wm-tstat,
 html[data-theme="dark"] .widget-ai .wai-metric,
 html[data-theme="dark"] .widget-ai .wai-report {
   background: rgba(255, 255, 255, 0.06);
@@ -7461,6 +7542,10 @@ html[data-theme="dark"] .widget-monitor .wm-delay-chip {
 html[data-theme="dark"] .widget-monitor .wm-delay-chip.is-ok { background: rgba(16, 185, 129, 0.18); color: #34d399; }
 html[data-theme="dark"] .widget-monitor .wm-delay-chip.is-warn { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
 html[data-theme="dark"] .widget-monitor .wm-delay-chip.is-bad { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+html[data-theme="dark"] .widget-monitor .wm-card.is-clash .wm-mode-chip { background: rgba(129, 140, 248, 0.2); color: #a5b4fc; }
+html[data-theme="dark"] .widget-monitor .wm-tstat-bar { background: rgba(255, 255, 255, 0.1); }
+html[data-theme="dark"] .widget-monitor .wm-tstat-v.is-warn { color: #fbbf24; }
+html[data-theme="dark"] .widget-monitor .wm-tstat-v.is-bad { color: #f87171; }
 html[data-theme="dark"] .widget-monitor .wm-skel {
   background: rgba(255, 255, 255, 0.1);
 }

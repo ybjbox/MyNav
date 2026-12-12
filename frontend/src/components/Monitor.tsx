@@ -33,18 +33,33 @@ function clashModeLabel(mode?: string): string {
   }
 }
 
+function clashModeShort(mode?: string): string {
+  switch ((mode || "").toLowerCase()) {
+    case "rule":
+      return "规则";
+    case "global":
+      return "全局";
+    case "direct":
+      return "直连";
+    default:
+      return "运行";
+  }
+}
+
 function DeviceCard({
   dev,
   thresholds,
   activeAlerts: _activeAlerts,
   onTrend,
   customIcon,
+  admin,
 }: {
   dev: DeviceSample;
   thresholds: NavConfig["monitor"]["thresholds"];
   activeAlerts: { device: string; severity: string }[];
   onTrend: () => void;
   customIcon?: string;
+  admin: boolean;
 }) {
   const hasCustomIcon = useWidgetIconResolved(customIcon);
   const offline = dev.status === "offline";
@@ -173,8 +188,82 @@ function DeviceCard({
         .join(" · ") || footInfo;
   const delayTone = proxyDelayTone(dev.proxy_delay_ms);
 
+  // 1×1 微缩方卡（≤155px）专用紧凑指标格：Router (CPU/内存/终端) · NAS (CPU/内存/磁盘) · OpenClash 无速率时回退 (连接/规则)
+  const tinyStats: { label: string; value: string; pct?: number; color?: string; tone?: "ok" | "warn" | "bad" | "muted" }[] = [];
+  if (isService) {
+    if (!dev.traffic || !rx || !tx) {
+      tinyStats.push({ label: "连接", value: dev.connections !== undefined ? String(dev.connections) : "—" });
+      tinyStats.push({ label: "规则", value: dev.proxy_rules ? String(dev.proxy_rules) : "—" });
+    }
+  } else {
+    if (dev.cpu !== undefined) {
+      const cpuPct = Math.round(dev.cpu);
+      tinyStats.push({
+        label: "CPU",
+        value: `${cpuPct}%`,
+        pct: dev.cpu,
+        color: barColor(dev.cpu, thresholds.cpu),
+        tone: dev.cpu >= thresholds.cpu ? "bad" : dev.cpu >= thresholds.cpu - 15 ? "warn" : undefined,
+      });
+    }
+    if (dev.mem !== undefined) {
+      const memPct = Math.round(dev.mem);
+      tinyStats.push({
+        label: "内存",
+        value: `${memPct}%`,
+        pct: dev.mem,
+        color: barColor(dev.mem, thresholds.mem),
+        tone: dev.mem >= thresholds.mem ? "bad" : dev.mem >= thresholds.mem - 15 ? "warn" : undefined,
+      });
+    }
+    if (isRouter) {
+      if (dev.clients !== undefined && dev.clients > 0) {
+        tinyStats.push({ label: "终端", value: `${dev.clients}台` });
+      } else if (dev.connections !== undefined) {
+        const connLimit = thresholds.conn > 0 ? thresholds.conn : 30000;
+        tinyStats.push({
+          label: "连接",
+          value: String(dev.connections),
+          tone: dev.connections >= connLimit ? "bad" : dev.connections >= connLimit * 0.75 ? "warn" : undefined,
+        });
+      } else if (dev.temp !== undefined && dev.temp > 0) {
+        tinyStats.push({
+          label: "温度",
+          value: `${Math.round(dev.temp)}°`,
+          tone: dev.temp >= thresholds.temp ? "bad" : dev.temp >= thresholds.temp - 10 ? "warn" : undefined,
+        });
+      } else if (dev.load1 !== undefined && dev.load1 < 100) {
+        tinyStats.push({ label: "负载", value: dev.load1.toFixed(1) });
+      }
+    } else if (worstDisk) {
+      const diskPct = Math.round(worstDisk.used_pct);
+      tinyStats.push({
+        label: "磁盘",
+        value: `${diskPct}%`,
+        pct: worstDisk.used_pct,
+        color: barColor(worstDisk.used_pct, thresholds.disk, thresholds.disk + 1),
+        tone: worstDisk.used_pct >= thresholds.disk + 1 ? "bad" : worstDisk.used_pct >= thresholds.disk - 15 ? "warn" : undefined,
+      });
+    } else if (dev.temp !== undefined && dev.temp > 0) {
+      tinyStats.push({
+        label: "温度",
+        value: `${Math.round(dev.temp)}°`,
+        tone: dev.temp >= thresholds.temp ? "bad" : dev.temp >= thresholds.temp - 10 ? "warn" : undefined,
+      });
+    } else if (dev.load1 !== undefined && dev.load1 < 100) {
+      tinyStats.push({ label: "负载", value: dev.load1.toFixed(1) });
+    }
+  }
+
   return (
-    <div className={`wm-card ${roleTone} enter${offline ? " is-offline" : ""}`}>
+    <div
+      className={`wm-card ${roleTone} enter${offline ? " is-offline" : ""}`}
+      onClick={(e) => {
+        if (admin) return;
+        if ((e.target as HTMLElement).closest("button")) return;
+        if (e.currentTarget.clientWidth <= 155) onTrend();
+      }}
+    >
       <div className="wm-head">
         <span className={`wm-ico ${roleTone}${hasCustomIcon ? " is-custom" : ""}`}>
           <WidgetIcon
@@ -215,9 +304,12 @@ function DeviceCard({
               <span className="wm-node-lbl">节点</span>
               <span className="wm-node-name">{dev.proxy_node || "待采集"}</span>
             </div>
-            <span className={`wm-delay-chip is-${delayTone}`}>
-              {dev.proxy_delay_ms && dev.proxy_delay_ms > 0 ? `${dev.proxy_delay_ms} ms` : "—"}
-            </span>
+            <div className="wm-node-meta">
+              <span className={`wm-delay-chip is-${delayTone}`}>
+                {dev.proxy_delay_ms && dev.proxy_delay_ms > 0 ? `${dev.proxy_delay_ms} ms` : "—"}
+              </span>
+              <span className="wm-mode-chip">{clashModeShort(dev.proxy_mode)}</span>
+            </div>
           </div>
         )}
 
@@ -270,6 +362,22 @@ function DeviceCard({
               <div className={`wm-pill${p.tone ? ` is-${p.tone}` : ""}`} key={p.label} title={`${p.label}: ${p.value}`}>
                 <span className="wm-pk">{p.label}</span>
                 <span className="wm-pv">{p.value}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tinyStats.length > 0 && (
+          <div className="wm-tiny-stats" style={{ gridTemplateColumns: `repeat(${Math.min(tinyStats.length, 3)}, minmax(0, 1fr))` }}>
+            {tinyStats.slice(0, 3).map((s) => (
+              <div className="wm-tstat" key={s.label} title={`${s.label}: ${s.value}`}>
+                <span className="wm-tstat-k">{s.label}</span>
+                <span className={`wm-tstat-v${s.tone ? ` is-${s.tone}` : ""}`}>{s.value}</span>
+                {s.pct !== undefined && (
+                  <span className="wm-tstat-bar" aria-hidden="true">
+                    <i style={{ width: `${Math.max(4, Math.min(100, s.pct))}%`, background: s.color }} />
+                  </span>
+                )}
               </div>
             ))}
           </div>
@@ -349,6 +457,7 @@ export function WidgetMonitor(props: { admin: boolean; inst?: WidgetInstance; on
           activeAlerts={snapshot.alerts.filter((a) => !a.resolved_at).map((a) => ({ device: a.device, severity: a.severity }))}
           onTrend={() => props.onTrend?.(d.id)}
           customIcon={customIcon}
+          admin={props.admin}
         />
       ))}
     </div>

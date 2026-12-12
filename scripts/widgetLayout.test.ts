@@ -184,10 +184,16 @@ test("widgets enforce responsive ring sizing, overflow containment, and boundary
   assert.ok(css.includes("@container wcard (max-width: 245px) and (max-height: 245px)"));
   assert.ok(css.includes("@container wcard (min-width: 321px) and (max-width: 440px) and (max-height: 220px)"));
 
-  // w=1,h=1 微缩方卡（≤155px）：单行横排速率、隐藏中文方向字与占位徽章、OpenClash 双行显示节点与延迟
+  // w=1,h=1 微缩方卡（≤155px）：3 层紧凑 Bento 信息架构（速率 + 3 格资源微卡 / OpenClash 节点+模式+代理速率）
   assert.ok(monitor.includes('className="wm-rlbl-txt"'));
+  assert.ok(monitor.includes('className="wm-tiny-stats"'));
+  assert.ok(monitor.includes('className="wm-mode-chip"'));
+  assert.ok(monitor.includes("clashModeShort"));
   assert.ok(css.includes(".widget-monitor .wm-rlbl-txt"));
+  assert.ok(css.includes(".widget-monitor .wm-tiny-stats"));
   assert.ok(css.includes(".widget-monitor .wm-card.is-clash .wm-delay-chip"));
+  assert.ok(css.includes(".widget-monitor .wm-card.is-clash .wm-mode-chip"));
+  assert.equal(css.includes(".widget-monitor .wm-card.is-clash .wm-throughput { display: none; }"), false);
 
   // 主路由卡片：中文宽带在线时间、连接数替补宽带质量、不显示固件版本
   assert.equal(fmtCompactUptime(6 * 3600 + 28 * 60), "6小时28分");
