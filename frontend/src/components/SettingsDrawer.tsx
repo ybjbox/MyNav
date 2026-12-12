@@ -1,6 +1,6 @@
 /* 统一设置中心（WeTab / HyperOS 双栏模态框，9 分组架构，Ant Design 控件） */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, ColorPicker, Input, InputNumber, Popconfirm, Segmented, Select, Slider, Switch } from "antd";
+import { Button, ColorPicker, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Slider, Switch } from "antd";
 import { closestCenter, DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -547,7 +547,14 @@ export function SettingsDrawer(props: {
 
   const requestCloseRef = useRef<() => void>(() => {});
   requestCloseRef.current = () => {
-    if (authed && isDirty && !confirmDiscard) {
+    if (confirmDiscard) {
+      if (!savingConfig) {
+        setConfirmDiscard(false);
+        pendingAfterCloseRef.current = null;
+      }
+      return;
+    }
+    if (authed && isDirty) {
       setConfirmDiscard(true);
       return;
     }
@@ -2882,51 +2889,66 @@ export function SettingsDrawer(props: {
               )}
             </div>
 
-            {confirmDiscard && (
-              <div className="settings-unsaved-bar" role="alert">
-                <span>有未保存的配置修改，确定放弃并关闭设置吗？</span>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <Button
-                    size="small"
-                    onClick={() => {
-                      setConfirmDiscard(false);
-                      pendingAfterCloseRef.current = null;
-                    }}
-                  >
-                    继续编辑
-                  </Button>
-                  <Button
-                    size="small"
-                    danger
-                    onClick={() => {
-                      setConfirmDiscard(false);
+            <Modal
+              open={confirmDiscard}
+              centered
+              width={400}
+              zIndex={1100}
+              maskClosable={!savingConfig}
+              closable={!savingConfig}
+              title="未保存的配置修改"
+              onCancel={() => {
+                if (savingConfig) return;
+                setConfirmDiscard(false);
+                pendingAfterCloseRef.current = null;
+              }}
+              footer={[
+                <Button
+                  key="cancel"
+                  disabled={savingConfig}
+                  onClick={() => {
+                    setConfirmDiscard(false);
+                    pendingAfterCloseRef.current = null;
+                  }}
+                >
+                  继续编辑
+                </Button>,
+                <Button
+                  key="discard"
+                  danger
+                  disabled={savingConfig}
+                  onClick={() => {
+                    setConfirmDiscard(false);
+                    const nextAction = pendingAfterCloseRef.current;
+                    pendingAfterCloseRef.current = null;
+                    props.onClose();
+                    nextAction?.();
+                  }}
+                >
+                  放弃并关闭
+                </Button>,
+                <Button
+                  key="save"
+                  type="primary"
+                  loading={savingConfig}
+                  onClick={async () => {
+                    const ok = await doSave();
+                    if (ok) {
                       const nextAction = pendingAfterCloseRef.current;
                       pendingAfterCloseRef.current = null;
                       props.onClose();
                       nextAction?.();
-                    }}
-                  >
-                    放弃并关闭
-                  </Button>
-                  <Button
-                    size="small"
-                    type="primary"
-                    loading={savingConfig}
-                    onClick={async () => {
-                      const ok = await doSave();
-                      if (ok) {
-                        const nextAction = pendingAfterCloseRef.current;
-                        pendingAfterCloseRef.current = null;
-                        props.onClose();
-                        nextAction?.();
-                      }
-                    }}
-                  >
-                    保存并关闭
-                  </Button>
-                </div>
-              </div>
-            )}
+                    }
+                  }}
+                >
+                  保存并关闭
+                </Button>,
+              ]}
+            >
+              <p style={{ margin: "6px 0 4px", lineHeight: 1.6 }}>
+                当前有 {dirtyTabs.size} 项分类的配置尚未保存，确定放弃修改并关闭设置吗？
+              </p>
+            </Modal>
 
             {(isConfigTab || (authed && isDirty)) && (
               <div className="settings-foot">
