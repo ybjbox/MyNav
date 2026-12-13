@@ -5,9 +5,8 @@
  * - 管理编辑态回写 inst.data 随云端配置同步；访客模式仅本机保存并可一键恢复默认
  * - 按容器是否显示表盘自动降频定时器（1×1 隐藏时钟时降至分钟级刷新） */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { Button } from "antd";
-import { IconCheck, IconEdit, IconPlus, IconRefresh, IconTrash, IconX } from "../components/icons";
+import { Alert, Button, Input, Modal, Select } from "antd";
+import { IconCheck, IconEdit, IconPlus, IconRefresh, IconTrash } from "../components/icons";
 import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { useStore } from "../state/store";
 import {
@@ -269,15 +268,6 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
     return () => window.clearInterval(timer);
   }, [editing, clockVisible]);
 
-  // Escape 关闭编辑弹窗
-  useEffect(() => {
-    if (!editing) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setEditing(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [editing]);
 
   const metrics = useMemo(() => computeCountdown(activeItem, now), [activeItem, now]);
   const allMetrics = useMemo(
@@ -563,33 +553,16 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
         )}
       </div>
 
-      {editing &&
-        createPortal(
-          <div
-            className="overlay show"
-            role="dialog"
-            aria-modal="true"
-            aria-label="编辑纪念日小组件"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setEditing(false);
-            }}
-          >
-            <div className="modal wcd-modal">
-              <div className="modal-head">
-                <span className="t" style={{ fontSize: 15.5, fontWeight: 650 }}>
-                  纪念日设置
-                </span>
-                <button
-                  type="button"
-                  className="iconbtn close"
-                  aria-label="关闭"
-                  onClick={() => setEditing(false)}
-                >
-                  <IconX size={15} />
-                </button>
-              </div>
-
-              <div className="wcd-modal-body">
+      <Modal
+        open={editing}
+        centered
+        width="min(520px, 94vw)"
+        title="纪念日设置"
+        onCancel={() => setEditing(false)}
+        footer={null}
+        styles={{ body: { maxHeight: "76vh", overflowY: "auto", paddingRight: 2 } }}
+      >
+              <div className="wcd-modal-body" style={{ paddingTop: 4 }}>
                 <div className={`wcd-scope-tip${canPersistCloud ? " is-cloud" : ""}`}>
                   {canPersistCloud && isDraftMode
                     ? "当前处于编辑模式：保存后将写入草稿，点击顶部「保存」即可生效。"
@@ -671,8 +644,8 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
                           )}
                         </div>
                         <div className="wcd-item-fields">
-                          <input
-                            className="wcd-field-input"
+                          <Input
+                            size="small"
                             value={it.title}
                             onChange={(e) => updateDraftItem(idx, { title: e.target.value })}
                             placeholder="事件名称（如：元旦倒计时）"
@@ -686,20 +659,14 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
                             onChange={(e) => updateDraftItem(idx, { date: e.target.value })}
                             aria-label={`第 ${idx + 1} 条目标日期`}
                           />
-                          <select
-                            className="wcd-field-input wcd-field-repeat"
+                          <Select
+                            size="small"
                             value={it.repeat || "none"}
-                            onChange={(e) =>
-                              updateDraftItem(idx, { repeat: e.target.value as CountdownRepeat })
-                            }
+                            onChange={(v) => updateDraftItem(idx, { repeat: v as CountdownRepeat })}
                             aria-label={`第 ${idx + 1} 条循环周期`}
-                          >
-                            {REPEAT_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
+                            options={REPEAT_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
+                            style={{ minWidth: 96 }}
+                          />
                         </div>
                       </div>
                     ))}
@@ -707,9 +674,7 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
                 </div>
 
                 {formError && (
-                  <div className="wcd-form-error" role="alert">
-                    {formError}
-                  </div>
+                  <Alert type="error" showIcon title={formError} style={{ marginTop: 4 }} />
                 )}
               </div>
 
@@ -746,10 +711,7 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
                   </Button>
                 </div>
               </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      </Modal>
     </>
   );
 }
