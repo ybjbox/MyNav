@@ -27,18 +27,6 @@ export default defineConfig(({ command }) => ({
     outDir: isExtBuild ? "../dist-ext" : "dist",
     emptyOutDir: true,
     sourcemap: false,
-    modulePreload: {
-      resolveDependencies: (_filename, deps) =>
-        deps.filter(
-          (d) =>
-            !d.includes("vendor-antd") &&
-            !d.includes("SettingsDrawer") &&
-            !d.includes("IconLibraryModal") &&
-            !d.includes("EditServiceModal") &&
-            !d.includes("GroupModal") &&
-            !d.includes("AntdShell"),
-        ),
-    },
     rollupOptions: {
       output: {
         manualChunks(id) {

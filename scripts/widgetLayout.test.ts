@@ -232,6 +232,6 @@ test("widgets support custom icon configuration backed by icon library", () => {
   assert.ok(storeModal.includes("onUpdateWidgetIcon") && storeModal.includes("IconLibraryModal") && storeModal.includes("...(icon ? { icon } : {})"));
   assert.ok(iconLibModal.includes("onReset") && iconLibModal.includes("selectedIcon") && iconLibModal.includes("is-selected"));
   assert.ok(monitor.includes("WidgetIcon") && monitor.includes("props.inst?.icon"));
-  assert.ok(app.includes("updateWidgetIcon") && app.includes("LazyIconLibraryModal") && app.includes("`brand:${entry.slug}`"));
+  assert.ok(app.includes("updateWidgetIcon") && app.includes("IconLibraryModal") && app.includes("`brand:${entry.slug}`"));
   assert.ok(css.includes(".wico-block") && css.includes(".wetab-icon-btn") && css.includes(".iconlib-card.is-selected"));
 });

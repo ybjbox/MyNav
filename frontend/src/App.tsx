@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useMemo, useState, useEffect } from "react";
+import React, { useCallback, useMemo, useState, useEffect } from "react";
 import {
   DndContext, DragOverlay, PointerSensor, closestCenter, useSensor, useSensors,
   type CollisionDetection, type DragEndEvent, type DragMoveEvent, type DragStartEvent,
@@ -21,16 +21,16 @@ import {
   IconCopy, IconFolder, IconImage, IconRefresh, IconSearch, IconTrash, IconWarn, IconX,
 } from "./components/icons";
 
-const LazyAntdShell = lazy(() => import("./components/AntdShell"));
-const LazyTrendModal = lazy(() => import("./components/TrendModal").then((m) => ({ default: m.TrendModal })));
-const LazyAlertsDrawer = lazy(() => import("./components/AlertsDrawer").then((m) => ({ default: m.AlertsDrawer })));
-const LazySettingsDrawer = lazy(() => import("./components/SettingsDrawer").then((m) => ({ default: m.SettingsDrawer })));
-const LazyLoginModal = lazy(() => import("./components/LoginModal").then((m) => ({ default: m.LoginModal })));
-const LazyEditServiceModal = lazy(() => import("./components/EditServiceModal").then((m) => ({ default: m.EditServiceModal })));
-const LazyGroupModal = lazy(() => import("./components/GroupModal").then((m) => ({ default: m.GroupModal })));
-const LazyDiscardAdminModal = lazy(() => import("./components/DiscardAdminModal").then((m) => ({ default: m.DiscardAdminModal })));
-const LazyAiDiagnoseModal = lazy(() => import("./components/AiDiagnoseModal").then((m) => ({ default: m.AiDiagnoseModal })));
-const LazyIconLibraryModal = lazy(() => import("./components/IconLibraryModal").then((m) => ({ default: m.IconLibraryModal })));
+import AntdShell from "./components/AntdShell";
+import { TrendModal } from "./components/TrendModal";
+import { AlertsDrawer } from "./components/AlertsDrawer";
+import { SettingsDrawer } from "./components/SettingsDrawer";
+import { LoginModal } from "./components/LoginModal";
+import { EditServiceModal } from "./components/EditServiceModal";
+import { GroupModal } from "./components/GroupModal";
+import { DiscardAdminModal } from "./components/DiscardAdminModal";
+import { AiDiagnoseModal } from "./components/AiDiagnoseModal";
+import { IconLibraryModal } from "./components/IconLibraryModal";
 import { manifestOf, widgetRegistry } from "./widgets/registry";
 import { cloneConfig, newId } from "./lib/defaultConfig";
 import { resolveSearchAction } from "./lib/navInteraction";
@@ -43,7 +43,9 @@ type StatusInfo = Omit<ServiceStatus, "name">;
 export default function App() {
   return (
     <AppStoreProvider>
-      <AppInner />
+      <AntdShell>
+        <AppInner />
+      </AntdShell>
     </AppStoreProvider>
   );
 }
@@ -762,13 +764,7 @@ function AppInner() {
           <p style={{ color: "var(--muted)", fontSize: 14, margin: "0 0 18px" }}>此站点为私人导航页，请登录后使用。</p>
           <button type="button" className="btn primary" style={{ width: "100%", justifyContent: "center" }} onClick={() => setLoginOpen(true)}>登录</button>
         </div>
-        {loginOpen && (
-          <Suspense fallback={null}>
-            <LazyAntdShell>
-              <LazyLoginModal onClose={() => setLoginOpen(false)} />
-            </LazyAntdShell>
-          </Suspense>
-        )}
+        {loginOpen && <LoginModal onClose={() => setLoginOpen(false)} />}
         <Toasts />
       </div>
     );
@@ -1123,14 +1119,11 @@ function AppInner() {
         </div>
       )}
 
-      {(settingsTab !== null || !!editing || !!groupDialog || loginOpen || !!trendDevice || alertsEverOpened || aiOpen || !!widgetIconTargetId || discardAdminOpen) && (
-        <Suspense fallback={null}>
-          <LazyAntdShell>
-            {trendDevice && <LazyTrendModal deviceId={trendDevice} onClose={() => setTrendDevice(null)} />}
-            {alertsEverOpened && <LazyAlertsDrawer open={alertsOpen} onClose={() => setAlertsOpen(false)} />}
-            {aiOpen && <LazyAiDiagnoseModal open={aiOpen} onClose={() => setAiOpen(false)} />}
-            {settingsTab !== null && (
-              <LazySettingsDrawer
+      {trendDevice && <TrendModal deviceId={trendDevice} onClose={() => setTrendDevice(null)} />}
+      {alertsEverOpened && <AlertsDrawer open={alertsOpen} onClose={() => setAlertsOpen(false)} />}
+      {aiOpen && <AiDiagnoseModal open={aiOpen} onClose={() => setAiOpen(false)} />}
+      {settingsTab !== null && (
+        <SettingsDrawer
                 open={settingsTab !== null}
                 initialTab={settingsTab ?? "appearance"}
                 widgets={cfg.widgets || []}
@@ -1147,7 +1140,7 @@ function AppInner() {
               if (!target) return null;
               const name = manifestOf(target.type)?.name || "小组件";
               return (
-                <LazyIconLibraryModal
+                <IconLibraryModal
                   title={`设置「${name}」图标`}
                   selectedIcon={target.icon}
                   onClose={() => setWidgetIconTargetId(null)}
@@ -1166,39 +1159,36 @@ function AppInner() {
                 />
               );
             })()}
-            {loginOpen && <LazyLoginModal onClose={() => setLoginOpen(false)} />}
-            {groupDialog && (
-              <LazyGroupModal
-                state={groupDialog}
-                onClose={() => setGroupDialog(null)}
-                onConfirm={confirmGroupDialog}
-              />
-            )}
-            {discardAdminOpen && (
-              <LazyDiscardAdminModal
-                open={discardAdminOpen}
-                onCancel={() => setDiscardAdminOpen(false)}
-                onConfirm={() => {
-                  setDraft(cloneConfig(config));
-                  setDiscardAdminOpen(false);
-                  toast("已放弃未保存的修改");
-                }}
-              />
-            )}
-            {editing && (draft || authed) && (
-              <LazyEditServiceModal
-                initial={editing.item}
-                groups={(draft ?? config).groups}
-                groupId={editing.groupId}
-                lockTypeAndGroup={!!editing.parentFolderId}
-                directPersist={!draft}
-                onClose={() => setEditing(null)}
-                onSave={saveService}
-                onDelete={editing.item ? () => deleteService(editing.groupId, editing.item!.id, editing.parentFolderId) : undefined}
-              />
-            )}
-          </LazyAntdShell>
-        </Suspense>
+      {loginOpen && <LoginModal onClose={() => setLoginOpen(false)} />}
+      {groupDialog && (
+        <GroupModal
+          state={groupDialog}
+          onClose={() => setGroupDialog(null)}
+          onConfirm={confirmGroupDialog}
+        />
+      )}
+      {discardAdminOpen && (
+        <DiscardAdminModal
+          open={discardAdminOpen}
+          onCancel={() => setDiscardAdminOpen(false)}
+          onConfirm={() => {
+            setDraft(cloneConfig(config));
+            setDiscardAdminOpen(false);
+            toast("已放弃未保存的修改");
+          }}
+        />
+      )}
+      {editing && (draft || authed) && (
+        <EditServiceModal
+          initial={editing.item}
+          groups={(draft ?? config).groups}
+          groupId={editing.groupId}
+          lockTypeAndGroup={!!editing.parentFolderId}
+          directPersist={!draft}
+          onClose={() => setEditing(null)}
+          onSave={saveService}
+          onDelete={editing.item ? () => deleteService(editing.groupId, editing.item!.id, editing.parentFolderId) : undefined}
+        />
       )}
       <Toasts />
     </DndContext>
