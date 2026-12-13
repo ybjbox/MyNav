@@ -800,6 +800,7 @@ export interface ResolvedAiProviderConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
+  prompt: string;
 }
 
 function stripBearerPrefix(raw: string): string {
@@ -862,25 +863,28 @@ async function readAiProviderConfig(env: Env): Promise<ResolvedAiProviderConfig>
         monitor?: {
           aiProvider?: string;
           aiCustom?: { baseUrl?: string; apiKey?: string; model?: string };
+          aiPrompt?: string;
         };
       };
       const m = parsed?.monitor;
-      const provider: AiProviderKind = m?.aiProvider === "openai-compatible" ? "openai-compatible" : "cloudflare";
+      const provider: AiProviderKind = m?.aiProvider === "cloudflare" ? "cloudflare" : "openai-compatible";
       return {
         provider,
         baseUrl: m?.aiCustom?.baseUrl?.trim() || fallbackBase,
         apiKey: m?.aiCustom?.apiKey?.trim() || fallbackKey,
         model: m?.aiCustom?.model?.trim() || "",
+        prompt: typeof m?.aiPrompt === "string" ? m.aiPrompt.trim().slice(0, 1500) : "",
       };
     }
   } catch {
     /* 忽略 KV 配置解析异常 */
   }
   return {
-    provider: "cloudflare",
+    provider: "openai-compatible",
     baseUrl: fallbackBase,
     apiKey: fallbackKey,
     model: "",
+    prompt: "",
   };
 }
 
@@ -1044,6 +1048,7 @@ export async function aiDiagnose(req: Request, env: Env): Promise<Response> {
     model?: string;
     reasoningEffort?: string;
     question?: string;
+    customPrompt?: string;
     stream?: boolean;
   };
   try {
@@ -1082,6 +1087,8 @@ export async function aiDiagnose(req: Request, env: Env): Promise<Response> {
   }
 
   const question = sanitizeLogLine(body.question || "").slice(0, 200);
+  const reqCustomPrompt = typeof body.customPrompt === "string" ? body.customPrompt.trim().slice(0, 1500) : null;
+  const effectiveCustomPrompt = reqCustomPrompt !== null ? reqCustomPrompt : providerCfg.prompt;
   const cachedCatalog = !isCustomProvider
     ? await env.KV.get<{ models: AiModelOption[] }>(KV_MODELS_KEY, "json").catch(() => null)
     : null;
@@ -1122,7 +1129,7 @@ export async function aiDiagnose(req: Request, env: Env): Promise<Response> {
           "3. **OpenClash 代理与链路分析**（分析内核状态、节点断连/超时、DNS/Fake-IP/TUN 等）\n" +
           "4. **飞牛 NAS 状态与日志分析**（结合 NAS 指标与系统日志分析磁盘、温控、服务异常；若未开启 NAS 日志采集则基于指标分析并提示可开启独立日志开关）\n" +
           "5. **具体排查与修复建议**（给出可执行的具体 LuCI、OpenClash 或 NAS 操作步骤）\n" +
-          "注意：严格依据实际日志与数据作答，不要编造不存在的报错。",
+          "注意：严格依据实际日志与数据作答，不要编造不存在的报错。" + (effectiveCustomPrompt ? `\n\n【用户自定义诊断条件与偏好（请优先遵循）】\n${effectiveCustomPrompt}` : ""),
       },
       {
         role: "user",

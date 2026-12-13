@@ -115,6 +115,9 @@ export interface NavConfig {
     aiReasoningEffort?: "low" | "medium" | "high"; // AI 思考档位，默认 "high"
     aiProvider?: "cloudflare" | "openai-compatible"; // AI 服务提供方
     aiCustom?: CustomAiConfig; // 自定义 OpenAI 兼容接口配置
+    aiPrompt?: string; // 默认 AI 诊断提示词内容（同步自默认预设）
+    aiPrompts?: { id: string; name: string; content: string }[]; // 自定义提示词预设列表（按数组顺序展示）
+    aiDefaultPromptId?: string; // 默认选中的提示词预设 ID
     staleAlert?: { // 云端失联告警（Workers Cron 检测采集器停止推送时主动通知）
       enabled: boolean;
       bark: { url: string; key: string };

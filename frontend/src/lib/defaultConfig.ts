@@ -96,7 +96,10 @@ export const defaultConfig: NavConfig = {
     thresholds: { cpu: 85, mem: 90, disk: 90, downMinutes: 3, temp: 65, conn: 30000 },
     sparkMinutes: 30,
     aiReasoningEffort: "high",
-    aiProvider: "cloudflare",
+    aiProvider: "openai-compatible",
+    aiPrompt: "",
+    aiPrompts: undefined,
+    aiDefaultPromptId: "",
     aiCustom: { baseUrl: "", apiKey: "", model: "" },
     staleAlert: {
       enabled: false,

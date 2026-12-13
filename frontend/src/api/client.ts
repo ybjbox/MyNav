@@ -261,7 +261,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   aiDiagnoseStream: async (
-    payload: { model?: string; reasoningEffort?: "low" | "medium" | "high"; question?: string },
+    payload: { model?: string; reasoningEffort?: "low" | "medium" | "high"; question?: string; customPrompt?: string },
     handlers: {
       onStage?: (stage: string, message: string, model?: string) => void;
       onReasoning?: (delta: string) => void;

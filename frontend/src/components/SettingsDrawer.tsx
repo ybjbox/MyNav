@@ -530,7 +530,7 @@ export function SettingsDrawer(props: {
 
   useEffect(() => {
     if (!props.open || !authed || tab !== "ai") return;
-    if ((draft.monitor.aiProvider || "cloudflare") === "openai-compatible") return;
+    if ((draft.monitor.aiProvider || "openai-compatible") === "openai-compatible") return;
     let cancelled = false;
     if (aiModels.length === 0) {
       api.aiModels()
@@ -1991,7 +1991,7 @@ export function SettingsDrawer(props: {
 
               {tab === "ai" && (
                 (() => {
-                  const aiProvider = draft.monitor.aiProvider === "openai-compatible" ? "openai-compatible" : "cloudflare";
+                  const aiProvider = draft.monitor.aiProvider === "cloudflare" ? "cloudflare" : "openai-compatible";
                   const customAi = draft.monitor.aiCustom || { baseUrl: "", apiKey: "", model: "" };
                   const patchCustomAi = (patch: Partial<{ baseUrl: string; apiKey: string; model: string }>) =>
                     setDraft((d) => ({
@@ -2019,7 +2019,7 @@ export function SettingsDrawer(props: {
                           <div>
                             <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)" }}>AI 服务提供方</div>
                             <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
-                              默认使用 Cloudflare 免费 Workers AI，也可切换为自定义 OpenAI 兼容接口
+                              默认优先使用自定义 OpenAI 兼容接口，也可切换为内置 Cloudflare Workers AI
                             </div>
                           </div>
                           <Button
@@ -2058,8 +2058,8 @@ export function SettingsDrawer(props: {
                               }))
                             }
                             options={[
-                              { label: "Cloudflare Workers AI", value: "cloudflare" },
                               { label: "自定义 OpenAI 兼容 API", value: "openai-compatible" },
+                              { label: "Cloudflare Workers AI", value: "cloudflare" },
                             ]}
                           />
                         </div>

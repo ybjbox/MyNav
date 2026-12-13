@@ -31,6 +31,12 @@ import {
 import type { NavConfig, Snapshot, HistoryResp } from "../types";
 
 export interface Toast { id: number; text: string; err?: boolean; leaving?: boolean }
+export interface AiDiagnoseReport {
+  text: string;
+  model: string;
+  analyzedAt: number;
+  usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number; estimatedNeurons?: number };
+}
 
 interface Store {
   ready: boolean;
@@ -63,6 +69,8 @@ interface Store {
   netSource: NetworkDetectSource;
   netDetecting: boolean;
   recheckNetwork: () => Promise<void>;
+  lastAiReport: AiDiagnoseReport | null;
+  setLastAiReport: React.Dispatch<React.SetStateAction<AiDiagnoseReport | null>>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -118,6 +126,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [demoMode, setDemoMode] = useState(false);
   const [history, setHistory] = useState<Record<string, HistoryResp>>({});
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [lastAiReport, setLastAiReport] = useState<AiDiagnoseReport | null>(null);
   const toastSeq = useRef(1);
   const [networkPref, setNetworkPrefState] = useState<NetworkPreference>(() => loadNetworkPreference());
   const [inLanHint, setInLanHint] = useState<boolean>(() => Boolean(initialBoot?.inLanHint));
@@ -574,10 +583,11 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       snapshot, demoMode, history, turnstileSiteKey, login, logout, updateAccount, saveConfig, resetConfig,
       refreshLatest, fetchHistory, toast, dismissToast, toasts,
       networkPref, setNetworkPref, effectiveNet, netSource, netDetecting, recheckNetwork,
+      lastAiReport, setLastAiReport,
     }),
     [ready, authed, username, collectorConfigured, config, configIsDefault, previewSite, admin, snapshot, demoMode, history, turnstileSiteKey,
       login, logout, updateAccount, saveConfig, resetConfig, refreshLatest, fetchHistory, toast, dismissToast, toasts,
-      networkPref, setNetworkPref, effectiveNet, netSource, netDetecting, recheckNetwork],
+      networkPref, setNetworkPref, effectiveNet, netSource, netDetecting, recheckNetwork, lastAiReport],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

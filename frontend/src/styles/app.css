@@ -4580,7 +4580,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   /* AI 诊断 1×1：精简标题 + 底部沉底一键按钮 */
   .widget-ai { padding: 14px 16px; gap: 10px; }
   .widget-ai .wai-title { font-size: 13px; }
-  .widget-ai .wai-expand,
+  .widget-ai .wai-expand { padding: 2px 7px; font-size: 11px; }
   .widget-ai .wai-hint,
   .widget-ai .wai-guest-desc { display: none; }
   .widget-ai .wai-guest-short { display: inline; font-size: 12px; color: #64748b; }
@@ -5602,7 +5602,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-ai .wai-head { min-width: 0; flex: 1; }
   .widget-ai .wai-icon { width: 20px; height: 20px; border-radius: 6px; }
   .widget-ai .wai-title { font-size: 11.5px; }
-  .widget-ai .wai-expand,
+  .widget-ai .wai-expand { padding: 2px 6px; font-size: 10.5px; }
   .widget-ai .wai-metrics,
   .widget-ai .wai-hint,
   .widget-ai .wai-report,

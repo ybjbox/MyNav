@@ -268,10 +268,10 @@ test("computeDirtyTabs detects changes to aiProvider and aiCustom", () => {
   const next = structuredClone(defaultConfig);
   assert.equal(computeDirtyTabs(next, base).has("ai"), false);
 
-  next.monitor.aiProvider = "openai-compatible";
+  next.monitor.aiProvider = "cloudflare";
   assert.equal(computeDirtyTabs(next, base).has("ai"), true);
 
-  next.monitor.aiProvider = "cloudflare";
+  next.monitor.aiProvider = "openai-compatible";
   next.monitor.aiCustom = { baseUrl: "https://api.deepseek.com/v1", apiKey: "sk-1", model: "deepseek-chat" };
   assert.equal(computeDirtyTabs(next, base).has("ai"), true);
 });

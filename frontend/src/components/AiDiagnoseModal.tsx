@@ -3,12 +3,40 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Input, Segmented, Select } from "antd";
 import { api } from "../api/client";
 import { AI_FALLBACK_MODELS, formatAiModelOption, resolveActiveModelId, type AiModelInfo, type AiUsageInfo } from "../lib/aiModels";
+import { cloneConfig } from "../lib/defaultConfig";
 import { useStore } from "../state/store";
+import { AiMarkdown } from "./AiMarkdown";
 import { IconSparkles, IconX } from "./icons";
 
+export interface AiPromptPreset {
+  id: string;
+  name: string;
+  content: string;
+}
+
+const DEFAULT_AI_PROMPTS: AiPromptPreset[] = [
+  { id: "preset-net", name: "排查断网/丢包", content: "重点排查近期路由器是否有断网、丢包、WAN 重连或 DNS 解析异常，忽略常规例行日志。" },
+  { id: "preset-clash", name: "分析 OpenClash 节点", content: "重点分析 OpenClash 日志，检查节点频繁切换、高延迟超时、Fake-IP 或规则报错并给出优化建议。" },
+  { id: "preset-nas", name: "检查 NAS 状态", content: "重点检查飞牛 NAS 日志与监控指标，关注磁盘占用、温度、内存压力和服务异常告警。" },
+  { id: "preset-health", name: "综合健康体检", content: "结合近 24 小时所有日志与监控数据，按严重程度排序给出整体健康评估与精简优化建议。" },
+];
+
+function resolveInitialPresets(monitor?: { aiPrompts?: AiPromptPreset[]; aiPrompt?: string }): AiPromptPreset[] {
+  if (Array.isArray(monitor?.aiPrompts)) {
+    return monitor.aiPrompts
+      .filter((x) => x && typeof x.id === "string" && typeof x.name === "string" && typeof x.content === "string")
+      .map((x) => ({ id: x.id, name: x.name, content: x.content }));
+  }
+  const legacy = (monitor?.aiPrompt || "").trim();
+  if (legacy) {
+    return [{ id: "preset-custom-1", name: "自定义条件", content: legacy }, ...DEFAULT_AI_PROMPTS];
+  }
+  return DEFAULT_AI_PROMPTS.map((x) => ({ ...x }));
+}
+
 export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
-  const { config, toast } = useStore();
-  const isCustomProvider = config.monitor?.aiProvider === "openai-compatible";
+  const { config, saveConfig, toast, lastAiReport: report, setLastAiReport: setReport } = useStore();
+  const isCustomProvider = config.monitor?.aiProvider !== "cloudflare";
   const configuredCustomModel = (config.monitor?.aiCustom?.model || "").trim();
   const [models, setModels] = useState<AiModelInfo[]>(AI_FALLBACK_MODELS);
   const [customModels, setCustomModels] = useState<{ id: string; name: string }[]>([]);
@@ -19,6 +47,14 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
   const [usage, setUsage] = useState<AiUsageInfo | null>(null);
   const [usageBusy, setUsageBusy] = useState(false);
   const [question, setQuestion] = useState("");
+  const [presets, setPresets] = useState<AiPromptPreset[]>(() => resolveInitialPresets(config.monitor));
+  const [defaultPresetId, setDefaultPresetId] = useState<string>(() => (config.monitor?.aiDefaultPromptId || "").trim());
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(() => (config.monitor?.aiDefaultPromptId || "").trim());
+  const [promptMgrOpen, setPromptMgrOpen] = useState(false);
+  const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editContent, setEditContent] = useState("");
+  const [promptSaving, setPromptSaving] = useState(false);
   const [meta, setMeta] = useState<{
     available: boolean;
     aiBound: boolean;
@@ -46,12 +82,7 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
   const [reasoningChars, setReasoningChars] = useState(0);
   const [elapsedSec, setElapsedSec] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
-  const [report, setReport] = useState<{
-    text: string;
-    model: string;
-    analyzedAt: number;
-    usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number; estimatedNeurons?: number };
-  } | null>(null);
+
 
   const onCloseRef = useRef(props.onClose);
   onCloseRef.current = props.onClose;
@@ -69,6 +100,11 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
     if (!props.open) return;
     setModel(isCustomProvider ? configuredCustomModel : resolveActiveModelId(config.monitor?.aiModel));
     setEffort(config.monitor?.aiReasoningEffort || "high");
+    const nextList = resolveInitialPresets(config.monitor);
+    const nextDefId = (config.monitor?.aiDefaultPromptId || "").trim();
+    setPresets(nextList);
+    setDefaultPresetId(nextDefId);
+    setSelectedPresetId((prev) => (prev && nextList.some((p) => p.id === prev) ? prev : nextDefId));
     // 打开弹窗只拉轻量统计元信息；原始日志文本仅在点击「查看上报日志」时按需加载
     api.aiLogs(false)
       .then((res) => setMeta({ available: res.available, aiBound: res.aiBound, meta: res.meta }))
@@ -97,7 +133,7 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
         .then(setUsage)
         .catch(() => setUsage(null));
     }
-  }, [props.open, isCustomProvider, configuredCustomModel, config.monitor?.aiModel, config.monitor?.aiReasoningEffort]);
+  }, [props.open, isCustomProvider, configuredCustomModel, config.monitor?.aiModel, config.monitor?.aiReasoningEffort, config.monitor?.aiPrompt, config.monitor?.aiPrompts, config.monitor?.aiDefaultPromptId]);
 
   useEffect(() => {
     if (!busy) return;
@@ -196,6 +232,7 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
     setStageMsg("正在连接分析接口…");
     setReasoningChars(0);
     let activeModel = model;
+    let gotDelta = false;
     setReport({ text: "", model: activeModel, analyzedAt: Date.now() });
     try {
       await api.aiDiagnoseStream(
@@ -203,6 +240,7 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
           model,
           reasoningEffort: effort,
           question: question.trim() || undefined,
+          customPrompt: (presets.find((p) => p.id === selectedPresetId)?.content || "").trim(),
         },
         {
           onStage: (_stage, message, m) => {
@@ -211,10 +249,11 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
           },
           onReasoning: (delta) => {
             setReasoningChars((n) => n + delta.length);
-            setStageMsg("AI 正在深度思考并推理日志线索…");
+            setStageMsg("AI 正在推理日志线索…");
           },
           onDelta: (chunk) => {
-            setStageMsg("正在实时生成诊断报告…");
+            gotDelta = true;
+            setStageMsg("正在生成诊断报告…");
             setReport((prev) => ({
               text: (prev?.text || "") + chunk,
               model: activeModel,
@@ -234,7 +273,9 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
         },
         ac.signal,
       );
+      if (!gotDelta) setReport(null);
     } catch (e) {
+      if (!gotDelta) setReport(null);
       if ((e as Error).name !== "AbortError") {
         toast((e as Error).message, true);
       }
@@ -243,6 +284,92 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
       setBusy(false);
     }
   };
+
+  const persistPresets = async (nextList: AiPromptPreset[], nextDefId: string, silentMsg?: string) => {
+    setPromptSaving(true);
+    try {
+      const cleaned = nextList.map((p) => ({
+        id: p.id,
+        name: p.name.trim().slice(0, 24),
+        content: p.content.trim().slice(0, 1500),
+      })).filter((p) => p.name && p.content);
+      const validDefId = cleaned.some((p) => p.id === nextDefId) ? nextDefId : "";
+      const defContent = cleaned.find((p) => p.id === validDefId)?.content || "";
+      const next = cloneConfig(config);
+      next.monitor = {
+        ...next.monitor,
+        aiPrompts: cleaned,
+        aiDefaultPromptId: validDefId,
+        aiPrompt: defContent,
+      };
+      await saveConfig(next);
+      setPresets(cleaned);
+      setDefaultPresetId(validDefId);
+      if (selectedPresetId && !cleaned.some((p) => p.id === selectedPresetId)) {
+        setSelectedPresetId(validDefId);
+      }
+      if (silentMsg) toast(silentMsg);
+    } catch (e) {
+      toast(`保存失败：${(e as Error).message}`, true);
+    } finally {
+      setPromptSaving(false);
+    }
+  };
+
+  const startCreatePreset = () => {
+    setEditingPresetId("__new__");
+    setEditName("");
+    setEditContent("");
+  };
+
+  const startEditPreset = (p: AiPromptPreset) => {
+    setEditingPresetId(p.id);
+    setEditName(p.name);
+    setEditContent(p.content);
+  };
+
+  const commitPresetEdit = async () => {
+    const name = editName.trim().slice(0, 24);
+    const content = editContent.trim().slice(0, 1500);
+    if (!name) { toast("请填写提示词标签名称", true); return; }
+    if (!content) { toast("请填写提示词内容", true); return; }
+    if (editingPresetId === "__new__") {
+      const id = `preset-${Date.now().toString(36)}`;
+      const nextList = [...presets, { id, name, content }];
+      await persistPresets(nextList, defaultPresetId);
+      setSelectedPresetId(id);
+    } else if (editingPresetId) {
+      const nextList = presets.map((p) => (p.id === editingPresetId ? { ...p, name, content } : p));
+      await persistPresets(nextList, defaultPresetId);
+    }
+    setEditingPresetId(null);
+    setEditName("");
+    setEditContent("");
+  };
+
+  const movePreset = async (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= presets.length) return;
+    const nextList = [...presets];
+    const [item] = nextList.splice(idx, 1);
+    nextList.splice(target, 0, item);
+    await persistPresets(nextList, defaultPresetId);
+  };
+
+  const deletePreset = async (id: string) => {
+    const nextList = presets.filter((p) => p.id !== id);
+    const nextDef = defaultPresetId === id ? "" : defaultPresetId;
+    if (editingPresetId === id) setEditingPresetId(null);
+    await persistPresets(nextList, nextDef);
+  };
+
+  const toggleDefaultPreset = async (id: string) => {
+    const nextDef = defaultPresetId === id ? "" : id;
+    await persistPresets(presets, nextDef);
+    if (nextDef) setSelectedPresetId(nextDef);
+  };
+
+  const selectedPreset = presets.find((p) => p.id === selectedPresetId) || null;
 
   const copyReport = async () => {
     if (!report) return;
@@ -275,7 +402,7 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
         <div className="modal-head">
           <span className="brand" style={{ gap: 8 }}>
             <span className="mark"><IconSparkles size={15} /></span>
-            AI 日志诊断（OpenWrt / OpenClash / NAS）
+            AI 日志诊断
           </span>
           <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}>
             <IconX size={15} />
@@ -284,23 +411,39 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
 
         <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto", paddingRight: 2 }}>
           <div className="ai-toolbar-row">
-            <span className="ai-toolbar-title">
-              自动读取采集器上报日志
-              {isCustomProvider && (
-                <span
-                  style={{
-                    marginLeft: 8,
-                    fontSize: 11,
-                    fontWeight: 500,
-                    padding: "1px 7px",
-                    borderRadius: 999,
-                    background: "rgba(50, 97, 227, 0.12)",
-                    color: "#3261e3",
-                  }}
-                >
-                  自定义 API
-                </span>
-              )}
+            <span className="ai-toolbar-title" style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <span>当前引擎</span>
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 500,
+                  padding: "1px 7px",
+                  borderRadius: 999,
+                  background: "rgba(50, 97, 227, 0.12)",
+                  color: "#3261e3",
+                }}
+              >
+                {isCustomProvider ? "自定义 API" : "Workers AI"}
+              </span>
+              <Button
+                size="small"
+                type="link"
+                style={{ paddingInline: 4, height: "auto", fontSize: 12 }}
+                onClick={() => window.dispatchEvent(new CustomEvent("nav:open-settings", { detail: { tab: "ai" } }))}
+              >
+                配置
+              </Button>
+              <Button
+                size="small"
+                type={promptMgrOpen ? "primary" : "default"}
+                style={{ fontSize: 11.5, height: 22, paddingInline: 8 }}
+                onClick={() => {
+                  setPromptMgrOpen((v) => !v);
+                  setEditingPresetId(null);
+                }}
+              >
+                {promptMgrOpen ? "收起提示词管理" : "管理提示词"}
+              </Button>
             </span>
             <div className="ai-toolbar-controls">
               {isCustomProvider ? (
@@ -366,16 +509,16 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
                 gap: 10,
                 padding: "8px 12px",
                 borderRadius: 10,
-                background: "rgba(15, 23, 42, 0.03)",
-                border: "1px solid rgba(15, 23, 42, 0.06)",
+                background: "var(--panel-soft, rgba(127, 127, 127, 0.08))",
+                border: "1px solid var(--panel-border, rgba(127, 127, 127, 0.16))",
                 fontSize: 12,
-                color: "#475569",
+                color: "var(--panel-muted)",
                 flexWrap: "wrap",
               }}
             >
               <span>
-                今日已用 <strong style={{ color: "var(--panel-fg)" }}>{usage.todayNeurons}</strong> / {usage.dailyFreeLimit || 10000} Neurons
-                （{Math.min(100, Math.round((usage.todayNeurons / (usage.dailyFreeLimit || 10000)) * 1000) / 10)}% · {usage.requests || 0} 次请求 · UTC {usage.dateUtc}）
+                今日免费额度已用 <strong style={{ color: "var(--panel-fg)" }}>{usage.todayNeurons}</strong> / {usage.dailyFreeLimit || 10000}
+                （{Math.min(100, Math.round((usage.todayNeurons / (usage.dailyFreeLimit || 10000)) * 1000) / 10)}% · {usage.requests || 0} 次请求）
               </span>
               <Button size="small" loading={usageBusy} onClick={() => void refreshUsage()}>
                 刷新额度
@@ -383,29 +526,24 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
             </div>
           )}
 
-          <div style={{ padding: "12px 14px", borderRadius: 12, background: "#f8fafc", border: "1px solid rgba(15, 23, 42, 0.08)", fontSize: 12.5, color: "#475569" }}>
+          <div style={{ padding: "12px 14px", borderRadius: 12, background: "var(--panel-soft, rgba(127, 127, 127, 0.08))", border: "1px solid var(--panel-border, rgba(127, 127, 127, 0.16))", fontSize: 12.5, color: "var(--panel-muted)" }}>
             {hasAutoLogs && meta?.meta ? (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
                   <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                     <div style={{ fontWeight: 600, color: "var(--panel-fg)" }}>
-                      已就绪（云端留存 {meta.meta.retentionDays || 7} 天 · AI 默认分析近 24h）：
-                      {meta.meta.oldest_at ? `${new Date(meta.meta.oldest_at).toLocaleString()} → ` : ""}
-                      {new Date(meta.meta.updated_at).toLocaleString()}（来源：{meta.meta.source}）
+                      日志已就绪 · 更新于 {new Date(meta.meta.updated_at).toLocaleTimeString()}（留存 {meta.meta.retentionDays || 7} 天，默认分析近 24h）
                     </div>
                     <div>
                       近 24h：OpenWrt {meta.meta.counts.openwrt} 行 · OpenClash {meta.meta.counts.openclash} 行 · NAS {meta.meta.counts.nas} 行
-                      {meta.meta.counts7d
-                        ? `（7 天累计：${meta.meta.counts7d.openwrt} / ${meta.meta.counts7d.openclash} / ${meta.meta.counts7d.nas}）`
-                        : ""}
                     </div>
                   </div>
                   <Button size="small" onClick={toggleLogsViewer}>
-                    {logsOpen ? "收起上报日志" : "查看上报日志"}
+                    {logsOpen ? "收起日志" : "查看日志"}
                   </Button>
                 </div>
                 {logsOpen && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 6, borderTop: "1px dashed rgba(15, 23, 42, 0.1)" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 6, borderTop: "1px dashed var(--panel-border, rgba(127, 127, 127, 0.2))" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
                       <Segmented
                         size="small"
@@ -486,6 +624,217 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
             )}
           </div>
 
+          {promptMgrOpen && (
+            <div
+              style={{
+                padding: "12px 14px",
+                borderRadius: 12,
+                background: "var(--panel-soft, rgba(127, 127, 127, 0.08))",
+                border: "1px solid var(--panel-border, rgba(127, 127, 127, 0.16))",
+                display: "flex",
+                flexDirection: "column",
+                gap: 10,
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: "var(--panel-fg)" }}>自定义诊断提示词</div>
+                  <div style={{ fontSize: 11.5, color: "var(--panel-muted)" }}>
+                    可自定义标签名称、调整排序或设为默认（默认项同步生效于桌面小组件一键诊断）
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <Button
+                    size="small"
+                    disabled={promptSaving}
+                    onClick={() => void persistPresets(DEFAULT_AI_PROMPTS.map((x) => ({ ...x })), "")}
+                  >
+                    恢复预设
+                  </Button>
+                  <Button size="small" type="primary" disabled={promptSaving} onClick={startCreatePreset}>
+                    + 新增提示词
+                  </Button>
+                </div>
+              </div>
+
+              {editingPresetId && (
+                <div
+                  style={{
+                    padding: "10px 12px",
+                    borderRadius: 10,
+                    background: "var(--panel-bg, rgba(127, 127, 127, 0.06))",
+                    border: "1px solid var(--panel-border, rgba(127, 127, 127, 0.2))",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                  }}
+                >
+                  <Input
+                    size="small"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    maxLength={24}
+                    placeholder="标签名称（如：排查断网/丢包、OpenClash 专项）"
+                    aria-label="提示词标签名称"
+                  />
+                  <Input.TextArea
+                    value={editContent}
+                    onChange={(e) => setEditContent(e.target.value)}
+                    autoSize={{ minRows: 3, maxRows: 5 }}
+                    maxLength={1500}
+                    showCount
+                    placeholder="输入预设诊断条件，例如：忽略常规例行日志；重点关注 OpenClash 延迟 >200ms 与 NAS 磁盘占用…"
+                  />
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 6 }}>
+                    <Button size="small" disabled={promptSaving} onClick={() => setEditingPresetId(null)}>
+                      取消
+                    </Button>
+                    <Button size="small" type="primary" loading={promptSaving} onClick={() => void commitPresetEdit()}>
+                      保存
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {presets.length > 0 ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 220, overflowY: "auto" }}>
+                  {presets.map((p, idx) => {
+                    const isDef = defaultPresetId === p.id;
+                    return (
+                      <div
+                        key={p.id}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          padding: "7px 10px",
+                          borderRadius: 10,
+                          background: "var(--panel-bg, rgba(127, 127, 127, 0.06))",
+                          border: "1px solid var(--panel-border, rgba(127, 127, 127, 0.14))",
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, color: "var(--panel-fg)" }}>
+                            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span>
+                            {isDef && (
+                              <span
+                                style={{
+                                  fontSize: 10.5,
+                                  fontWeight: 500,
+                                  padding: "0 6px",
+                                  borderRadius: 999,
+                                  background: "rgba(50, 97, 227, 0.14)",
+                                  color: "#3261e3",
+                                  flexShrink: 0,
+                                }}
+                              >
+                                默认
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 11.5,
+                              color: "var(--panel-muted)",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                              marginTop: 2,
+                            }}
+                          >
+                            {p.content}
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+                          <Button
+                            size="small"
+                            disabled={promptSaving || idx === 0}
+                            title="上移"
+                            aria-label={`上移 ${p.name}`}
+                            onClick={() => void movePreset(idx, -1)}
+                            style={{ paddingInline: 6 }}
+                          >
+                            ↑
+                          </Button>
+                          <Button
+                            size="small"
+                            disabled={promptSaving || idx === presets.length - 1}
+                            title="下移"
+                            aria-label={`下移 ${p.name}`}
+                            onClick={() => void movePreset(idx, 1)}
+                            style={{ paddingInline: 6 }}
+                          >
+                            ↓
+                          </Button>
+                          <Button
+                            size="small"
+                            type={isDef ? "primary" : "default"}
+                            ghost={isDef}
+                            disabled={promptSaving}
+                            onClick={() => void toggleDefaultPreset(p.id)}
+                          >
+                            {isDef ? "已默认" : "设为默认"}
+                          </Button>
+                          <Button size="small" disabled={promptSaving} onClick={() => startEditPreset(p)}>
+                            编辑
+                          </Button>
+                          <Button size="small" danger disabled={promptSaving} onClick={() => void deletePreset(p.id)}>
+                            删除
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div style={{ fontSize: 12, color: "var(--panel-muted)", padding: "4px 2px" }}>
+                  暂无自定义提示词，点击右上角「+ 新增提示词」添加。
+                </div>
+              )}
+            </div>
+          )}
+
+          {presets.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                {presets.map((p) => {
+                  const active = selectedPresetId === p.id;
+                  const isDef = defaultPresetId === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      disabled={busy}
+                      title={p.content}
+                      onClick={() => setSelectedPresetId(active ? "" : p.id)}
+                      style={{
+                        padding: "3px 10px",
+                        borderRadius: 999,
+                        fontSize: 12,
+                        cursor: busy ? "not-allowed" : "pointer",
+                        border: active
+                          ? "1px solid var(--accent, #3261e3)"
+                          : "1px solid var(--panel-border, rgba(127, 127, 127, 0.22))",
+                        background: active ? "rgba(50, 97, 227, 0.14)" : "var(--panel-soft, rgba(127, 127, 127, 0.08))",
+                        color: active ? "var(--accent, #3261e3)" : "var(--panel-muted)",
+                        fontWeight: active ? 600 : 400,
+                        transition: "all 0.15s ease",
+                      }}
+                    >
+                      {p.name}{isDef ? " · 默认" : ""}
+                    </button>
+                  );
+                })}
+              </div>
+              {selectedPreset && (
+                <div style={{ fontSize: 11.5, color: "var(--panel-muted)", lineHeight: 1.45 }}>
+                  当前诊断条件（{selectedPreset.name}）：{selectedPreset.content}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="ai-ask-row">
             <Input
               className="ai-ask-input"
@@ -496,7 +845,7 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
             />
             <div className="ai-ask-actions">
               <Button type="primary" loading={busy} onClick={() => void run()}>
-                {busy ? `分析中 ${elapsedSec.toFixed(1)}s` : "开始诊断"}
+                {busy ? `分析中 ${elapsedSec.toFixed(1)}s` : report?.text ? "重新诊断" : "开始诊断"}
               </Button>
               {busy && (
                 <Button onClick={stopRun}>停止</Button>
@@ -513,10 +862,10 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
                 gap: 10,
                 padding: "9px 12px",
                 borderRadius: 10,
-                background: "rgba(16, 185, 129, 0.08)",
-                border: "1px solid rgba(16, 185, 129, 0.22)",
+                background: "rgba(16, 185, 129, 0.1)",
+                border: "1px solid rgba(16, 185, 129, 0.24)",
                 fontSize: 12.5,
-                color: "#065f46",
+                color: "var(--panel-fg)",
                 flexWrap: "wrap",
               }}
             >
@@ -528,19 +877,19 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
             </div>
           )}
 
-          {report && (report.text || !busy) && (
-            <div style={{ padding: "14px 16px", borderRadius: 14, background: "#f8fafc", border: "1px solid rgba(15, 23, 42, 0.08)" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8, fontSize: 11.5, color: "#64748b", flexWrap: "wrap", gap: 6 }}>
+          {report && report.text.trim().length > 0 && (
+            <div style={{ padding: "14px 16px", borderRadius: 14, background: "var(--panel-soft, rgba(127, 127, 127, 0.08))", border: "1px solid var(--panel-border, rgba(127, 127, 127, 0.16))" }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8, fontSize: 11.5, color: "var(--panel-muted)", flexWrap: "wrap", gap: 6 }}>
                 <span>
-                  模型：{report.model} · {busy ? "流式输出中…" : new Date(report.analyzedAt).toLocaleTimeString()}
+                  模型：{report.model || "默认模型"} · {busy ? "生成中…" : new Date(report.analyzedAt).toLocaleTimeString()}
                   {report.usage?.totalTokens ? ` · ${report.usage.promptTokens ?? 0}入/${report.usage.completionTokens ?? 0}出 tokens` : ""}
-                  {typeof report.usage?.estimatedNeurons === "number" ? ` · 约 ${report.usage.estimatedNeurons} Neurons` : ""}
                 </span>
-                {report.text && <Button size="small" onClick={() => void copyReport()}>复制报告</Button>}
+                <div style={{ display: "flex", gap: 6 }}>
+                  <Button size="small" onClick={() => void copyReport()}>复制报告</Button>
+                  {!busy && <Button size="small" onClick={() => setReport(null)}>清空</Button>}
+                </div>
               </div>
-              <div style={{ whiteSpace: "pre-wrap", fontSize: 13, lineHeight: 1.68, color: "var(--panel-fg)" }}>
-                {report.text}
-              </div>
+              <AiMarkdown content={report.text} />
             </div>
           )}
         </div>

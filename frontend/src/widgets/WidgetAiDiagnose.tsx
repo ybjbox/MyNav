@@ -8,7 +8,7 @@ import type { WidgetProps } from "./registry";
 
 export function WidgetAiDiagnose(props: WidgetProps) {
   const hasCustomIcon = useWidgetIconResolved(props.inst?.icon);
-  const { authed, config, snapshot, toast } = useStore();
+  const { authed, config, snapshot, toast, lastAiReport, setLastAiReport } = useStore();
   const [logMeta, setLogMeta] = useState<{
     available: boolean;
     meta: { updated_at: number; source: string; counts: { openwrt: number; openclash: number; nas: number } } | null;
@@ -16,7 +16,7 @@ export function WidgetAiDiagnose(props: WidgetProps) {
   const [busy, setBusy] = useState(false);
   const [stageHint, setStageHint] = useState("");
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [report, setReport] = useState<string | null>(null);
+  const report = lastAiReport?.text ?? null;
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -63,29 +63,48 @@ export function WidgetAiDiagnose(props: WidgetProps) {
     abortRef.current = ac;
     setBusy(true);
     setStageHint("连接 AI 中…");
-    setReport("");
+    let activeModel =
+      config.monitor?.aiProvider !== "cloudflare"
+        ? (config.monitor?.aiCustom?.model || "")
+        : (config.monitor?.aiModel || "");
+    setLastAiReport({ text: "", model: activeModel, analyzedAt: Date.now() });
+    let gotDelta = false;
     try {
       await api.aiDiagnoseStream(
         {
-          model:
-            config.monitor?.aiProvider === "openai-compatible"
-              ? config.monitor?.aiCustom?.model
-              : config.monitor?.aiModel,
+          model: activeModel || undefined,
           reasoningEffort: config.monitor?.aiReasoningEffort || "high",
+          customPrompt: config.monitor?.aiPrompt?.trim() || undefined,
         },
         {
-          onStage: (_st, message) => {
+          onStage: (_st, message, m) => {
+            if (m) activeModel = m;
             if (message) setStageHint(message);
           },
           onReasoning: () => setStageHint("AI 正在推理中…"),
           onDelta: (chunk) => {
+            gotDelta = true;
             setStageHint("生成中…");
-            setReport((prev) => (prev || "") + chunk);
+            setLastAiReport((prev) => ({
+              text: (prev?.text || "") + chunk,
+              model: activeModel || prev?.model || "",
+              analyzedAt: Date.now(),
+              usage: prev?.usage,
+            }));
+          },
+          onDone: (info) => {
+            setLastAiReport((prev) =>
+              prev && prev.text
+                ? { ...prev, model: info.model || activeModel || prev.model, analyzedAt: info.analyzedAt, usage: info.usage }
+                : prev,
+            );
           },
         },
         ac.signal,
       );
+      if (!gotDelta) setLastAiReport(null);
     } catch (e) {
+      if (!gotDelta) setLastAiReport(null);
       if ((e as Error).name !== "AbortError") {
         toast((e as Error).message, true);
       }
@@ -111,8 +130,15 @@ export function WidgetAiDiagnose(props: WidgetProps) {
           <span className="wai-title">AI 日志诊断</span>
         </span>
         {authed && (
-          <button type="button" className="wai-expand" onClick={openModal}>
-            详情
+          <button
+            type="button"
+            className="wai-expand"
+            title="打开完整 AI 诊断面板"
+            aria-label="打开 AI 诊断面板"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={openModal}
+          >
+            面板
           </button>
         )}
       </div>
@@ -166,7 +192,7 @@ export function WidgetAiDiagnose(props: WidgetProps) {
             <div className="wai-hint">
               {logMeta?.meta
                 ? `近 24h 日志已同步（更新 ${new Date(logMeta.meta.updated_at).toLocaleTimeString()}），点击下方自动排错`
-                : "可直接结合设备监控快照分析，或点「详情」查看上报日志"}
+                : "可直接结合设备监控快照分析，或点右上角「面板」查看日志并提问"}
             </div>
           )}
 
