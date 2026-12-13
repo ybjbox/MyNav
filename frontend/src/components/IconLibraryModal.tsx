@@ -1,6 +1,6 @@
 /* 自维护图标库管理面板：直接连接云端 D1 数据库，支持查看名称/分类/来源、增删改、上传裁剪与迁移旧版自定义图标 */
 import { useEffect, useRef, useState } from "react";
-import { Button, ColorPicker, Input, Popconfirm, Segmented, Select, Spin } from "antd";
+import { Button, ColorPicker, Empty, Input, Modal, Popconfirm, Segmented, Select, Spin } from "antd";
 import { IconX, IconPlus, IconEdit, IconTrash, IconRefresh, IconUpload, IconCheck, IconSearch, DynIcon, iconKeys } from "./icons";
 import { IconBlock } from "./IconBlock";
 import { IconCropModal } from "./IconCropModal";
@@ -82,29 +82,18 @@ export function IconLibraryModal(props: {
     }
   }, [editing?.id, isNew]);
 
-  const onCloseRef = useRef(props.onClose);
-  onCloseRef.current = props.onClose;
-
   useEffect(() => {
+    if (!editing || cropSrc) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      if (cropSrc) {
-        e.preventDefault();
-        e.stopPropagation();
-        setCropSrc(null);
-      } else if (editing) {
+      if (e.key === "Escape" && !e.defaultPrevented) {
         e.preventDefault();
         e.stopPropagation();
         setEditing(null);
-      } else if (!props.embedded) {
-        e.preventDefault();
-        e.stopPropagation();
-        onCloseRef.current();
       }
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [props.embedded, editing, cropSrc]);
+  }, [editing, cropSrc]);
 
   const openNew = () => {
     setIsNew(true);
@@ -540,8 +529,8 @@ export function IconLibraryModal(props: {
             );
           })}
           {!loading && filtered.length === 0 && (
-            <div className="empty" style={{ gridColumn: "1 / -1", padding: "28px 0" }}>
-              未找到匹配的图标
+            <div style={{ gridColumn: "1 / -1", padding: "20px 0" }}>
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未找到匹配的图标" />
             </div>
           )}
         </div>
@@ -568,22 +557,18 @@ export function IconLibraryModal(props: {
   if (props.embedded) return body;
 
   return (
-    <div
-      className={`overlay${props.onPick ? " overlay-sub" : ""} show`}
-      role="dialog"
-      aria-modal="true"
-      aria-label="图标库管理"
-      onClick={(e) => { if (e.target === e.currentTarget) props.onClose(); }}
+    <Modal
+      open
+      centered
+      width="min(760px, 94vw)"
+      zIndex={props.onPick ? 1150 : 1050}
+      keyboard={!cropSrc && !editing}
+      footer={null}
+      title={`${props.title || "图标库管理"}（${entries.length}）`}
+      onCancel={props.onClose}
+      styles={{ body: { maxHeight: "76vh", display: "flex", flexDirection: "column", overflow: "hidden" } }}
     >
-      <div className="modal" style={{ maxWidth: 760, width: "94vw", maxHeight: "88vh", display: "flex", flexDirection: "column" }}>
-        <div className="modal-head">
-          <span className="t">{props.title || "图标库管理"}（{entries.length}）</span>
-          <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}>
-            <IconX size={15} />
-          </button>
-        </div>
-        {body}
-      </div>
-    </div>
+      {body}
+    </Modal>
   );
 }

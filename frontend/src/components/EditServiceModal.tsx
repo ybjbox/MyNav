@@ -1,6 +1,6 @@
 /* WeTab 风格图标编辑抽屉：左侧 400px 磨砂滑出面板，支持「在线图标 / 纯色图标 / 本地上传」+ 裁剪换底 + MyNav 探活/分组/文件夹折叠设置 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Input, InputNumber, Popconfirm, Segmented, Select, Switch } from "antd";
+import { Alert, Button, Input, InputNumber, Popconfirm, Segmented, Select, Switch } from "antd";
 import {
   DynIcon,
   IconCheck,
@@ -645,9 +645,7 @@ export function EditServiceModal(props: {
         {/* 主体滚动区 */}
         <div className="wetab-drawer-body">
           {err && (
-            <div className="formerr" role="alert" style={{ marginBottom: 12 }}>
-              {err}
-            </div>
+            <Alert type="error" showIcon title={err} style={{ marginBottom: 12 }} />
           )}
 
           {/* WeTab 核心输入区：外网地址 + 内网地址（可选） + 名称 */}
@@ -821,27 +819,19 @@ export function EditServiceModal(props: {
             </div>
           ) : (
             <>
-              {/* WeTab 三段式图标模式切换：在线图标 / 纯色图标 / 本地上传 */}
-              <div className="wetab-tabs" role="tablist" aria-label="图标来源模式">
-                {(
-                  [
-                    { key: "online", label: "在线图标" },
-                    { key: "solid", label: "纯色图标" },
-                    { key: "upload", label: "本地上传" },
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === t.key}
-                    className={`wetab-tab-btn${activeTab === t.key ? " active" : ""}`}
-                    onClick={() => handleTabSwitch(t.key)}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
+              {/* 三段式图标模式切换：在线图标 / 纯色图标 / 本地上传 */}
+              <Segmented
+                block
+                aria-label="图标来源模式"
+                value={activeTab}
+                onChange={(v) => handleTabSwitch(v as "online" | "solid" | "upload")}
+                options={[
+                  { label: "在线图标", value: "online" },
+                  { label: "纯色图标", value: "solid" },
+                  { label: "本地上传", value: "upload" },
+                ]}
+                style={{ marginBottom: 12 }}
+              />
 
               {/* ====== Tab 1: 在线图标 ====== */}
               {activeTab === "online" && (

@@ -1,7 +1,7 @@
 /* WeTab 风格图标裁剪器：支持拖拽定位、缩小留白/放大、左右 90° 旋转、20 色底色填充 → 输出 128×128 PNG dataURL */
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "antd";
-import { IconRefresh, IconX } from "./icons";
+import { Alert, Button, Modal } from "antd";
+import { IconRefresh } from "./icons";
 import { WETAB_CROP_BG_PALETTE, normalizeHexColor } from "../lib/iconStyle";
 
 const OUT = 128; // 高清输出尺寸
@@ -31,9 +31,6 @@ export function IconCropModal(props: {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
 
-  const onCloseRef = useRef(props.onClose);
-  onCloseRef.current = props.onClose;
-
   useEffect(() => {
     setReady(false);
     setError("");
@@ -59,18 +56,6 @@ export function IconCropModal(props: {
       img.onerror = null;
     };
   }, [props.src]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        onCloseRef.current();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
-  }, []);
 
   const renderToCanvas = useCallback(
     (target: HTMLCanvasElement, size: number) => {
@@ -161,32 +146,17 @@ export function IconCropModal(props: {
     !WETAB_CROP_BG_PALETTE.includes(normalizeHexColor(bgColor));
 
   return (
-    <div
-      className="overlay overlay-sub show"
-      role="dialog"
-      aria-modal="true"
-      aria-label="图标裁剪"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose();
-      }}
+    <Modal
+      open
+      centered
+      width={360}
+      zIndex={1250}
+      footer={null}
+      title="图标裁剪"
+      onCancel={props.onClose}
     >
-      <div className="modal wetab-crop-modal">
-        <div className="wetab-crop-head">
-          <span className="wetab-crop-title">图标裁剪</span>
-          <button
-            type="button"
-            className="wetab-crop-close"
-            aria-label="关闭裁剪弹窗"
-            onClick={props.onClose}
-          >
-            <IconX size={15} />
-          </button>
-        </div>
-
         {error ? (
-          <div className="formerr" role="alert" style={{ marginTop: 12 }}>
-            {error}
-          </div>
+          <Alert type="error" showIcon title={error} style={{ marginTop: 8 }} />
         ) : (
           <>
             <div
@@ -340,7 +310,6 @@ export function IconCropModal(props: {
             </Button>
           </>
         )}
-      </div>
-    </div>
+    </Modal>
   );
 }

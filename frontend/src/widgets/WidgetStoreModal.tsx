@@ -1,8 +1,7 @@
 /* 组件库弹窗（Widget Store）：分类筛选 + 实时组件预览 + 尺寸选择 + 一键添加/移除 */
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { Button, Input, Segmented } from "antd";
-import { IconX, IconPlus, IconTrash, IconRouter, IconNas, IconLink, IconSearch, IconImage } from "../components/icons";
+import { Button, Input, Modal, Segmented, Tag } from "antd";
+import { IconPlus, IconTrash, IconRouter, IconNas, IconLink, IconSearch, IconImage } from "../components/icons";
 import { IconLibraryModal } from "../components/IconLibraryModal";
 import { widgetRegistry, type WidgetCategory, type WidgetManifest } from "./registry";
 import { previewCanvasForSize } from "../lib/widgetLayout";
@@ -144,18 +143,6 @@ export function WidgetStoreModal(props: {
   const [selectedSizes, setSelectedSizes] = useState<Partial<Record<WidgetType, WidgetSize>>>({});
   const [iconPickerTarget, setIconPickerTarget] = useState<{ inst: WidgetInstance; name: string } | null>(null);
 
-  const onCloseRef = useRef(props.onClose);
-  onCloseRef.current = props.onClose;
-
-  useEffect(() => {
-    if (props.embedded) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) onCloseRef.current();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [props.embedded]);
-
   const kw = query.trim().toLowerCase();
   const list = widgetRegistry.filter((m) => {
     if (cat !== "全部" && m.category !== cat) return false;
@@ -225,18 +212,9 @@ export function WidgetStoreModal(props: {
                   {matched.length > 0 && (
                     <span className="wstore-count-badge">已添加 {matched.length}</span>
                   )}
-                  <span
-                    style={{
-                      fontSize: 11,
-                      padding: "2px 8px",
-                      borderRadius: 999,
-                      background: "var(--accent-dim)",
-                      color: "var(--accent)",
-                      fontWeight: 500,
-                    }}
-                  >
+                  <Tag color="blue" style={{ marginInlineEnd: 0, borderRadius: 999, fontSize: 11, lineHeight: "18px", paddingInline: 8 }}>
                     {m.category}
-                  </span>
+                  </Tag>
                 </div>
               </div>
 
@@ -316,49 +294,43 @@ export function WidgetStoreModal(props: {
         })}
       </div>
 
-      {iconPickerTarget &&
-        createPortal(
-          <IconLibraryModal
-            title={`设置「${iconPickerTarget.name}」图标`}
-            selectedIcon={iconPickerTarget.inst.icon}
-            onClose={() => setIconPickerTarget(null)}
-            onPick={(entry) => {
-              props.onUpdateWidgetIcon?.(iconPickerTarget.inst.id, `brand:${entry.slug}`);
-              setIconPickerTarget(null);
-            }}
-            onReset={
-              iconPickerTarget.inst.icon
-                ? () => {
-                    props.onUpdateWidgetIcon?.(iconPickerTarget.inst.id, undefined);
-                    setIconPickerTarget(null);
-                  }
-                : undefined
-            }
-          />,
-          document.body,
-        )}
+      {iconPickerTarget && (
+        <IconLibraryModal
+          title={`设置「${iconPickerTarget.name}」图标`}
+          selectedIcon={iconPickerTarget.inst.icon}
+          onClose={() => setIconPickerTarget(null)}
+          onPick={(entry) => {
+            props.onUpdateWidgetIcon?.(iconPickerTarget.inst.id, `brand:${entry.slug}`);
+            setIconPickerTarget(null);
+          }}
+          onReset={
+            iconPickerTarget.inst.icon
+              ? () => {
+                  props.onUpdateWidgetIcon?.(iconPickerTarget.inst.id, undefined);
+                  setIconPickerTarget(null);
+                }
+              : undefined
+          }
+        />
+      )}
     </>
   );
 
   if (props.embedded) return body;
 
   return (
-    <div
-      className="overlay show"
-      role="dialog"
-      aria-modal="true"
-      aria-label="组件库"
-      onClick={(e) => { if (e.target === e.currentTarget) props.onClose(); }}
+    <Modal
+      open
+      centered
+      width="min(740px, 94vw)"
+      zIndex={1050}
+      keyboard={!iconPickerTarget}
+      footer={null}
+      title="组件库"
+      onCancel={props.onClose}
+      styles={{ body: { maxHeight: "76vh", overflowY: "auto", paddingRight: 2 } }}
     >
-      <div className="modal" style={{ maxWidth: 740, width: "94vw" }}>
-        <div className="modal-head">
-          <span className="t">组件库</span>
-          <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}>
-            <IconX size={15} />
-          </button>
-        </div>
-        {body}
-      </div>
-    </div>
+      {body}
+    </Modal>
   );
 }
