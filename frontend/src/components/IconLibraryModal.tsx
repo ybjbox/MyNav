@@ -133,7 +133,7 @@ export function IconLibraryModal(props: {
         source: prev.source.trim() ? prev.source : r.host,
         site_url: /^https?:\/\//i.test(target) ? target : `https://${r.host}`,
       } : null));
-      toast(`已抓取 ${r.host} 图标，保存后写入数据库`);
+      toast(`已抓取 ${r.host} 图标，点击保存生效`);
     } catch (e) {
       toast((e as Error).message, true);
     } finally {
@@ -173,7 +173,7 @@ export function IconLibraryModal(props: {
       };
       if (isNew) {
         await api.createIcon(payload);
-        toast("已写入数据库图标库");
+        toast("图标已保存");
       } else if (editing.id) {
         await api.updateIcon({ id: editing.id, ...payload });
         toast("图标已更新");
@@ -203,7 +203,7 @@ export function IconLibraryModal(props: {
       await api.resetIcons();
       await refreshIconLibraryFromDb();
       setEditing(null);
-      toast("已恢复数据库内置默认图标库");
+      toast("已恢复默认图标库");
     } catch (e) {
       toast((e as Error).message, true);
     } finally {
@@ -220,7 +220,7 @@ export function IconLibraryModal(props: {
       clearLegacyLocalIcons();
       setLegacyCount(0);
       await refreshIconLibraryFromDb();
-      toast(`已迁移 ${r.imported} 个本地自定义图标到数据库`);
+      toast(`已迁移 ${r.imported} 个自定义图标`);
     } catch (e) {
       toast((e as Error).message, true);
     } finally {
@@ -244,7 +244,7 @@ export function IconLibraryModal(props: {
     <>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: props.embedded ? 0 : 10, marginBottom: 8, flexWrap: "wrap" }}>
         <span className="formhint" style={{ margin: 0 }}>
-          已连接云端 D1 图标库（共 {entries.length} 个本地图标 · 无外部依赖）
+          图标库（共 {entries.length} 个图标 · 无外部依赖）
         </span>
         {authed && legacyCount > 0 && (
           <Button size="small" onClick={() => void handleMigrateLegacy()}>
@@ -264,7 +264,7 @@ export function IconLibraryModal(props: {
           placeholder="搜索图标名称、来源、分类或网站…"
           style={{ flex: 1, minWidth: 160 }}
         />
-        <Button size="small" icon={<IconRefresh size={13} />} loading={loading} onClick={() => void handleRefresh(false)} title="刷新数据库图标">
+        <Button size="small" icon={<IconRefresh size={13} />} loading={loading} onClick={() => void handleRefresh(false)} title="刷新图标库">
           刷新
         </Button>
         {props.onReset && (
@@ -285,7 +285,7 @@ export function IconLibraryModal(props: {
             </Button>
             <Popconfirm
               title="确定恢复默认图标库？"
-              description="数据库中的自定义新增与修改将被内置默认集覆盖。"
+              description="当前自定义新增与修改的图标将被默认图标集覆盖。"
               okText="恢复"
               cancelText="取消"
               okButtonProps={{ danger: true }}
@@ -320,7 +320,7 @@ export function IconLibraryModal(props: {
                 size={22}
                 className="ico-block"
               />
-              <span style={{ fontWeight: 600, fontSize: 13.5 }}>{isNew ? "新增图标（存入数据库）" : `编辑 · ${editing.name}`}</span>
+              <span style={{ fontWeight: 600, fontSize: 13.5 }}>{isNew ? "新增图标" : `编辑 · ${editing.name}`}</span>
             </div>
             <Button size="small" type="text" icon={<IconX size={14} />} onClick={() => setEditing(null)} aria-label="取消编辑" />
           </div>
@@ -382,7 +382,7 @@ export function IconLibraryModal(props: {
               <span className="formhint" style={{ margin: 0 }}>
                 {editing.icon_content.startsWith("data:")
                   ? `✓ 已抓取为本地数据（${Math.round(editing.icon_content.length / 1024)} KB），保存后不再依赖外链`
-                  : "填写上方网站 URL 后点击抓取，仅在新建/更新时抓取一次并转存数据库"}
+                  : "填写上方网站 URL 后点击抓取，自动转存至图标库"}
               </span>
             </div>
           )}
@@ -405,7 +405,7 @@ export function IconLibraryModal(props: {
                 }}
               />
               <Button size="small" icon={<IconUpload size={13} />} onClick={() => fileRef.current?.click()}>
-                选择图片并裁剪存入数据库
+                选择图片并裁剪保存
               </Button>
               {editing.icon_content.startsWith("data:") && (
                 <span className="formhint" style={{ margin: 0 }}>✓ 已生成本地图片数据（{Math.round(editing.icon_content.length / 1024)} KB）</span>
@@ -432,7 +432,7 @@ export function IconLibraryModal(props: {
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
             <Button size="small" onClick={() => setEditing(null)}>取消</Button>
             <Button type="primary" size="small" loading={saving} icon={<IconCheck size={13} />} disabled={!editing.name.trim()} onClick={() => void commitEdit()}>
-              保存到数据库
+              保存
             </Button>
           </div>
         </div>

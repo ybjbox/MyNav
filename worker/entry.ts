@@ -50,6 +50,7 @@ const ROUTES: Record<string, Partial<Record<string, (req: Request, env: Env) => 
   "/api/history": { GET: h.history },
   "/api/alerts": { GET: h.alerts },
   "/api/todos": { GET: h.getTodos, PUT: h.putTodos },
+  "/api/notes": { GET: h.getNotes, PUT: h.putNotes },
   // 管理员手动触发失联检测（与 Cron 相同逻辑；便于验证与即时告警）
   "/api/weather": { GET: async (req, env) => {
     const url = new URL(req.url);

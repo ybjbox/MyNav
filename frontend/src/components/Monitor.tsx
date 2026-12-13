@@ -460,6 +460,15 @@ export function WidgetMonitor(props: { admin: boolean; inst?: WidgetInstance; on
         </span>
         <span className="wm-guest-title">尚未发现{kindTitle}设备</span>
         <span className="wm-guest-sub">在设备上部署采集器并配置推送后，{kindTitle}状态会出现在这里</span>
+        {authed && (
+          <button
+            type="button"
+            className="wm-guest-btn"
+            onClick={() => window.dispatchEvent(new CustomEvent("nav:open-settings", { detail: { tab: "monitor" } }))}
+          >
+            查看接入配置
+          </button>
+        )}
       </div>
     );
   }

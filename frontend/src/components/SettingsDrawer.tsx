@@ -1,6 +1,6 @@
 /* 统一设置中心（WeTab / HyperOS 双栏模态框，9 分组架构，Ant Design 控件） */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, ColorPicker, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Slider, Switch } from "antd";
+import { Button, ColorPicker, Input, InputNumber, Modal, Segmented, Select, Slider, Switch } from "antd";
 import { closestCenter, DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -316,6 +316,14 @@ export function SettingsDrawer(props: {
   const [savingConfig, setSavingConfig] = useState(false);
   const [accBusy, setAccBusy] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    description: string;
+    okText: string;
+    danger?: boolean;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [r2Wallpapers, setR2Wallpapers] = useState<{ key: string; url: string; size: number; uploaded: number }[]>([]);
   const [wpUploading, setWpUploading] = useState(false);
   const [r2Backups, setR2Backups] = useState<{ key: string; name: string; size: number; uploaded: number; trigger: "auto" | "manual" }[]>([]);
@@ -1178,48 +1186,48 @@ export function SettingsDrawer(props: {
                                           aria-label={`使用已上传壁纸 ${item.key}`}
                                           onClick={() => patchSite({ wallpaper: item.url })}
                                         />
-                                        <Popconfirm
-                                          title="确定删除该壁纸？"
-                                          description={active || config.site.wallpaper === item.url ? "该壁纸当前可能正在使用，删除后请记得保存替代壁纸。" : "删除后不可恢复。"}
-                                          okText="删除"
-                                          cancelText="取消"
-                                          okButtonProps={{ danger: true }}
-                                          onConfirm={async () => {
-                                            try {
-                                              await api.deleteMedia(item.key);
-                                              setR2Wallpapers((prev) => prev.filter((x) => x.key !== item.key));
-                                              if (draft.site.wallpaper === item.url) patchSite({ wallpaper: null });
-                                              toast("已删除壁纸");
-                                            } catch (ex) {
-                                              toast(`删除失败：${(ex as Error).message}`, true);
-                                            }
+                                        <button
+                                          type="button"
+                                          title="删除该壁纸"
+                                          aria-label={`删除壁纸 ${item.key}`}
+                                          onClick={(ev) => {
+                                            ev.stopPropagation();
+                                            setPendingConfirm({
+                                              title: "确定删除该壁纸？",
+                                              description: active || config.site.wallpaper === item.url ? "该壁纸当前可能正在使用，删除后请记得保存替代壁纸。" : "删除后不可恢复。",
+                                              okText: "删除",
+                                              danger: true,
+                                              onConfirm: async () => {
+                                                try {
+                                                  await api.deleteMedia(item.key);
+                                                  setR2Wallpapers((prev) => prev.filter((x) => x.key !== item.key));
+                                                  if (draft.site.wallpaper === item.url) patchSite({ wallpaper: null });
+                                                  toast("已删除壁纸");
+                                                } catch (ex) {
+                                                  toast(`删除失败：${(ex as Error).message}`, true);
+                                                }
+                                              },
+                                            });
+                                          }}
+                                          style={{
+                                            position: "absolute",
+                                            top: -5,
+                                            right: -5,
+                                            width: 18,
+                                            height: 18,
+                                            borderRadius: "50%",
+                                            border: "1px solid rgba(255,255,255,0.28)",
+                                            background: "rgba(15,23,42,0.85)",
+                                            color: "#fff",
+                                            fontSize: 11,
+                                            lineHeight: 1,
+                                            display: "grid",
+                                            placeItems: "center",
+                                            cursor: "pointer",
                                           }}
                                         >
-                                          <button
-                                            type="button"
-                                            title="删除该壁纸"
-                                            aria-label={`删除壁纸 ${item.key}`}
-                                            onClick={(ev) => ev.stopPropagation()}
-                                            style={{
-                                              position: "absolute",
-                                              top: -5,
-                                              right: -5,
-                                              width: 18,
-                                              height: 18,
-                                              borderRadius: "50%",
-                                              border: "1px solid rgba(255,255,255,0.28)",
-                                              background: "rgba(15,23,42,0.85)",
-                                              color: "#fff",
-                                              fontSize: 11,
-                                              lineHeight: 1,
-                                              display: "grid",
-                                              placeItems: "center",
-                                              cursor: "pointer",
-                                            }}
-                                          >
-                                            ×
-                                          </button>
-                                        </Popconfirm>
+                                          ×
+                                        </button>
                                       </div>
                                     );
                                   })}
@@ -2395,7 +2403,7 @@ export function SettingsDrawer(props: {
                               云端自动备份
                               <span className="settings-effect-badge">即时生效</span>
                             </label>
-                            <div className="sr-desc">每日 12:40（UTC 04:40）自动备份配置、待办与自定义图标库（保留 30 天）</div>
+                            <div className="sr-desc">每日 12:40（UTC 04:40）自动备份配置、待办、便签与自定义图标库（保留 30 天）</div>
                           </div>
                           <div style={{ display: "flex", gap: 8 }}>
                             <Button size="small" icon={<IconRefresh size={12} />} loading={backupsLoading} onClick={() => void loadR2Backups()}>
@@ -2455,49 +2463,55 @@ export function SettingsDrawer(props: {
                                   <span style={{ color: "var(--panel-muted)", fontSize: 11.5 }}>{Math.max(1, Math.round(b.size / 1024))} KB</span>
                                 </div>
                                 <div style={{ display: "flex", gap: 6, flex: "none" }}>
-                                  <Popconfirm
-                                    title="恢复该云端备份？"
-                                    description="将覆盖当前站点配置与云端待办清单。"
-                                    okText="确定恢复"
-                                    cancelText="取消"
-                                    onConfirm={async () => {
-                                      setRestoringKey(b.key);
-                                      try {
-                                        await api.restoreBackup(b.key);
-                                        toast("已从云端备份恢复配置，正在刷新…");
-                                        window.setTimeout(() => window.location.reload(), 600);
-                                      } catch (ex) {
-                                        toast(`恢复失败：${(ex as Error).message}`, true);
-                                      } finally {
-                                        setRestoringKey(null);
-                                      }
-                                    }}
+                                  <Button
+                                    size="small"
+                                    loading={restoringKey === b.key}
+                                    onClick={() =>
+                                      setPendingConfirm({
+                                        title: "恢复该备份？",
+                                        description: "将覆盖当前站点配置、待办清单与随手便签。",
+                                        okText: "确定恢复",
+                                        danger: true,
+                                        onConfirm: async () => {
+                                          setRestoringKey(b.key);
+                                          try {
+                                            await api.restoreBackup(b.key);
+                                            toast("已从备份恢复配置，正在刷新…");
+                                            window.setTimeout(() => window.location.reload(), 600);
+                                          } catch (ex) {
+                                            toast(`恢复失败：${(ex as Error).message}`, true);
+                                          } finally {
+                                            setRestoringKey(null);
+                                          }
+                                        },
+                                      })
+                                    }
                                   >
-                                    <Button size="small" loading={restoringKey === b.key}>恢复</Button>
-                                  </Popconfirm>
-                                  <Popconfirm
-                                    title="确定删除该云端备份？"
-                                    description="删除后不可恢复。"
-                                    okText="确定删除"
-                                    cancelText="取消"
-                                    okButtonProps={{ danger: true }}
-                                    onConfirm={async () => {
-                                      try {
-                                        await api.deleteBackup(b.key);
-                                        setR2Backups((prev) => prev.filter((x) => x.key !== b.key));
-                                        toast("已删除备份");
-                                      } catch (ex) {
-                                        toast(`删除失败：${(ex as Error).message}`, true);
-                                      }
-                                    }}
-                                  >
-                                    <Button
-                                      size="small"
-                                      danger
-                                      icon={<IconTrash size={12} />}
-                                      aria-label={`删除备份 ${b.name}`}
-                                    />
-                                  </Popconfirm>
+                                    恢复
+                                  </Button>
+                                  <Button
+                                    size="small"
+                                    danger
+                                    icon={<IconTrash size={12} />}
+                                    aria-label={`删除备份 ${b.name}`}
+                                    onClick={() =>
+                                      setPendingConfirm({
+                                        title: "确定删除该备份？",
+                                        description: "删除后不可恢复。",
+                                        okText: "确定删除",
+                                        danger: true,
+                                        onConfirm: async () => {
+                                          try {
+                                            await api.deleteBackup(b.key);
+                                            setR2Backups((prev) => prev.filter((x) => x.key !== b.key));
+                                            toast("已删除备份");
+                                          } catch (ex) {
+                                            toast(`删除失败：${(ex as Error).message}`, true);
+                                          }
+                                        },
+                                      })
+                                    }
+                                  />
                                 </div>
                               </div>
                             ))}
@@ -2537,30 +2551,34 @@ export function SettingsDrawer(props: {
                               </Button>
                             )}
                             {msStatus?.connected ? (
-                              <Popconfirm
-                                title="确定断开 Microsoft To Do？"
-                                description="断开后桌面待办组件将切回 MyNav 云端同步。"
-                                okText="断开"
-                                cancelText="取消"
-                                okButtonProps={{ danger: true }}
-                                onConfirm={async () => {
-                                  setMsBusy(true);
-                                  try {
-                                    await api.msTodoDisconnect();
-                                    setMsStatus((prev) => (prev ? { ...prev, connected: false, listId: null, listName: null } : prev));
-                                    setMsLists([]);
-                                    toast("已断开 Microsoft To Do");
-                                  } catch (e) {
-                                    toast(`断开失败：${(e as Error).message}`, true);
-                                  } finally {
-                                    setMsBusy(false);
-                                  }
-                                }}
+                              <Button
+                                size="small"
+                                danger
+                                loading={msBusy}
+                                onClick={() =>
+                                  setPendingConfirm({
+                                    title: "确定断开 Microsoft To Do？",
+                                    description: "断开后桌面待办组件将切回 MyNav 默认同步。",
+                                    okText: "断开",
+                                    danger: true,
+                                    onConfirm: async () => {
+                                      setMsBusy(true);
+                                      try {
+                                        await api.msTodoDisconnect();
+                                        setMsStatus((prev) => (prev ? { ...prev, connected: false, listId: null, listName: null } : prev));
+                                        setMsLists([]);
+                                        toast("已断开 Microsoft To Do");
+                                      } catch (e) {
+                                        toast(`断开失败：${(e as Error).message}`, true);
+                                      } finally {
+                                        setMsBusy(false);
+                                      }
+                                    },
+                                  })
+                                }
                               >
-                                <Button size="small" danger loading={msBusy}>
-                                  断开连接
-                                </Button>
-                              </Popconfirm>
+                                断开连接
+                              </Button>
                             ) : (
                               <Button
                                 size="small"
@@ -2666,22 +2684,24 @@ export function SettingsDrawer(props: {
                         )
                       )}
                       <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                        <Popconfirm
-                          title="确定导入并覆盖云端配置？"
-                          description={
-                            importPreview?.ok
-                              ? `将写入 ${importPreview.groupCount} 个分组、${importPreview.serviceCount} 个图标与 ${importPreview.widgetCount} 个组件，并替换当前配置。`
-                              : "当前云端配置将被覆盖。"
-                          }
-                          okText="确定导入"
-                          cancelText="取消"
+                        <Button
+                          type="primary"
+                          icon={<IconUpload size={14} />}
                           disabled={!authed || !importPreview?.ok}
-                          onConfirm={() => void doImport()}
+                          onClick={() =>
+                            setPendingConfirm({
+                              title: "确定导入并覆盖当前配置？",
+                              description: importPreview?.ok
+                                ? `将写入 ${importPreview.groupCount} 个分组、${importPreview.serviceCount} 张卡片与 ${importPreview.widgetCount} 个组件，并替换当前配置。`
+                                : "当前站点配置将被覆盖。",
+                              okText: "确定导入",
+                              danger: true,
+                              onConfirm: () => doImport(),
+                            })
+                          }
                         >
-                          <Button type="primary" icon={<IconUpload size={14} />} disabled={!authed || !importPreview?.ok}>
-                            导入并保存
-                          </Button>
-                        </Popconfirm>
+                          导入并保存
+                        </Button>
                       </div>
                     </div>
                   </div>
@@ -2692,24 +2712,27 @@ export function SettingsDrawer(props: {
                         <label>恢复默认配置</label>
                         <div className="sr-desc">将分组、图标、组件、外观、搜索引擎及监控配置重置为初始默认状态</div>
                       </div>
-                      <Popconfirm
-                        title="确定恢复默认配置？"
-                        description="当前分组、图标、组件、外观、搜索引擎及监控配置均将被重置为默认状态。"
-                        okText="确定恢复"
-                        cancelText="取消"
-                        okButtonProps={{ danger: true }}
+                      <Button
+                        danger
                         disabled={!authed}
-                        onConfirm={async () => {
-                          await resetConfig();
-                          setDraft(cloneConfig(defaultConfig));
-                          setConfirmDiscard(false);
-                          toast("已恢复默认配置");
-                        }}
+                        icon={<IconTrash size={14} />}
+                        onClick={() =>
+                          setPendingConfirm({
+                            title: "确定恢复默认配置？",
+                            description: "当前分组、卡片、组件、外观、搜索引擎及监控配置均将被重置为默认状态。",
+                            okText: "确定恢复",
+                            danger: true,
+                            onConfirm: async () => {
+                              await resetConfig();
+                              setDraft(cloneConfig(defaultConfig));
+                              setConfirmDiscard(false);
+                              toast("已恢复默认配置");
+                            },
+                          })
+                        }
                       >
-                        <Button danger disabled={!authed} icon={<IconTrash size={14} />}>
-                          恢复默认配置
-                        </Button>
-                      </Popconfirm>
+                        恢复默认配置
+                      </Button>
                     </div>
                   </div>
                 </>
@@ -2820,22 +2843,25 @@ export function SettingsDrawer(props: {
                       <div className="formhint" style={{ margin: 0 }}>
                         当前账号：<strong style={{ color: "var(--panel-fg)" }}>{username || "admin"}</strong>（采集器亦使用账号密码登录换取短期令牌）
                       </div>
-                      <Popconfirm
-                        title="确定退出当前管理员账号？"
-                        description="退出后将返回访客只读模式。"
-                        okText="退出登录"
-                        cancelText="取消"
-                        okButtonProps={{ danger: true }}
-                        onConfirm={async () => {
-                          await logout();
-                          setConfirmDiscard(false);
-                          toast("已退出登录");
-                        }}
+                      <Button
+                        size="small"
+                        danger
+                        onClick={() =>
+                          setPendingConfirm({
+                            title: "确定退出当前管理员账号？",
+                            description: "退出后将返回访客只读模式。",
+                            okText: "退出登录",
+                            danger: true,
+                            onConfirm: async () => {
+                              await logout();
+                              setConfirmDiscard(false);
+                              toast("已退出登录");
+                            },
+                          })
+                        }
                       >
-                        <Button size="small" danger>
-                          退出登录
-                        </Button>
-                      </Popconfirm>
+                        退出登录
+                      </Button>
                     </div>
                     <div className="settings-row">
                       <label htmlFor="settings-pw-old">当前密码</label>
@@ -2888,6 +2914,44 @@ export function SettingsDrawer(props: {
                 </>
               )}
             </div>
+
+            <Modal
+              open={Boolean(pendingConfirm)}
+              title={pendingConfirm?.title}
+              centered
+              width={380}
+              zIndex={1200}
+              maskClosable={!confirmBusy}
+              closable={!confirmBusy}
+              onCancel={() => { if (!confirmBusy) setPendingConfirm(null); }}
+              footer={[
+                <Button key="cancel" disabled={confirmBusy} onClick={() => setPendingConfirm(null)}>
+                  取消
+                </Button>,
+                <Button
+                  key="ok"
+                  type="primary"
+                  danger={pendingConfirm?.danger}
+                  loading={confirmBusy}
+                  onClick={async () => {
+                    if (!pendingConfirm) return;
+                    setConfirmBusy(true);
+                    try {
+                      await pendingConfirm.onConfirm();
+                      setPendingConfirm(null);
+                    } finally {
+                      setConfirmBusy(false);
+                    }
+                  }}
+                >
+                  {pendingConfirm?.okText || "确定"}
+                </Button>,
+              ]}
+            >
+              <p style={{ margin: "8px 0 4px", fontSize: 13.5, lineHeight: 1.6 }}>
+                {pendingConfirm?.description}
+              </p>
+            </Modal>
 
             <Modal
               open={confirmDiscard}
@@ -2964,7 +3028,7 @@ export function SettingsDrawer(props: {
                     还原
                   </Button>
                   <Button type="primary" loading={savingConfig} disabled={!authed || !isDirty} onClick={() => void doSave()}>
-                    {isConfigTab ? "保存设置" : "保存站点设置"}
+                    {dirtyTabs.size > 0 ? `保存设置 (${dirtyTabs.size})` : "保存设置"}
                   </Button>
                 </div>
               </div>

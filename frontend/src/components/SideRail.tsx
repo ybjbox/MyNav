@@ -300,7 +300,7 @@ export function SideRail(props: {
               onClick={() => runAndClose(props.onToggleEdit!)}
             >
               <IconEdit size={18} />
-              <span className="rail-label">{props.admin ? "完成" : "编辑"}</span>
+              <span className="rail-label">{props.admin ? "保存" : "编辑"}</span>
             </button>
           )}
 

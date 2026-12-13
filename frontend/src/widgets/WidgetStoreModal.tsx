@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Input, Segmented } from "antd";
-import { IconX, IconPlus, IconTrash, IconRouter, IconNas, IconSearch, IconImage } from "../components/icons";
+import { IconX, IconPlus, IconTrash, IconRouter, IconNas, IconLink, IconSearch, IconImage } from "../components/icons";
 import { IconLibraryModal } from "../components/IconLibraryModal";
 import { widgetRegistry, type WidgetCategory, type WidgetManifest } from "./registry";
 import { previewCanvasForSize } from "../lib/widgetLayout";
@@ -35,7 +35,7 @@ function MonitorDemoPreview({ kind }: { kind?: "router" | "nas" | "service" }) {
       {showRouter && (
         <div style={{ background: "#f8fafc", borderRadius: 12, padding: "10px 12px", border: "1px solid rgba(15,23,42,0.08)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
-            <IconRouter size={13} /> iStoreOS 主路由
+            <IconRouter size={13} /> 主路由
             <span style={{ marginLeft: "auto", color: "#10b981", fontSize: 10 }}>在线</span>
           </div>
           <div style={{ fontSize: 11, color: "#64748b" }}>CPU 18% · 内存 42%</div>
@@ -59,10 +59,10 @@ function MonitorDemoPreview({ kind }: { kind?: "router" | "nas" | "service" }) {
       {showService && (
         <div style={{ background: "#f8fafc", borderRadius: 12, padding: "10px 12px", border: "1px solid rgba(15,23,42,0.08)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
-            <IconRouter size={13} /> OpenClash 代理
+            <IconLink size={13} /> OpenClash
             <span style={{ marginLeft: "auto", color: "#10b981", fontSize: 10 }}>在线</span>
           </div>
-          <div style={{ fontSize: 11, color: "#64748b" }}>Rule 模式 · 延迟 42ms</div>
+          <div style={{ fontSize: 11, color: "#64748b" }}>规则模式 · 延迟 42ms</div>
           <div style={{ height: 4, borderRadius: 999, background: "rgba(15,23,42,0.08)", marginTop: 6, overflow: "hidden" }}>
             <div style={{ width: "36%", height: "100%", background: "#10b981" }} />
           </div>

@@ -1037,7 +1037,7 @@ export async function aiDiagnose(req: Request, env: Env): Promise<Response> {
 
   const providerCfg = await readAiProviderConfig(env);
   const isCustomProvider = providerCfg.provider === "openai-compatible";
-  if (!isCustomProvider && !env.AI) return err(503, "Workers AI 未绑定（请检查 wrangler.toml [ai] 配置）");
+  if (!isCustomProvider && !env.AI) return err(503, "内置 AI 服务未启用，请检查服务端 AI 服务绑定配置，或在「设置 → AI 诊断」中切换为自定义模型");
 
   let body: {
     mode?: string;
@@ -1323,7 +1323,7 @@ export async function aiDiagnose(req: Request, env: Env): Promise<Response> {
         resultText = extractAiText(rawOut);
       } catch (e2) {
         const msg = (e2 as Error).message || (e1 as Error).message || "Workers AI 调用失败";
-        return err(502, `Workers AI 调用失败：${msg}（本地 dev 需先执行 npx wrangler login 并连接 Cloudflare）`);
+        return err(502, `内置 AI 服务调用失败：${msg}（请检查服务端网络连通性或 AI 服务授权状态）`);
       }
     }
   }

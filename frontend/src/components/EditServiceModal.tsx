@@ -440,7 +440,7 @@ export function EditServiceModal(props: {
   const save = async () => {
     if (saving) return;
     if (!item.name.trim()) {
-      setErr("请填写图标名称");
+      setErr("请填写卡片名称");
       return;
     }
     if (!isFolder) {
@@ -512,7 +512,7 @@ export function EditServiceModal(props: {
           check: normalizedCheck,
         };
         await props.onSave(gid, next);
-        toast(props.directPersist ? "图标已保存" : props.initial ? "已更新（记得保存配置）" : "已添加（记得保存配置）");
+        toast(props.directPersist ? "卡片已保存" : props.initial ? "已更新（点击顶部「保存」生效）" : "已添加（点击顶部「保存」生效）");
         props.onClose();
       } catch (e) {
         setErr((e as Error).message || "保存失败");
@@ -549,7 +549,7 @@ export function EditServiceModal(props: {
     try {
       const next: ServiceItem = { ...item, name: item.name.trim(), url: "", lanUrl: undefined, check: undefined, children: cleanKids };
       await props.onSave(gid, next);
-      toast(props.directPersist ? "文件夹已保存" : props.initial ? "已更新（记得保存配置）" : "已添加（记得保存配置）");
+      toast(props.directPersist ? "文件夹已保存" : props.initial ? "已更新（点击顶部「保存」生效）" : "已添加（点击顶部「保存」生效）");
       props.onClose();
     } catch (e) {
       setErr((e as Error).message || "保存失败");
@@ -585,7 +585,7 @@ export function EditServiceModal(props: {
       className="wetab-drawer-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={props.initial ? (isFolder ? "编辑文件夹" : "编辑图标") : "自定义添加"}
+      aria-label={props.initial ? (isFolder ? "编辑文件夹" : "编辑卡片") : "添加卡片"}
       onClick={(e) => {
         if (e.target === e.currentTarget) props.onClose();
       }}
@@ -606,7 +606,7 @@ export function EditServiceModal(props: {
             aria-label="关闭图标编辑面板"
           >
             <IconChevron size={17} className="wetab-back-ico" />
-            <span>{props.initial ? (isFolder ? "编辑文件夹" : "编辑图标") : "自定义添加"}</span>
+            <span>{props.initial ? (isFolder ? "编辑文件夹" : "编辑卡片") : "添加卡片"}</span>
           </button>
 
           <div className="wetab-drawer-actions">
@@ -615,14 +615,14 @@ export function EditServiceModal(props: {
                 title={
                   isFolder && (item.children?.length || 0) > 0
                     ? `确定删除文件夹「${item.name}」及其中 ${item.children?.length} 张子卡片？`
-                    : `确定删除「${item.name || "该图标"}」？`
+                    : `确定删除「${item.name || "该卡片"}」？`
                 }
                 okText="删除"
                 cancelText="取消"
                 okButtonProps={{ danger: true }}
                 onConfirm={() => {
                   props.onDelete!();
-                  toast(props.directPersist ? "已删除图标" : "已删除（记得保存配置）");
+                  toast(props.directPersist ? "已删除卡片" : "已删除（点击顶部「保存」生效）");
                   props.onClose();
                 }}
               >
@@ -728,7 +728,7 @@ export function EditServiceModal(props: {
                 setItem({ ...item, name: e.target.value });
               }}
               placeholder={isFolder ? "文件夹名称" : "名称"}
-              aria-label="图标名称"
+              aria-label="卡片名称"
             />
             {item.name && (
               <button
@@ -1233,7 +1233,7 @@ export function EditServiceModal(props: {
                         markUserPickedIcon(Boolean(nextVal.trim()));
                         setItem((prev) => ({ ...prev, icon: nextVal || "globe" }));
                       }}
-                      placeholder="https://... 或 data:image/..."
+                      placeholder="粘贴图片链接（https://...）"
                     />
                   </div>
                 </div>

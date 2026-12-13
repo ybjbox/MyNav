@@ -375,7 +375,7 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
       });
       saveOverride(instId, null);
       setOverride(null);
-      toast(isDraftMode ? "纪念日已写入草稿（记得保存配置）" : "纪念日已同步至云端");
+      toast(isDraftMode ? "纪念日已更新（点击顶部「保存」生效）" : "纪念日已保存");
     } else {
       saveOverride(instId, nextConfig);
       setOverride(nextConfig);
@@ -492,8 +492,8 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
                 title={
                   canPersistCloud
                     ? isDraftMode
-                      ? "编辑纪念日（写入草稿并同步云端）"
-                      : "编辑纪念日（自动同步云端）"
+                      ? "编辑纪念日（点击顶部「保存」生效）"
+                      : "编辑纪念日（自动同步）"
                     : "自定义纪念日（仅保存在本机）"
                 }
                 aria-label="编辑纪念日"
@@ -592,10 +592,10 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
               <div className="wcd-modal-body">
                 <div className={`wcd-scope-tip${canPersistCloud ? " is-cloud" : ""}`}>
                   {canPersistCloud && isDraftMode
-                    ? "当前处于管理编辑态：保存后将写入桌面配置草稿，点击顶部「保存配置」即可同步云端。"
+                    ? "当前处于编辑模式：保存后将写入草稿，点击顶部「保存」即可生效。"
                     : canPersistCloud
-                      ? "已登录：保存后将自动同步至云端（Cloudflare KV），多端实时生效。"
-                      : "访客模式：修改仅保存在当前浏览器本机，登录后可自动云端同步。"}
+                      ? "已登录：保存后自动多端同步生效。"
+                      : "访客模式：修改仅保存在本机，登录后自动多端同步。"}
                 </div>
 
                 <div className="wcd-section">

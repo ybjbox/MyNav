@@ -322,7 +322,7 @@ export async function migrateIcons(req: Request, env: Env): Promise<Response> {
   } catch {
     return err(400, "JSON 格式错误");
   }
-  if (!Array.isArray(body.icons)) return err(400, "icons 必须是数组");
+  if (!Array.isArray(body.icons)) return err(400, "图标数据格式异常，请检查导入内容后重试");
 
   const now = Date.now();
   let imported = 0;

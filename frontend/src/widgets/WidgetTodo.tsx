@@ -335,7 +335,7 @@ export function WidgetTodo(props: WidgetProps) {
                 <WidgetIcon icon={props.inst?.icon} name="待办" size={14} />
               </span>
             )}
-            <span className="todo-head-title">待办事项</span>
+            <span className="todo-head-title">待办清单</span>
           </span>
           <span className="todo-count-text">
             {viewItems.length === 0 ? "本机存储" : `${openCount} 待办 · ${doneCount} 完成`}
@@ -349,13 +349,7 @@ export function WidgetTodo(props: WidgetProps) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") void add(); }}
-          placeholder={
-            syncMode === "mstodo"
-              ? `添加到「${msListName}」，回车同步`
-              : syncMode === "cloud"
-                ? "添加待办，自动云端同步"
-                : "添加待办，回车确认"
-          }
+          placeholder="添加待办…"
           aria-label="添加待办"
           maxLength={200}
           disabled={msBusy}
@@ -373,12 +367,12 @@ export function WidgetTodo(props: WidgetProps) {
 
       {viewItems.length === 0 ? (
         <div className="todo-empty-box">
-          <div className="todo-empty-title">{syncing ? "正在从云端同步待办…" : "暂无待办"}</div>
+          <div className="todo-empty-title">{syncing ? "正在同步待办…" : "暂无待办"}</div>
           <div className="todo-empty-sub">
             {syncMode === "mstodo"
               ? "已连接微软待办，多端实时同步"
               : syncMode === "cloud"
-                ? "保存于 Cloudflare KV，登录后多端同步"
+                ? "登录后自动多端同步"
                 : "输入内容回车即添加，数据保存在本机"}
           </div>
         </div>

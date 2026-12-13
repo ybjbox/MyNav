@@ -465,6 +465,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           saveBootMonitorSnapshot(snap);
         } else if (ev.type === "todos:updated" && ev.payload) {
           window.dispatchEvent(new CustomEvent("nav:todos-updated", { detail: ev.payload }));
+        } else if (ev.type === "notes:updated" && ev.payload) {
+          window.dispatchEvent(new CustomEvent("nav:notes-updated", { detail: ev.payload }));
         } else if (ev.type === "config:updated" && ev.payload && typeof ev.payload === "object") {
           const nextVer = Number((ev.payload as { version?: number }).version || 0);
           if (nextVer > latestConfigVerRef.current) {

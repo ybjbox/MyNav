@@ -304,20 +304,32 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
             </span>
             <div className="ai-toolbar-controls">
               {isCustomProvider ? (
-                <Select
-                  className="ai-model-select"
-                  value={model || undefined}
-                  onChange={setModel}
-                  placeholder="请在设置中配置自定义模型"
-                  options={(customModels.length > 0 ? customModels : configuredCustomModel ? [{ id: configuredCustomModel, name: configuredCustomModel }] : []).map((m) => ({
-                    label: m.id,
-                    value: m.id,
-                  }))}
-                  size="small"
-                  showSearch
-                  optionFilterProp="label"
-                  aria-label="选择自定义 AI 模型"
-                />
+                <>
+                  <Select
+                    className="ai-model-select"
+                    value={model || undefined}
+                    onChange={setModel}
+                    placeholder="请先配置自定义模型"
+                    options={(customModels.length > 0 ? customModels : configuredCustomModel ? [{ id: configuredCustomModel, name: configuredCustomModel }] : []).map((m) => ({
+                      label: m.id,
+                      value: m.id,
+                    }))}
+                    size="small"
+                    showSearch
+                    optionFilterProp="label"
+                    aria-label="选择自定义 AI 模型"
+                  />
+                  {!configuredCustomModel && customModels.length === 0 && (
+                    <Button
+                      size="small"
+                      type="link"
+                      style={{ paddingInline: 4 }}
+                      onClick={() => window.dispatchEvent(new CustomEvent("nav:open-settings", { detail: { tab: "ai" } }))}
+                    >
+                      前往设置
+                    </Button>
+                  )}
+                </>
               ) : (
                 <>
                   <Select
@@ -362,7 +374,7 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
               }}
             >
               <span>
-                今日已用 <strong style={{ color: "#0f172a" }}>{usage.todayNeurons}</strong> / {usage.dailyFreeLimit || 10000} Neurons
+                今日已用 <strong style={{ color: "var(--panel-fg)" }}>{usage.todayNeurons}</strong> / {usage.dailyFreeLimit || 10000} Neurons
                 （{Math.min(100, Math.round((usage.todayNeurons / (usage.dailyFreeLimit || 10000)) * 1000) / 10)}% · {usage.requests || 0} 次请求 · UTC {usage.dateUtc}）
               </span>
               <Button size="small" loading={usageBusy} onClick={() => void refreshUsage()}>
@@ -376,7 +388,7 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
                   <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                    <div style={{ fontWeight: 600, color: "#0f172a" }}>
+                    <div style={{ fontWeight: 600, color: "var(--panel-fg)" }}>
                       已就绪（云端留存 {meta.meta.retentionDays || 7} 天 · AI 默认分析近 24h）：
                       {meta.meta.oldest_at ? `${new Date(meta.meta.oldest_at).toLocaleString()} → ` : ""}
                       {new Date(meta.meta.updated_at).toLocaleString()}（来源：{meta.meta.source}）
@@ -458,10 +470,18 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
                 )}
               </div>
             ) : (
-              <div>
-                暂无采集器自动上报的日志（需在路由器插件 <code>nav-collector</code> 开启并等待推送）。
-                <br />
-                直接点下方「开始诊断」仍可结合当前设备监控与告警分析。
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                <div>
+                  暂无采集器自动上报的日志（需在路由器插件 <code>nav-collector</code> 开启并等待推送）。
+                  <br />
+                  直接点下方「开始诊断」仍可结合当前设备监控与告警分析。
+                </div>
+                <Button
+                  size="small"
+                  onClick={() => window.dispatchEvent(new CustomEvent("nav:open-settings", { detail: { tab: "monitor" } }))}
+                >
+                  查看接入配置
+                </Button>
               </div>
             )}
           </div>
@@ -518,7 +538,7 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
                 </span>
                 {report.text && <Button size="small" onClick={() => void copyReport()}>复制报告</Button>}
               </div>
-              <div style={{ whiteSpace: "pre-wrap", fontSize: 13, lineHeight: 1.68, color: "#1e293b" }}>
+              <div style={{ whiteSpace: "pre-wrap", fontSize: 13, lineHeight: 1.68, color: "var(--panel-fg)" }}>
                 {report.text}
               </div>
             </div>

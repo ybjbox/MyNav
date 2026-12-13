@@ -1,4 +1,4 @@
-/* 快捷便签 WeTab 风格组件（Tiptap v3 双态混合模式）：localStorage (nav:notes) 自动保存 */
+/* 快捷便签组件（Tiptap v3 双态混合模式）：登录后自动多端同步，未登录仅保存在本机 */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, apiUrl } from "../api/client";
@@ -11,7 +11,7 @@ import type { WidgetProps } from "./registry";
 
 const NOTES_KEY = "nav:notes";
 
-function loadNotes(): string {
+function loadLocalNotes(): string {
   try {
     return localStorage.getItem(NOTES_KEY) || "";
   } catch {
@@ -19,14 +19,143 @@ function loadNotes(): string {
   }
 }
 
+function saveLocalNotes(content: string) {
+  try {
+    localStorage.setItem(NOTES_KEY, content);
+  } catch {
+    /* 忽略 */
+  }
+}
+
 export function WidgetNotes(props: WidgetProps) {
   const hasCustomIcon = useWidgetIconResolved(props.inst?.icon);
   const { authed, toast } = useStore();
-  const [content, setContent] = useState(() => loadNotes());
-  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [content, setContent] = useState(() => loadLocalNotes());
+  const [statusText, setStatusText] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const mountedRef = useRef(false);
+
+  const hydratedRef = useRef(false);
+  const skipNextPushRef = useRef(false);
+  const lastRemoteRef = useRef<string | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
   const plainText = useMemo(() => stripHtmlToPlainText(content), [content]);
+
+  // 登录后拉取远程便签（若远程为空且本机有内容，自动迁移同步）
+  useEffect(() => {
+    if (!authed) {
+      hydratedRef.current = true;
+      lastRemoteRef.current = null;
+      setStatusText(null);
+      return;
+    }
+    let alive = true;
+    hydratedRef.current = false;
+    setStatusText("同步中…");
+    api
+      .getNotes()
+      .then((res) => {
+        if (!alive) return;
+        const remote = typeof res.content === "string" ? res.content : "";
+        const local = loadLocalNotes();
+        if (remote) {
+          lastRemoteRef.current = remote;
+          if (remote !== content) {
+            skipNextPushRef.current = true;
+            setContent(remote);
+          }
+          saveLocalNotes(remote);
+          setStatusText("已同步");
+        } else if (local && stripHtmlToPlainText(local)) {
+          lastRemoteRef.current = local;
+          void api
+            .putNotes(local)
+            .then(() => {
+              if (alive) setStatusText("已同步");
+            })
+            .catch(() => {
+              if (alive) setStatusText("同步失败");
+            });
+        } else {
+          lastRemoteRef.current = "";
+          setStatusText("已同步");
+        }
+        hydratedRef.current = true;
+      })
+      .catch(() => {
+        if (!alive) return;
+        hydratedRef.current = true;
+        setStatusText("同步失败");
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authed]);
+
+  // 监听多端实时推送
+  useEffect(() => {
+    if (!authed) return;
+    const onRemoteUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<{ content?: string }>).detail;
+      if (!detail || typeof detail.content !== "string") return;
+      if (detail.content === lastRemoteRef.current) return;
+      lastRemoteRef.current = detail.content;
+      skipNextPushRef.current = true;
+      setContent(detail.content);
+      saveLocalNotes(detail.content);
+      setStatusText("已同步");
+    };
+    window.addEventListener("nav:notes-updated", onRemoteUpdate);
+    return () => window.removeEventListener("nav:notes-updated", onRemoteUpdate);
+  }, [authed]);
+
+  // 内容变更时本地立即持久化；登录态防抖同步至服务端
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    if (skipNextPushRef.current) {
+      skipNextPushRef.current = false;
+      return;
+    }
+    saveLocalNotes(content);
+    if (!authed) {
+      setStatusText("已存本机");
+      return;
+    }
+    if (content === lastRemoteRef.current) return;
+    setStatusText("保存中…");
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      api
+        .putNotes(content)
+        .then(() => {
+          lastRemoteRef.current = content;
+          setStatusText("已保存");
+        })
+        .catch(() => {
+          setStatusText("同步失败");
+        });
+    }, 650);
+    return () => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [content, authed]);
+
+  // 访客模式下监听同浏览器跨标签页更新
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === NOTES_KEY && !authed) {
+        skipNextPushRef.current = true;
+        setContent(e.newValue || "");
+        setStatusText("已存本机");
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [authed]);
 
   const handleUploadNoteImage = authed
     ? async (file: File): Promise<string | null> => {
@@ -52,30 +181,6 @@ export function WidgetNotes(props: WidgetProps) {
   };
 
   useEffect(() => {
-    if (!mountedRef.current) {
-      mountedRef.current = true;
-      return;
-    }
-    try {
-      localStorage.setItem(NOTES_KEY, content);
-      setSavedAt("已保存");
-    } catch {
-      /* 忽略 */
-    }
-  }, [content]);
-
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === NOTES_KEY) {
-        setContent(e.newValue || "");
-        setSavedAt("已同步");
-      }
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
-
-  useEffect(() => {
     if (!expanded) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented) {
@@ -86,6 +191,9 @@ export function WidgetNotes(props: WidgetProps) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [expanded]);
+
+  const fallbackStatus = authed ? "已同步" : "仅存本机";
+  const displayStatus = statusText || fallbackStatus;
 
   return (
     <>
@@ -100,7 +208,7 @@ export function WidgetNotes(props: WidgetProps) {
             <span className="notes-title">随手便签</span>
           </span>
           <div className="notes-head-right">
-            <span className="notes-saved">{savedAt || "本机存储"}</span>
+            <span className="notes-saved">{displayStatus}</span>
             <button
               type="button"
               className="notes-expand-btn"
@@ -137,8 +245,8 @@ export function WidgetNotes(props: WidgetProps) {
               <div className="modal-head">
                 <span className="t" style={{ fontSize: 15, fontWeight: 600 }}>
                   随手便签
-                  <span style={{ marginLeft: 10, fontSize: 12, fontWeight: 400, color: "#64748b" }}>
-                    {savedAt || "自动保存"} · {plainText.length} 字
+                  <span style={{ marginLeft: 10, fontSize: 12, fontWeight: 400, color: "var(--panel-muted)" }}>
+                    {displayStatus} · {plainText.length} 字
                   </span>
                 </span>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>

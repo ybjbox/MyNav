@@ -91,7 +91,7 @@ function getEdgeCache(): Cache | undefined {
 export async function serveMedia(req: Request, env: Env, rawKey: string): Promise<Response> {
   const key = rawKey.replace(/^\/+/, "");
   if (!isValidPublicMediaKey(key)) return err(404, "资源不存在");
-  if (!env.MEDIA) return err(503, "尚未绑定 R2 存储桶 MEDIA");
+  if (!env.MEDIA) return err(503, "文件存储未启用，请检查服务端媒体存储空间绑定配置");
 
   const ifNoneMatch = req.headers.get("if-none-match");
   const cache = getEdgeCache();
@@ -136,14 +136,14 @@ export async function serveMedia(req: Request, env: Env, rawKey: string): Promis
 export async function uploadMedia(req: Request, env: Env): Promise<Response> {
   const { authed, username } = await requireAdmin(req, env);
   if (!authed) return err(401, "未登录");
-  if (!env.MEDIA) return err(503, "尚未绑定 R2 存储桶 MEDIA");
+  if (!env.MEDIA) return err(503, "文件存储未启用，请检查服务端媒体存储空间绑定配置");
   if (await rateLimited(env, req, "rl:media-up", 60)) return err(429, "上传过于频繁，请稍后再试");
 
   let form: FormData;
   try {
     form = await req.formData();
   } catch {
-    return err(400, "请使用 multipart/form-data 上传文件");
+    return err(400, "上传格式不支持，请通过文件选择器重新上传");
   }
 
   const folderRaw = String(form.get("folder") || "wallpapers").trim().toLowerCase() as MediaFolder;
@@ -224,10 +224,10 @@ export async function listMedia(req: Request, env: Env): Promise<Response> {
 export async function deleteMedia(req: Request, env: Env): Promise<Response> {
   const { authed } = await requireAdmin(req, env);
   if (!authed) return err(401, "未登录");
-  if (!env.MEDIA) return err(503, "尚未绑定 R2 存储桶 MEDIA");
+  if (!env.MEDIA) return err(503, "文件存储未启用，请检查服务端媒体存储空间绑定配置");
 
   const key = (new URL(req.url).searchParams.get("key") || "").trim().replace(/^\/+/, "");
-  if (!isValidPublicMediaKey(key)) return err(400, "无效的媒体 key");
+  if (!isValidPublicMediaKey(key)) return err(400, "文件标识无效，请刷新列表后重试");
 
   await env.MEDIA.delete(key);
   const cache = getEdgeCache();
@@ -256,12 +256,13 @@ export async function createR2Backup(
   env: Env,
   trigger: "auto" | "manual",
 ): Promise<{ ok: boolean; key?: string; size?: number; createdAt?: number; reason?: string }> {
-  if (!env.MEDIA) return { ok: false, reason: "R2 MEDIA 未绑定" };
+  if (!env.MEDIA) return { ok: false, reason: "文件存储未启用，请检查服务端媒体存储空间绑定配置" };
 
   const now = Date.now();
-  const [configRaw, todosRaw] = await Promise.all([
+  const [configRaw, todosRaw, notesRaw] = await Promise.all([
     env.KV.get("config").catch(() => null),
     env.KV.get<{ todos?: unknown[] }>("todos:data", "json").catch(() => null),
+    env.KV.get<{ content?: string; updatedAt?: number }>("notes:data", "json").catch(() => null),
   ]);
 
   let config: Record<string, unknown> | null = null;
@@ -289,6 +290,7 @@ export async function createR2Backup(
     createdAt: now,
     config,
     todos: Array.isArray(todosRaw?.todos) ? todosRaw.todos : [],
+    notes: typeof notesRaw?.content === "string" ? notesRaw.content : "",
     customIcons,
   };
   const body = JSON.stringify(snapshot);
@@ -353,7 +355,7 @@ export async function createBackupHandler(req: Request, env: Env): Promise<Respo
 export async function restoreBackupHandler(req: Request, env: Env): Promise<Response> {
   const { authed } = await requireAdmin(req, env);
   if (!authed) return err(401, "未登录");
-  if (!env.MEDIA) return err(503, "尚未绑定 R2 存储桶 MEDIA");
+  if (!env.MEDIA) return err(503, "文件存储未启用，请检查服务端媒体存储空间绑定配置");
 
   let body: { key?: string };
   try {
@@ -362,14 +364,14 @@ export async function restoreBackupHandler(req: Request, env: Env): Promise<Resp
     return err(400, "请求格式错误");
   }
   const key = String(body.key || "").trim();
-  if (!BACKUP_KEY_RE.test(key)) return err(400, "无效的备份 key");
+  if (!BACKUP_KEY_RE.test(key)) return err(400, "备份标识无效，请刷新备份列表后重试");
 
   const obj = await env.MEDIA.get(key);
   if (!obj) return err(404, "备份文件不存在");
 
-  let snap: { config?: Record<string, unknown> | null; todos?: unknown[] };
+  let snap: { config?: Record<string, unknown> | null; todos?: unknown[]; notes?: string };
   try {
-    snap = JSON.parse(await obj.text()) as { config?: Record<string, unknown> | null; todos?: unknown[] };
+    snap = JSON.parse(await obj.text()) as { config?: Record<string, unknown> | null; todos?: unknown[]; notes?: string };
   } catch {
     return err(400, "备份文件已损坏");
   }
@@ -392,6 +394,9 @@ export async function restoreBackupHandler(req: Request, env: Env): Promise<Resp
     await env.KV.put("todos:data", JSON.stringify({ todos: snap.todos, updatedAt: Date.now() }));
     restoredTodosCount = snap.todos.length;
   }
+  if (typeof snap.notes === "string") {
+    await env.KV.put("notes:data", JSON.stringify({ content: snap.notes, updatedAt: Date.now() }));
+  }
 
   return json({ ok: true, key, version: nextVer, restoredTodosCount });
 }
@@ -399,10 +404,10 @@ export async function restoreBackupHandler(req: Request, env: Env): Promise<Resp
 export async function deleteBackupHandler(req: Request, env: Env): Promise<Response> {
   const { authed } = await requireAdmin(req, env);
   if (!authed) return err(401, "未登录");
-  if (!env.MEDIA) return err(503, "尚未绑定 R2 存储桶 MEDIA");
+  if (!env.MEDIA) return err(503, "文件存储未启用，请检查服务端媒体存储空间绑定配置");
 
   const key = (new URL(req.url).searchParams.get("key") || "").trim();
-  if (!BACKUP_KEY_RE.test(key)) return err(400, "无效的备份 key");
+  if (!BACKUP_KEY_RE.test(key)) return err(400, "备份标识无效，请刷新备份列表后重试");
 
   await env.MEDIA.delete(key);
   return json({ ok: true, key });

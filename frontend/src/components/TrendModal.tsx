@@ -73,7 +73,9 @@ export function TrendModal(props: { deviceId: string; onClose: () => void }) {
               ))}
             </div>
             <div style={{ marginTop: 10, fontSize: 12, color: "var(--panel-muted)" }}>
-              近 {RANGES.find((r) => r.id === range)?.name ?? range} 下行合计 {fmtGB(data.daily.reduce((a, b) => a + b.rx_gb * 1e9, 0))}
+              {device?.traffic && ((device.traffic.rx_total ?? 0) > 0 || (device.traffic.tx_total ?? 0) > 0)
+                ? `运行以来累计：下行 ${fmtGB(device.traffic.rx_total ?? 0)} · 上行 ${fmtGB(device.traffic.tx_total ?? 0)}`
+                : `近 ${RANGES.find((r) => r.id === range)?.name ?? range} 下行合计 ${fmtGB(data.daily.reduce((a, b) => a + b.rx_gb * 1e9, 0))}`}
             </div>
           </>
         )}

@@ -402,7 +402,7 @@ export async function pushUnsubscribe(req: Request, env: Env): Promise<Response>
     return err(400, "JSON 解析失败");
   }
   const endpoint = typeof body?.endpoint === "string" ? body.endpoint.trim() : "";
-  if (!endpoint) return err(400, "缺少 endpoint");
+  if (!endpoint) return err(400, "缺少推送订阅地址，请刷新页面后重试");
 
   await ensurePushTables(env);
   await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(endpoint).run();

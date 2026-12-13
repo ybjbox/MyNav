@@ -135,6 +135,13 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ todos }),
     }),
+  getNotes: () =>
+    req<{ content: string; updatedAt: number | null }>("/api/notes"),
+  putNotes: (content: string) =>
+    req<{ ok: true; content: string; updatedAt: number }>("/api/notes", {
+      method: "PUT",
+      body: JSON.stringify({ content }),
+    }),
   msTodoStatus: () =>
     req<{ configured: boolean; connected: boolean; listId: string | null; listName: string | null }>("/api/ms-todo/status"),
   msTodoAuthUrl: () => req<{ url: string; redirectUri: string }>("/api/ms-todo/auth-url"),

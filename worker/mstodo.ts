@@ -52,7 +52,7 @@ async function writeAuth(env: Env, data: StoredMsAuth): Promise<void> {
 }
 
 async function getAccessToken(env: Env): Promise<{ token: string; auth: StoredMsAuth }> {
-  if (!isConfigured(env)) throw new Error("未配置 MS_CLIENT_ID / MS_CLIENT_SECRET");
+  if (!isConfigured(env)) throw new Error("Microsoft To Do 集成未启用，请检查服务端微软应用凭据配置");
   const auth = await readAuth(env);
   if (!auth) throw new Error("尚未连接 Microsoft To Do");
 
@@ -144,7 +144,7 @@ export async function msTodoStatus(req: Request, env: Env): Promise<Response> {
 export async function msTodoAuthUrl(req: Request, env: Env): Promise<Response> {
   const { authed } = await requireAdmin(req, env);
   if (!authed) return err(401, "未登录");
-  if (!isConfigured(env)) return err(400, "尚未配置 MS_CLIENT_ID 或 MS_CLIENT_SECRET");
+  if (!isConfigured(env)) return err(400, "Microsoft To Do 集成未启用，请检查服务端微软应用凭据配置");
 
   const origin = new URL(req.url).origin;
   const redirectUri = `${origin}/api/ms-todo/callback`;
@@ -261,7 +261,7 @@ export async function msTodoSelectList(req: Request, env: Env): Promise<Response
   const body = (await req.json().catch(() => ({}))) as { listId?: string; listName?: string };
   const listId = String(body.listId || "").trim();
   const listName = String(body.listName || "任务").trim();
-  if (!listId) return err(400, "缺少 listId");
+  if (!listId) return err(400, "未指定目标待办列表，请重新选择列表后重试");
   await writeAuth(env, { ...auth, list_id: listId, list_name: listName, updated_at: Date.now() });
   return json({ ok: true, listId, listName });
 }
@@ -326,7 +326,7 @@ export async function msTodoUpdateTask(req: Request, env: Env): Promise<Response
     title?: string;
   };
   const id = String(body.id || "").trim();
-  if (!id) return err(400, "缺少任务 id");
+  if (!id) return err(400, "未指定要更新的任务，请刷新列表后重试");
   const patch: Record<string, unknown> = {};
   if (body.status === "completed" || body.status === "notStarted") patch.status = body.status;
   if (body.importance === "high" || body.importance === "normal") patch.importance = body.importance;
@@ -352,7 +352,7 @@ export async function msTodoDeleteTask(req: Request, env: Env): Promise<Response
   if (!auth) return err(400, "尚未连接 Microsoft To Do");
   const body = (await req.json().catch(() => ({}))) as { id?: string; listId?: string };
   const id = String(body.id || "").trim();
-  if (!id) return err(400, "缺少任务 id");
+  if (!id) return err(400, "未指定要删除的任务，请刷新列表后重试");
   try {
     const { listId } = await resolveList(env, auth, body.listId?.trim() || undefined);
     await graphFetch(env, `/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(id)}`, {

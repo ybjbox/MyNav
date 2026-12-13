@@ -33,7 +33,7 @@ export function WeatherWidget(props: {
   inst?: WidgetInstance;
   data?: Record<string, unknown>;
 }) {
-  const { config } = useStore();
+  const { config, authed } = useStore();
   const isWidget = !!props.inst;
   const hasCustomIcon = useWidgetIconResolved(isWidget ? props.inst?.icon : undefined);
   const dataCity = typeof (props.data?.city ?? props.inst?.data?.city) === "string"
@@ -92,7 +92,16 @@ export function WeatherWidget(props: {
   if (!enabled) {
     return isWidget ? (
       <div className="widget-weather is-fallback">
-        <span>天气已关闭，可在设置中开启</span>
+        <span>天气已关闭</span>
+        {authed && (
+          <button
+            type="button"
+            className="ww-retry"
+            onClick={() => window.dispatchEvent(new CustomEvent("nav:open-settings", { detail: { tab: "general" } }))}
+          >
+            去开启
+          </button>
+        )}
       </div>
     ) : null;
   }

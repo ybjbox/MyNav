@@ -52,7 +52,7 @@ export function WidgetPomodoro(props: WidgetProps) {
     if (initialRef.current?.expiredWhileAway) {
       initialRef.current.expiredWhileAway = false;
       savePomodoro({ mode, running: false, endAt: null, left: 0 });
-      toast(mode === "focus" ? "专注计时已完成，休息一下吧" : "短休已结束，准备开始下一轮专注");
+      toast(mode === "focus" ? "专注完成，休息一下吧" : "短休结束，准备开始下一轮专注");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -74,7 +74,7 @@ export function WidgetPomodoro(props: WidgetProps) {
         endAtRef.current = null;
         setRunning(false);
         savePomodoro({ mode, running: false, endAt: null, left: 0 });
-        toast(mode === "focus" ? "专注计时完成，休息一下吧" : "短休结束，准备开始下一轮专注");
+        toast(mode === "focus" ? "专注完成，休息一下吧" : "短休结束，准备开始下一轮专注");
       }
     };
     tick();

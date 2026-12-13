@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useMemo, useState } from "react";
+import React, { Suspense, lazy, useCallback, useMemo, useState, useEffect } from "react";
 import {
   DndContext, DragOverlay, PointerSensor, closestCenter, useSensor, useSensors,
   type CollisionDetection, type DragEndEvent, type DragMoveEvent, type DragStartEvent,
@@ -58,6 +58,7 @@ function AppInner() {
   const [trendDevice, setTrendDevice] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ groupId: string; item: ServiceItem | null; parentFolderId?: string } | null>(null);
   const [groupDialog, setGroupDialog] = useState<GroupDialogState | null>(null);
+  const [discardAdminOpen, setDiscardAdminOpen] = useState(false);
   const [ctx, setCtx] = useState<{ x: number; y: number; groupId: string; item: ServiceItem; parentFolderId?: string } | null>(null);
   const [widgetCtx, setWidgetCtx] = useState<{ x: number; y: number; inst: WidgetInstance } | null>(null);
   const [widgetIconTargetId, setWidgetIconTargetId] = useState<string | null>(null);
@@ -102,7 +103,18 @@ function AppInner() {
     };
   }, []);
 
-  /* 管理模式草稿（进入管理模式时从当前配置复制） */
+  /* 支持小组件与弹窗一键跳转至指定设置页签 */
+  useEffect(() => {
+    const onOpenSettings = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab?: SettingsTab }>).detail?.tab || "general";
+      setAiOpen(false);
+      setSettingsTab(tab);
+    };
+    window.addEventListener("nav:open-settings", onOpenSettings);
+    return () => window.removeEventListener("nav:open-settings", onOpenSettings);
+  }, []);
+
+  /* 编辑模式草稿（进入编辑模式时从当前配置复制） */
   const [draft, setDraft] = useState<NavConfig | null>(null);
   React.useEffect(() => {
     if (admin && !draft) setDraft(cloneConfig(config));
@@ -131,7 +143,7 @@ function AppInner() {
       if (alt) {
         items.push({ key: 'open-alt', label: `用${alt.targetLabel}地址打开`, icon: <IconExternalLink size={13} />, onSelect: () => window.open(alt.url, '_blank', 'noopener') });
       }
-      items.push({ key: 'copy', label: '复制链接', icon: <IconCopy size={13} />, onSelect: () => { navigator.clipboard.writeText(primaryUrl).catch(() => {}); toast('链接已复制'); } });
+      items.push({ key: 'copy', label: '复制链接', icon: <IconCopy size={13} />, onSelect: () => { navigator.clipboard.writeText(primaryUrl).then(() => toast('链接已复制')).catch(() => toast('复制失败，请检查浏览器剪贴板权限', true)); } });
     } else {
       items.push({ key: 'openf', label: '打开文件夹', icon: <IconFolder size={13} />, onSelect: () => setFolderPopId(item.id) });
     }
@@ -142,7 +154,7 @@ function AppInner() {
         ?.services.find((sv) => sv.children?.some((c) => c.id === item.id))?.id;
     items.push({
       key: 'edit',
-      label: folder ? '编辑文件夹' : '编辑图标',
+      label: folder ? '编辑文件夹' : '编辑卡片',
       icon: <IconEdit size={13} />,
       dividerBefore: true,
       onSelect: () => {
@@ -261,7 +273,7 @@ function AppInner() {
       if (f) {
         f.name = trimmed;
         setDraft(next);
-        toast(`文件夹已重命名为「${trimmed}」（记得保存配置）`);
+        toast(`文件夹已重命名为「${trimmed}」（点击顶部「保存」生效）`);
         return;
       }
     }
@@ -309,7 +321,7 @@ function AppInner() {
           const target = toG.services[tIdx];
           if (target.children) {
             target.children = [...target.children, folderDragOut.item];
-            toast(`已移入文件夹「${target.name}」（记得保存配置）`);
+            toast(`已移入文件夹「${target.name}」（点击顶部「保存」生效）`);
           } else {
             toG.services[tIdx] = {
               id: newId("f"),
@@ -318,7 +330,7 @@ function AppInner() {
               icon: "folder",
               children: [target, folderDragOut.item],
             };
-            toast("已合并为新文件夹（记得保存配置）");
+            toast("已合并为文件夹，右键可重命名（点击顶部「保存」生效）");
           }
           setDraft(next);
           return;
@@ -351,14 +363,14 @@ function AppInner() {
         if (toG && tIdx >= 0) {
           toG.services.splice(insertAfter ? tIdx + 1 : tIdx, 0, folderDragOut.item);
           setDraft(next);
-          toast("已移出到桌面（记得保存配置）");
+          toast("已移出到桌面（点击顶部「保存」生效）");
           return;
         }
       }
 
       srcG.services.push(folderDragOut.item);
       setDraft(next);
-      toast("已移出到桌面（记得保存配置）");
+      toast("已移出到桌面（点击顶部「保存」生效）");
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -443,7 +455,7 @@ function AppInner() {
             fromG.services = fromG.services.filter((sv) => sv.id !== sId);
             if (target.children) {
               target.children = [...target.children, moved];
-              toast(`已移入文件夹「${target.name}」（记得保存配置）`);
+              toast(`已移入文件夹「${target.name}」（点击顶部「保存」生效）`);
             } else {
               const newFolder: ServiceItem = {
                 id: newId("f"),
@@ -454,7 +466,7 @@ function AppInner() {
               };
               const curIdx = toG.services.findIndex((sv) => sv.id === tsId);
               if (curIdx >= 0) toG.services[curIdx] = newFolder;
-              toast("已合并为新文件夹（右键或点击编辑可重命名）");
+              toast("已合并为文件夹，右键可重命名（点击顶部「保存」生效）");
             }
             setDraft(next);
             return;
@@ -609,7 +621,7 @@ function AppInner() {
           .catch((e) => toast(`删除失败：${(e as Error).message}`, true));
         return;
       }
-      toast("已删除文件夹（记得保存配置）");
+      toast("已删除文件夹（点击顶部「保存」生效）");
     }
     setDraft(next);
     setGroupDialog(null);
@@ -645,7 +657,7 @@ function AppInner() {
         return next;
       }),
     );
-    const suffix = draft ? "（记得保存配置）" : "";
+    const suffix = draft ? "（点击顶部「保存」生效）" : "";
     toast(icon ? `已更新小组件图标${suffix}` : `已恢复小组件默认图标${suffix}`);
   };
   const widgetCtxItems = (inst: WidgetInstance): MenuItem[] => {
@@ -847,18 +859,18 @@ function AppInner() {
         />
 
         {admin && draft && (
-          <div className={`admin-pill${dirty ? " is-dirty" : ""}`} role="region" aria-label="管理模式操作栏">
+          <div className={`admin-pill${dirty ? " is-dirty" : ""}`} role="region" aria-label="编辑模式操作栏">
             <span className="st">
               <span className={`st-dot${dirty ? " dirty" : ""}`} aria-hidden="true" />
-              <b>管理模式</b>
+              <b>编辑模式</b>
               {dirty && <span className="st-sub">未保存</span>}
             </span>
             <button type="button" className="ap-btn" onClick={openWidgetStore}><IconPlus size={12} /> 组件</button>
             <button type="button" className="ap-btn" onClick={addGroup}><IconPlus size={12} /> 分组</button>
             {dirty && (
-              <button type="button" className="ap-btn ghost" onClick={() => setDraft(cloneConfig(config))}>放弃</button>
+              <button type="button" className="ap-btn ghost" onClick={() => setDiscardAdminOpen(true)}>放弃</button>
             )}
-            <button type="button" className="ap-btn primary" onClick={finishAdmin}><IconCheck size={12} /> 完成</button>
+            <button type="button" className="ap-btn primary" onClick={finishAdmin}><IconCheck size={12} /> 保存</button>
           </div>
         )}
 
@@ -1160,6 +1172,48 @@ function AppInner() {
                 onClose={() => setGroupDialog(null)}
                 onConfirm={confirmGroupDialog}
               />
+            )}
+            {discardAdminOpen && (
+              <div
+                className="overlay show"
+                role="dialog"
+                aria-modal="true"
+                aria-label="放弃未保存的编辑"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) setDiscardAdminOpen(false);
+                }}
+              >
+                <div className="modal" style={{ maxWidth: 380 }}>
+                  <div className="modal-head">
+                    <span className="t" style={{ fontSize: 15, fontWeight: 600 }}>放弃未保存的编辑？</span>
+                  </div>
+                  <p style={{ margin: "12px 0 18px", fontSize: 13.5, lineHeight: 1.6, color: "var(--panel-muted)" }}>
+                    将还原本次编辑模式中对卡片、分组和组件的所有未保存改动，此操作无法撤销。
+                  </p>
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                    <button
+                      type="button"
+                      className="ap-btn ghost"
+                      style={{ padding: "6px 14px" }}
+                      onClick={() => setDiscardAdminOpen(false)}
+                    >
+                      继续编辑
+                    </button>
+                    <button
+                      type="button"
+                      className="ap-btn"
+                      style={{ padding: "6px 14px", background: "#ef4444", color: "#fff", borderColor: "#ef4444" }}
+                      onClick={() => {
+                        setDraft(cloneConfig(config));
+                        setDiscardAdminOpen(false);
+                        toast("已放弃未保存的修改");
+                      }}
+                    >
+                      确定放弃
+                    </button>
+                  </div>
+                </div>
+              </div>
             )}
             {editing && (draft || authed) && (
               <LazyEditServiceModal

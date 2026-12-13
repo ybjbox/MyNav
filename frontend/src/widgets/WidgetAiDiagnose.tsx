@@ -119,7 +119,7 @@ export function WidgetAiDiagnose(props: WidgetProps) {
 
       {!authed ? (
         <div className="wai-guest">
-          <span className="wai-guest-desc">登录后可使用 Workers AI 一键分析路由器与 OpenClash 日志</span>
+          <span className="wai-guest-desc">登录后可使用 AI 一键分析路由器、NAS 与 OpenClash 日志</span>
           <span className="wai-guest-short">登录后一键 AI 排错</span>
           <button
             type="button"

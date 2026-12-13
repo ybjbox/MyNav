@@ -67,7 +67,7 @@ export async function login(req: Request, env: Env): Promise<Response> {
     if (!check.ok) return err(403, check.error || "人机验证未通过，请重新验证");
   }
   const auth = await verifyAccountCredentials(env, username, password);
-  if (auth.uninitialized) return err(503, "尚未初始化账号凭据（请配置 USERNAME / PASSWORD 或 D1 users 表）");
+  if (auth.uninitialized) return err(503, "管理员账号尚未初始化，请检查服务端账号初始化配置");
   if (!auth.ok || !auth.user) return err(401, "账号或密码错误");
   const token = await signSession(env, auth.user);
   const sec = isHttpsReq(req) ? " Secure;" : "";
@@ -96,7 +96,7 @@ export async function collectorLogin(req: Request, env: Env): Promise<Response> 
   }
   if (!username || !password) return err(400, "请输入采集器账号和密码");
   const auth = await verifyAccountCredentials(env, username, password);
-  if (auth.uninitialized) return err(503, "云端尚未初始化账号凭据");
+  if (auth.uninitialized) return err(503, "管理员账号尚未初始化，请检查服务端账号初始化配置");
   if (!auth.ok || !auth.user) return err(401, "账号或密码错误");
   const ttlHours = 24;
   const token = await signCollectorToken(env, auth.user, ttlHours);
@@ -1284,7 +1284,7 @@ export async function putTodos(req: Request, env: Env): Promise<Response> {
   } catch {
     return err(400, "JSON 格式错误");
   }
-  if (!Array.isArray(body.todos)) return err(400, "todos 必须是数组");
+  if (!Array.isArray(body.todos)) return err(400, "待办数据格式异常，请刷新页面后重试");
   if (body.todos.length > 200) return err(400, "最多保存 200 条待办");
 
   const cleaned: CloudTodoItem[] = [];
@@ -1307,6 +1307,39 @@ export async function putTodos(req: Request, env: Env): Promise<Response> {
   await notifyNavHub(env, { type: "todos:updated", payload: { todos: cleaned, updatedAt } });
   return json({ ok: true, todos: cleaned, updatedAt });
 }
+
+/* ---------- /api/notes（便签多端同步） ---------- */
+const KV_NOTES_KEY = "notes:data";
+const MAX_NOTES_LENGTH = 512 * 1024;
+
+export async function getNotes(req: Request, env: Env): Promise<Response> {
+  const { authed } = await requireAdmin(req, env);
+  if (!authed) return err(401, "未登录");
+  const raw = await env.KV.get<{ content?: string; updatedAt?: number }>(KV_NOTES_KEY, "json");
+  return json({
+    content: typeof raw?.content === "string" ? raw.content : "",
+    updatedAt: raw?.updatedAt || null,
+  });
+}
+
+export async function putNotes(req: Request, env: Env): Promise<Response> {
+  const { authed } = await requireAdmin(req, env);
+  if (!authed) return err(401, "未登录");
+  let body: { content?: unknown };
+  try {
+    body = await requestJson<{ content?: unknown }>(req);
+  } catch {
+    return err(400, "请求格式错误，请刷新页面后重试");
+  }
+  if (typeof body.content !== "string") return err(400, "便签内容格式异常，请刷新页面后重试");
+  if (body.content.length > MAX_NOTES_LENGTH) return err(413, "便签内容过大，请精简后再保存");
+
+  const updatedAt = Date.now();
+  await env.KV.put(KV_NOTES_KEY, JSON.stringify({ content: body.content, updatedAt }));
+  await notifyNavHub(env, { type: "notes:updated", payload: { content: body.content, updatedAt } });
+  return json({ ok: true, content: body.content, updatedAt });
+}
+
 
 /* ---------- /api/favicon（仅作管理端新增/编辑图标时的可选远程抓取辅助，抓回后转为 Base64 存入自维护数据库） ---------- */
 function extractPublicFaviconHost(raw: string): string | null {

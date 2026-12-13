@@ -67,13 +67,13 @@ export function GroupModal(props: {
 
         {state.mode === "delete" ? (
           <div style={{ margin: "16px 0 18px", fontSize: 14, color: "#475569", lineHeight: 1.6 }}>
-            确定删除分组「<b style={{ color: "#0f172a" }}>{state.name}</b>」及其包含的{" "}
-            <b style={{ color: "#0f172a" }}>{state.count}</b> 张卡片吗？
+            确定删除分组「<b style={{ color: "var(--panel-fg)" }}>{state.name}</b>」及其包含的{" "}
+            <b style={{ color: "var(--panel-fg)" }}>{state.count}</b> 张卡片吗？
           </div>
         ) : state.mode === "delete-folder" ? (
           <div style={{ margin: "16px 0 18px", fontSize: 14, color: "#475569", lineHeight: 1.6 }}>
-            确定删除文件夹「<b style={{ color: "#0f172a" }}>{state.name}</b>」及其包含的{" "}
-            <b style={{ color: "#0f172a" }}>{state.count}</b> 张子卡片吗？
+            确定删除文件夹「<b style={{ color: "var(--panel-fg)" }}>{state.name}</b>」及其包含的{" "}
+            <b style={{ color: "var(--panel-fg)" }}>{state.count}</b> 张子卡片吗？
           </div>
         ) : (
           <div className="field" style={{ marginTop: 16 }}>
