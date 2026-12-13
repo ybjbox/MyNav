@@ -65,6 +65,7 @@ export interface CustomAiConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
+  appendV1?: boolean; // 是否自动追加 /v1（默认 true）
 }
 
 export interface NavConfig {

@@ -90,6 +90,16 @@ test("normalizeOpenAiEndpoint normalizes standard, versioned, and full endpoint 
   assert.equal(normalizeOpenAiEndpoint("http://localhost:11434/v1", "chat/completions"), null);
   assert.equal(normalizeOpenAiEndpoint("ftp://example.com/v1", "chat/completions"), null);
   assert.equal(normalizeOpenAiEndpoint("", "chat/completions"), null);
+
+  // appendV1 开关与末尾斜杠/子路径/已含 /v1 边界测试
+  assert.equal(normalizeOpenAiEndpoint("https://ai.example.com", "chat/completions", true), "https://ai.example.com/v1/chat/completions");
+  assert.equal(normalizeOpenAiEndpoint("https://ai.example.com///", "models", true), "https://ai.example.com/v1/models");
+  assert.equal(normalizeOpenAiEndpoint("https://ai.example.com/v1///", "chat/completions", true), "https://ai.example.com/v1/chat/completions");
+  assert.equal(normalizeOpenAiEndpoint("https://ai.example.com/api/", "chat/completions", true), "https://ai.example.com/api/v1/chat/completions");
+  assert.equal(normalizeOpenAiEndpoint("https://ai.example.com", "chat/completions", false), "https://ai.example.com/chat/completions");
+  assert.equal(normalizeOpenAiEndpoint("https://ai.example.com/", "models", false), "https://ai.example.com/models");
+  assert.equal(normalizeOpenAiEndpoint("https://ai.example.com/api/", "chat/completions", false), "https://ai.example.com/api/chat/completions");
+  assert.equal(normalizeOpenAiEndpoint("https://ai.example.com/v1/", "models", false), "https://ai.example.com/v1/models");
 });
 
 test("aiDiagnose streams reasoning, deltas, and cumulative usage from custom OpenAI-compatible API without Workers AI binding", async () => {

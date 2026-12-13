@@ -7,6 +7,7 @@ import { IconLibraryModal } from "../components/IconLibraryModal";
 import { widgetRegistry, type WidgetCategory, type WidgetManifest } from "./registry";
 import { previewCanvasForSize } from "../lib/widgetLayout";
 import { fitPreviewScale } from "../lib/modalHelpers";
+import { fbClass, useActionFeedback } from "../lib/useActionFeedback";
 import { useStore } from "../state/store";
 import type { WidgetInstance, WidgetSize, WidgetType } from "../types";
 
@@ -136,7 +137,8 @@ export function WidgetStoreModal(props: {
   onRequireLogin?: () => void;
   embedded?: boolean;
 }) {
-  const { authed, toast } = useStore();
+  const { authed } = useStore();
+  const fb = useActionFeedback();
   const [cat, setCat] = useState<"全部" | WidgetCategory>("全部");
   const [query, setQuery] = useState("");
   const [selectedSizes, setSelectedSizes] = useState<Partial<Record<WidgetType, WidgetSize>>>({});
@@ -254,17 +256,18 @@ export function WidgetStoreModal(props: {
                 {existing ? (
                   <>
                     <Button
-                      danger
+                      danger={!fb.get(`rem:${m.type}`)}
                       size="small"
+                      className={fbClass(fb.get(`rem:${m.type}`))}
                       disabled={!canMutate}
-                      icon={<IconTrash size={13} />}
+                      icon={fb.get(`rem:${m.type}`) ? undefined : <IconTrash size={13} />}
                       style={{ flex: 1 }}
                       onClick={() => {
                         props.onRemove?.(existing.id);
-                        toast(`已移除「${m.name}」组件`);
+                        fb.ok(`rem:${m.type}`, "✓ 已移除", 1500);
                       }}
                     >
-                      {matched.length > 1 ? `移除一个（剩 ${matched.length - 1}）` : "移除"}
+                      {fb.get(`rem:${m.type}`)?.text || (matched.length > 1 ? `移除一个（剩 ${matched.length - 1}）` : "移除")}
                     </Button>
                     <Button
                       size="small"
@@ -278,29 +281,33 @@ export function WidgetStoreModal(props: {
                     </Button>
                     <Button
                       size="small"
+                      className={fbClass(fb.get(`add:${m.type}`))}
                       disabled={!canMutate}
                       title="再添加一个"
                       aria-label={`再添加一个 ${m.name}`}
-                      icon={<IconPlus size={13} />}
+                      icon={fb.get(`add:${m.type}`) ? undefined : <IconPlus size={13} />}
                       onClick={() => {
                         props.onAdd?.(m.type, curSize);
-                        toast(`已添加「${m.name}」(${curSize.replace("x", "×")})`);
+                        fb.ok(`add:${m.type}`, "✓", 1500);
                       }}
-                    />
+                    >
+                      {fb.get(`add:${m.type}`)?.text}
+                    </Button>
                   </>
                 ) : (
                   <Button
                     type="primary"
                     size="small"
+                    className={fbClass(fb.get(`rem:${m.type}`))}
                     disabled={!canMutate}
-                    icon={<IconPlus size={13} />}
+                    icon={fb.get(`rem:${m.type}`) ? undefined : <IconPlus size={13} />}
                     style={{ flex: 1 }}
                     onClick={() => {
                       props.onAdd?.(m.type, curSize);
-                      toast(`已添加「${m.name}」(${curSize.replace("x", "×")})`);
+                      fb.ok(`add:${m.type}`, "✓", 1500);
                     }}
                   >
-                    {canMutate ? "添加" : "登录后可添加"}
+                    {fb.get(`rem:${m.type}`)?.text || (canMutate ? "添加" : "登录后可添加")}
                   </Button>
                 )}
               </div>

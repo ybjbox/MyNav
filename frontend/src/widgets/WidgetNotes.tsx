@@ -6,6 +6,7 @@ import { RichNoteEditor } from "../components/RichNoteEditor";
 import { IconCopy, IconX } from "../components/icons";
 import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { stripHtmlToPlainText } from "../lib/modalHelpers";
+import { fbClass, useActionFeedback } from "../lib/useActionFeedback";
 import { useStore } from "../state/store";
 import type { WidgetProps } from "./registry";
 
@@ -30,6 +31,7 @@ function saveLocalNotes(content: string) {
 export function WidgetNotes(props: WidgetProps) {
   const hasCustomIcon = useWidgetIconResolved(props.inst?.icon);
   const { authed, toast } = useStore();
+  const fb = useActionFeedback();
   const [content, setContent] = useState(() => loadLocalNotes());
   const [statusText, setStatusText] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -174,9 +176,9 @@ export function WidgetNotes(props: WidgetProps) {
     if (!plainText) return;
     try {
       await navigator.clipboard.writeText(plainText);
-      toast("便签内容已复制");
+      fb.ok("copy-notes", "✓ 已复制");
     } catch {
-      toast("复制失败", true);
+      fb.err("copy-notes", "✕ 复制失败");
     }
   };
 
@@ -252,12 +254,12 @@ export function WidgetNotes(props: WidgetProps) {
                 <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>
                   <button
                     type="button"
-                    className="notes-copy-btn"
+                    className={`notes-copy-btn${fb.get("copy-notes") ? ` ${fbClass(fb.get("copy-notes"))}` : ""}`}
                     disabled={!plainText}
                     onClick={() => void copyPlainText()}
                     title="复制纯文本"
                   >
-                    <IconCopy size={12} /> 复制
+                    {fb.get("copy-notes") ? fb.get("copy-notes")?.text : <><IconCopy size={12} /> 复制</>}
                   </button>
                   <button
                     type="button"

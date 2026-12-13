@@ -164,6 +164,7 @@ export function computeDirtyTabs(draft: NavConfig, saved: NavConfig): Set<Settin
       baseUrl: (m.aiCustom?.baseUrl || "").trim(),
       apiKey: (m.aiCustom?.apiKey || "").trim(),
       model: (m.aiCustom?.model || "").trim(),
+      appendV1: m.aiCustom?.appendV1 !== false,
     },
   });
   if (JSON.stringify(aiBase(draft.monitor)) !== JSON.stringify(aiBase(saved.monitor))) {

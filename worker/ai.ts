@@ -800,6 +800,7 @@ export interface ResolvedAiProviderConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
+  appendV1: boolean;
   prompt: string;
 }
 
@@ -818,7 +819,11 @@ function buildCustomAiHeaders(
 }
 
 /** 规范化自定义 OpenAI 兼容接口地址，并拒绝非 http(s) 与环回/元数据地址 */
-export function normalizeOpenAiEndpoint(rawBaseUrl: string, suffix: "chat/completions" | "models"): string | null {
+export function normalizeOpenAiEndpoint(
+  rawBaseUrl: string,
+  suffix: "chat/completions" | "models",
+  appendV1 = true,
+): string | null {
   const s = (rawBaseUrl || "").trim();
   if (!s || !/^https?:\/\/\S+/i.test(s)) return null;
   let u: URL;
@@ -845,10 +850,18 @@ export function normalizeOpenAiEndpoint(rawBaseUrl: string, suffix: "chat/comple
   const cleanPath = u.pathname.replace(/\/+$/, "");
   if (cleanPath.endsWith("/chat/completions")) {
     u.pathname = suffix === "chat/completions" ? cleanPath : `${cleanPath.slice(0, -"/chat/completions".length)}/models`;
-  } else if (!cleanPath || cleanPath === "/") {
-    u.pathname = `/v1/${suffix}`;
+  } else if (cleanPath.endsWith("/models")) {
+    u.pathname = suffix === "models" ? cleanPath : `${cleanPath.slice(0, -"/models".length)}/chat/completions`;
+  } else if (appendV1) {
+    if (!cleanPath || cleanPath === "/") {
+      u.pathname = `/v1/${suffix}`;
+    } else if (/\/v\d+(?:alpha|beta)?(?:\/|$)/i.test(cleanPath)) {
+      u.pathname = `${cleanPath}/${suffix}`;
+    } else {
+      u.pathname = `${cleanPath}/v1/${suffix}`;
+    }
   } else {
-    u.pathname = `${cleanPath}/${suffix}`;
+    u.pathname = !cleanPath || cleanPath === "/" ? `/${suffix}` : `${cleanPath}/${suffix}`;
   }
   return u.toString();
 }
@@ -862,7 +875,7 @@ async function readAiProviderConfig(env: Env): Promise<ResolvedAiProviderConfig>
       const parsed = JSON.parse(raw) as {
         monitor?: {
           aiProvider?: string;
-          aiCustom?: { baseUrl?: string; apiKey?: string; model?: string };
+          aiCustom?: { baseUrl?: string; apiKey?: string; model?: string; appendV1?: boolean };
           aiPrompt?: string;
         };
       };
@@ -873,6 +886,7 @@ async function readAiProviderConfig(env: Env): Promise<ResolvedAiProviderConfig>
         baseUrl: m?.aiCustom?.baseUrl?.trim() || fallbackBase,
         apiKey: m?.aiCustom?.apiKey?.trim() || fallbackKey,
         model: m?.aiCustom?.model?.trim() || "",
+        appendV1: m?.aiCustom?.appendV1 !== false,
         prompt: typeof m?.aiPrompt === "string" ? m.aiPrompt.trim().slice(0, 1500) : "",
       };
     }
@@ -884,6 +898,7 @@ async function readAiProviderConfig(env: Env): Promise<ResolvedAiProviderConfig>
     baseUrl: fallbackBase,
     apiKey: fallbackKey,
     model: "",
+    appendV1: true,
     prompt: "",
   };
 }
@@ -913,9 +928,9 @@ export async function fetchCustomAiModels(req: Request, env: Env): Promise<Respo
   if (!authed) return err(401, "未登录");
   if (await rateLimited(env, req, "rl:ai-models", 20)) return err(429, "拉取模型请求过于频繁，请稍后再试");
 
-  let body: { baseUrl?: string; apiKey?: string; model?: string } = {};
+  let body: { baseUrl?: string; apiKey?: string; model?: string; appendV1?: boolean } = {};
   try {
-    body = (await req.json()) as { baseUrl?: string; apiKey?: string; model?: string };
+    body = (await req.json()) as { baseUrl?: string; apiKey?: string; model?: string; appendV1?: boolean };
   } catch {
     /* 允许空请求体，回退已保存配置 */
   }
@@ -924,7 +939,8 @@ export async function fetchCustomAiModels(req: Request, env: Env): Promise<Respo
   const rawBase = typeof body.baseUrl === "string" && body.baseUrl.trim() ? body.baseUrl.trim() : saved.baseUrl;
   const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() || env.AI_API_KEY?.trim() || "" : saved.apiKey;
   const testModel = (typeof body.model === "string" ? body.model.trim() : "") || saved.model;
-  const endpoint = normalizeOpenAiEndpoint(rawBase, "models");
+  const appendV1 = typeof body.appendV1 === "boolean" ? body.appendV1 : saved.appendV1;
+  const endpoint = normalizeOpenAiEndpoint(rawBase, "models", appendV1);
   if (!endpoint) {
     return err(400, "请输入有效的 API Base URL（需为 http(s):// 地址，禁止环回或链路本地地址）");
   }
@@ -941,7 +957,7 @@ export async function fetchCustomAiModels(req: Request, env: Env): Promise<Respo
         if (!testModel) {
           return err(400, "该接口未提供 /models 目录，请先填写模型 ID 再点测试");
         }
-        const chatEndpoint = normalizeOpenAiEndpoint(rawBase, "chat/completions");
+        const chatEndpoint = normalizeOpenAiEndpoint(rawBase, "chat/completions", appendV1);
         if (!chatEndpoint) return err(400, "无效的对话端点");
         try {
           await callOpenAiCompatible(
@@ -1068,7 +1084,7 @@ export async function aiDiagnose(req: Request, env: Env): Promise<Response> {
   let customEndpoint: string | null = null;
   let requestedModel = "";
   if (isCustomProvider) {
-    customEndpoint = normalizeOpenAiEndpoint(providerCfg.baseUrl, "chat/completions");
+    customEndpoint = normalizeOpenAiEndpoint(providerCfg.baseUrl, "chat/completions", providerCfg.appendV1);
     if (!customEndpoint) {
       return err(400, "自定义 AI 接口地址未配置或不合法，请在「设置 → AI 诊断」检查 API Base URL");
     }

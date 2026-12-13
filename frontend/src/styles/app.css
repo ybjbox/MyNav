@@ -7861,3 +7861,40 @@ html[data-theme="dark"] .iconlib-card.is-selected {
 
 
 
+
+/* ==================== 按钮原地动效反馈（就近状态提示） ==================== */
+@keyframes btnFbPop {
+  0% { transform: scale(0.96); opacity: 0.78; }
+  45% { transform: scale(1.02); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.btn-fb-ok,
+.ant-btn.btn-fb-ok,
+.ant-btn.btn-fb-ok:hover,
+.ant-btn.btn-fb-ok:focus {
+  background: #10b981 !important;
+  border-color: #10b981 !important;
+  color: #ffffff !important;
+  animation: btnFbPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.btn-fb-err,
+.ant-btn.btn-fb-err,
+.ant-btn.btn-fb-err:hover,
+.ant-btn.btn-fb-err:focus {
+  background: #ef4444 !important;
+  border-color: #ef4444 !important;
+  color: #ffffff !important;
+  animation: btnFbPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.fb-inline-err {
+  margin: 0 18px 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.22);
+  word-break: break-word;
+}

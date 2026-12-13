@@ -56,7 +56,7 @@ interface Store {
   login: (username: string, password: string, turnstileToken?: string) => Promise<void>;
   logout: () => Promise<void>;
   updateAccount: (payload: { currentPassword: string; newUsername?: string; newPassword?: string }) => Promise<string>;
-  saveConfig: (next: NavConfig) => Promise<void>;
+  saveConfig: (next: NavConfig, opts?: { silent?: boolean }) => Promise<void>;
   resetConfig: () => Promise<void>;
   refreshLatest: () => Promise<void>;
   fetchHistory: (device: string, range: string) => Promise<HistoryResp>;
@@ -562,14 +562,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     await loadConfig();
   }, [loadConfig]);
 
-  const saveConfig = useCallback(async (next: NavConfig) => {
+  const saveConfig = useCallback(async (next: NavConfig, opts?: { silent?: boolean }) => {
     const r = await api.putConfig(next);
     const saved = { ...next, version: r.version };
     latestConfigVerRef.current = r.version;
     setConfig(saved);
     setConfigIsDefault(false);
     saveBootConfig({ config: saved, authenticated: true, inLanHint });
-    toast("配置已保存");
+    if (!opts?.silent) toast("配置已保存");
   }, [toast, inLanHint]);
 
   const resetConfig = useCallback(async () => {

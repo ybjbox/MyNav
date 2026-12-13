@@ -100,7 +100,7 @@ export const defaultConfig: NavConfig = {
     aiPrompt: "",
     aiPrompts: undefined,
     aiDefaultPromptId: "",
-    aiCustom: { baseUrl: "", apiKey: "", model: "" },
+    aiCustom: { baseUrl: "", apiKey: "", model: "", appendV1: true },
     staleAlert: {
       enabled: false,
       bark: { url: "https://api.day.app", key: "" },

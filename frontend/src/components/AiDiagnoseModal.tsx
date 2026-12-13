@@ -4,6 +4,7 @@ import { Button, Input, Segmented, Select } from "antd";
 import { api } from "../api/client";
 import { AI_FALLBACK_MODELS, formatAiModelOption, resolveActiveModelId, type AiModelInfo, type AiUsageInfo } from "../lib/aiModels";
 import { cloneConfig } from "../lib/defaultConfig";
+import { fbClass, useActionFeedback } from "../lib/useActionFeedback";
 import { useStore } from "../state/store";
 import { AiMarkdown } from "./AiMarkdown";
 import { IconSparkles, IconX } from "./icons";
@@ -36,6 +37,7 @@ function resolveInitialPresets(monitor?: { aiPrompts?: AiPromptPreset[]; aiPromp
 
 export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
   const { config, saveConfig, toast, lastAiReport: report, setLastAiReport: setReport } = useStore();
+  const fb = useActionFeedback();
   const isCustomProvider = config.monitor?.aiProvider !== "cloudflare";
   const configuredCustomModel = (config.monitor?.aiCustom?.model || "").trim();
   const [models, setModels] = useState<AiModelInfo[]>(AI_FALLBACK_MODELS);
@@ -151,12 +153,13 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
 
   if (!props.open) return null;
 
-  const refreshUsage = async () => {
+  const refreshUsage = async (manual = false) => {
     setUsageBusy(true);
     try {
       setUsage(await api.aiUsage(true));
+      if (manual) fb.ok("ai-usage", "✓ 已更新");
     } catch {
-      /* 忽略 */
+      if (manual) fb.err("ai-usage", "✕ 刷新失败");
     } finally {
       setUsageBusy(false);
     }
@@ -188,8 +191,10 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
         const base = prev.updatedAt === nextUpdated ? prev.byKey : {};
         return { updatedAt: nextUpdated, byKey: { ...base, [key]: lines } };
       });
+      if (force) fb.ok("refresh-logs", "✓ 已刷新");
     } catch (e) {
-      toast((e as Error).message, true);
+      if (force) fb.err("refresh-logs", "✕ 刷新失败");
+      else toast((e as Error).message, true);
     } finally {
       setLogsBusy(false);
     }
@@ -375,9 +380,9 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
     if (!report) return;
     try {
       await navigator.clipboard.writeText(report.text);
-      toast("诊断报告已复制");
+      fb.ok("copy-report", "✓ 已复制");
     } catch {
-      toast("复制失败", true);
+      fb.err("copy-report", "✕ 复制失败");
     }
   };
 
@@ -520,8 +525,8 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
                 今日免费额度已用 <strong style={{ color: "var(--panel-fg)" }}>{usage.todayNeurons}</strong> / {usage.dailyFreeLimit || 10000}
                 （{Math.min(100, Math.round((usage.todayNeurons / (usage.dailyFreeLimit || 10000)) * 1000) / 10)}% · {usage.requests || 0} 次请求）
               </span>
-              <Button size="small" loading={usageBusy} onClick={() => void refreshUsage()}>
-                刷新额度
+              <Button size="small" className={fbClass(fb.get("ai-usage"))} loading={usageBusy} onClick={() => void refreshUsage(true)}>
+                {fb.get("ai-usage")?.text || "刷新额度"}
               </Button>
             </div>
           )}
@@ -573,8 +578,8 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
                         >
                           {onlyWarnLogs ? "只看异常中" : "过滤异常"}
                         </Button>
-                        <Button size="small" loading={logsBusy} onClick={() => void fetchLogsDetail(logTab, logDays, onlyWarnLogs, true)}>
-                          刷新
+                        <Button size="small" className={fbClass(fb.get("refresh-logs"))} loading={logsBusy} onClick={() => void fetchLogsDetail(logTab, logDays, onlyWarnLogs, true)}>
+                          {fb.get("refresh-logs")?.text || "刷新"}
                         </Button>
                       </div>
                     </div>
@@ -885,7 +890,7 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
                   {report.usage?.totalTokens ? ` · ${report.usage.promptTokens ?? 0}入/${report.usage.completionTokens ?? 0}出 tokens` : ""}
                 </span>
                 <div style={{ display: "flex", gap: 6 }}>
-                  <Button size="small" onClick={() => void copyReport()}>复制报告</Button>
+                  <Button size="small" className={fbClass(fb.get("copy-report"))} onClick={() => void copyReport()}>{fb.get("copy-report")?.text || "复制报告"}</Button>
                   {!busy && <Button size="small" onClick={() => setReport(null)}>清空</Button>}
                 </div>
               </div>

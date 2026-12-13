@@ -1,6 +1,6 @@
 /* 统一设置中心（WeTab / HyperOS 双栏模态框，9 分组架构，Ant Design 控件） */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, ColorPicker, Input, InputNumber, Modal, Segmented, Select, Slider, Switch } from "antd";
+import { AutoComplete, Button, ColorPicker, Input, InputNumber, Modal, Segmented, Select, Slider, Switch } from "antd";
 import { closestCenter, DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -56,6 +56,7 @@ import {
 import { useStore } from "../state/store";
 import { api, apiUrl, isExtensionRuntime } from "../api/client";
 import { AI_FALLBACK_MODELS, formatAiModelOption, resolveActiveModelId, type AiModelInfo, type AiUsageInfo } from "../lib/aiModels";
+import { fbClass, useActionFeedback } from "../lib/useActionFeedback";
 import { describeNetworkSource, type NetworkPreference } from "../lib/networkMode";
 import { getServiceWorkerRegistration, isIosDevice, isStandalonePwa, isWebPushSupported, urlBase64ToUint8Array } from "../lib/pwa";
 import { WidgetStoreModal } from "../widgets/WidgetStoreModal";
@@ -66,6 +67,31 @@ import { TurnstileBox } from "./TurnstileBox";
 import type { NavConfig, SearchEngine, WidgetInstance, WidgetSize, WidgetType } from "../types";
 
 export type SettingsTab = "appearance" | "general" | "search" | "widgets" | "icons" | "monitor" | "ai" | "data" | "account";
+
+function previewOpenAiEndpoint(rawBaseUrl: string, appendV1: boolean): string {
+  const trimmed = rawBaseUrl.trim();
+  if (!trimmed) return "";
+  try {
+    const u = new URL(trimmed);
+    const cleanPath = u.pathname.replace(/\/+$/, "");
+    if (/\/chat\/completions$/i.test(cleanPath)) {
+      u.pathname = cleanPath;
+    } else if (/\/models$/i.test(cleanPath)) {
+      u.pathname = cleanPath.replace(/\/models$/i, "/chat/completions");
+    } else if (!appendV1) {
+      u.pathname = cleanPath ? `${cleanPath}/chat/completions` : "/chat/completions";
+    } else if (!cleanPath) {
+      u.pathname = "/v1/chat/completions";
+    } else if (/\/v\d+(?:alpha|beta)?(?:\/|$)/i.test(cleanPath)) {
+      u.pathname = `${cleanPath}/chat/completions`;
+    } else {
+      u.pathname = `${cleanPath}/v1/chat/completions`;
+    }
+    return u.toString();
+  } catch {
+    return "";
+  }
+}
 
 const PRESET_ENGINES: SearchEngine[] = [
   { id: "google", name: "Google", url: "https://www.google.com/search?q=%s" },
@@ -270,6 +296,7 @@ export function SettingsDrawer(props: {
     netDetecting,
     recheckNetwork,
   } = useStore();
+  const fb = useActionFeedback();
   const [tab, setTab] = useState<SettingsTab>(props.initialTab || "appearance");
   const [appearanceView, setAppearanceView] = useState<"theme" | "iconStyle">("theme");
   const [showAiCompare, setShowAiCompare] = useState(false);
@@ -462,13 +489,14 @@ export function SettingsDrawer(props: {
     return () => { cancelled = true; };
   }, [props.open, authed, tab]);
 
-  const loadR2Backups = async (isCancelled?: () => boolean) => {
+  const loadR2Backups = async (isCancelled?: () => boolean, manual = false) => {
     setBackupsLoading(true);
     try {
       const r = await api.listBackups();
       if (!isCancelled?.() && r.available) setR2Backups(r.items);
-    } catch {
-      /* 忽略 R2 列表读取异常 */
+      if (manual && !isCancelled?.()) fb.ok("backup-refresh", "✓ 已刷新");
+    } catch (e) {
+      if (manual && !isCancelled?.()) fb.err("backup-refresh", "✕ 刷新失败", (e as Error).message);
     } finally {
       if (!isCancelled?.()) setBackupsLoading(false);
     }
@@ -513,12 +541,15 @@ export function SettingsDrawer(props: {
     setAiUsageErr(null);
     try {
       const u = await api.aiUsage(forceRefresh);
-      if (!isCancelled?.()) setAiUsage(u);
+      if (!isCancelled?.()) {
+        setAiUsage(u);
+        if (forceRefresh) fb.ok("ai-usage", "✓ 已刷新");
+      }
     } catch (e) {
       const msg = (e as Error).message || "获取用量失败";
       if (!isCancelled?.()) {
         setAiUsageErr(msg);
-        if (forceRefresh) toast(`刷新额度失败：${msg}`, true);
+        if (forceRefresh) fb.err("ai-usage", "✕ 刷新失败");
       }
     } finally {
       if (!isCancelled?.()) {
@@ -706,16 +737,16 @@ export function SettingsDrawer(props: {
       const status = await api.pushStatus().catch(() => null);
       if (status) setPushSubscribedCount(status.subscribedCount);
       if (r.sent > 0) {
-        toast(`测试通知已送达 ${r.sent} 台设备${r.pruned > 0 ? `（清理 ${r.pruned} 个失效订阅）` : ""}`);
+        fb.ok("push-test", `✓ 已送达 ${r.sent} 台`);
       } else {
         const msg = r.errors[0] || "测试发送失败";
         setPushErr(msg);
-        toast(`发送失败：${msg}`, true);
+        fb.err("push-test", "✕ 发送失败");
       }
     } catch (e) {
       const msg = (e as Error).message || "发送测试通知失败";
       setPushErr(msg);
-      toast(msg, true);
+      fb.err("push-test", "✕ 发送失败");
     } finally {
       setPushTestBusy(false);
     }
@@ -782,12 +813,14 @@ export function SettingsDrawer(props: {
     };
     setSavingConfig(true);
     try {
-      await saveConfig(nextDraft);
+      await saveConfig(nextDraft, { silent: true });
       setDraft(cloneConfig(nextDraft));
       setConfirmDiscard(false);
       props.onSaved?.(nextDraft);
+      fb.ok("save-cfg", "✓ 已保存");
       return true;
     } catch (e) {
+      fb.err("save-cfg", "✕ 保存失败");
       toast(`保存失败：${(e as Error).message}`, true);
       return false;
     } finally {
@@ -910,6 +943,7 @@ export function SettingsDrawer(props: {
     if (pwNewErr) { toast(pwNewErr, true); return; }
     if (pwNew && pwNew !== pwNew2) { toast("两次输入的新密码不一致", true); return; }
     setAccBusy(true);
+    fb.clear("acc-save");
     try {
       const nextName = await updateAccount({
         currentPassword: pwOld,
@@ -917,10 +951,10 @@ export function SettingsDrawer(props: {
         ...(pwNew ? { newPassword: pwNew } : {}),
       });
       setNewAccUser(nextName);
-      toast("账号凭据已更新");
+      fb.ok("acc-save", "✓ 凭据已更新");
       setPwOld(""); setPwNew(""); setPwNew2("");
     } catch (e) {
-      toast(`修改失败：${(e as Error).message}`, true);
+      fb.err("acc-save", "✕ 修改失败", (e as Error).message || "更新失败");
     } finally {
       setAccBusy(false);
     }
@@ -1929,11 +1963,12 @@ export function SettingsDrawer(props: {
                             </Button>
                           )}
                           <Button
+                            className={fbClass(fb.get("push-test"))}
                             loading={pushTestBusy}
                             disabled={pushBusy || pushSubscribedCount === 0}
                             onClick={() => void sendTestPush()}
                           >
-                            发送测试通知
+                            {fb.get("push-test")?.text || "发送测试通知"}
                           </Button>
                         </div>
                       )}
@@ -1992,15 +2027,20 @@ export function SettingsDrawer(props: {
               {tab === "ai" && (
                 (() => {
                   const aiProvider = draft.monitor.aiProvider === "cloudflare" ? "cloudflare" : "openai-compatible";
-                  const customAi = draft.monitor.aiCustom || { baseUrl: "", apiKey: "", model: "" };
-                  const patchCustomAi = (patch: Partial<{ baseUrl: string; apiKey: string; model: string }>) =>
+                  const customAi = draft.monitor.aiCustom || { baseUrl: "", apiKey: "", model: "", appendV1: true };
+                  const appendV1 = customAi.appendV1 !== false;
+                  const endpointPreview = previewOpenAiEndpoint(customAi.baseUrl || "", appendV1);
+                  const customTestFb = fb.get("custom-ai-test");
+                  const patchCustomAi = (patch: Partial<{ baseUrl: string; apiKey: string; model: string; appendV1: boolean }>) => {
+                    if ("baseUrl" in patch || "apiKey" in patch || "appendV1" in patch) fb.clear("custom-ai-test");
                     setDraft((d) => ({
                       ...d,
                       monitor: {
                         ...d.monitor,
-                        aiCustom: { ...(d.monitor.aiCustom || { baseUrl: "", apiKey: "", model: "" }), ...patch },
+                        aiCustom: { ...(d.monitor.aiCustom || { baseUrl: "", apiKey: "", model: "", appendV1: true }), ...patch },
                       },
                     }));
+                  };
                   const catalog = aiModels.length > 0 ? aiModels : AI_FALLBACK_MODELS;
                   const activeId = resolveActiveModelId(draft.monitor.aiModel);
                   const selectedModel = catalog.find((m) => m.id === activeId);
@@ -2076,51 +2116,75 @@ export function SettingsDrawer(props: {
                             </div>
                             <Button
                               size="small"
+                              className={fbClass(customTestFb)}
                               loading={customAiModelsBusy}
                               onClick={async () => {
                                 setCustomAiModelsBusy(true);
+                                fb.clear("custom-ai-test");
                                 try {
                                   const r = await api.aiCustomModels({
                                     baseUrl: customAi.baseUrl,
                                     apiKey: customAi.apiKey,
                                     model: customAi.model,
+                                    appendV1,
                                   });
                                   setCustomAiModels(r.models || []);
                                   if (r.models.length > 0 && !customAi.model.trim()) {
                                     patchCustomAi({ model: r.models[0].id });
                                   }
-                                  toast(
+                                  fb.ok(
+                                    "custom-ai-test",
                                     r.testedByPing
-                                      ? "接口鉴权与模型连通性验证成功"
+                                      ? "✓ 连通正常"
                                       : r.models.length > 0
-                                        ? `连接成功，获取到 ${r.models.length} 个模型`
-                                        : "接口连接正常，但未返回模型列表，请手动填写模型 ID",
+                                        ? `✓ 已拉取 ${r.models.length} 个模型`
+                                        : "✓ 连通（无模型列表）",
                                   );
                                 } catch (e) {
-                                  toast((e as Error).message, true);
+                                  fb.err("custom-ai-test", "✕ 连接失败", (e as Error).message || "请求失败");
                                 } finally {
                                   setCustomAiModelsBusy(false);
                                 }
                               }}
                             >
-                              测试 / 拉取模型
+                              {customTestFb?.text || "测试 / 拉取模型"}
                             </Button>
                           </div>
+                          {customTestFb?.detail && (
+                            <div className="fb-inline-err" style={{ marginTop: 10 }}>
+                              {customTestFb.detail}
+                            </div>
+                          )}
 
                           <div className="settings-row">
                             <div>
                               <label htmlFor="settings-ai-base-url">API Base URL</label>
                               <div className="sr-desc">
-                                填根域名或 <code>/v1</code> 前缀，后端会自动补全 <code>/chat/completions</code> 与 <code>/models</code>
+                                填写接口根地址或前缀，由右侧开关控制是否自动追加 <code>/v1</code>
                               </div>
                             </div>
-                            <Input
-                              id="settings-ai-base-url"
-                              value={customAi.baseUrl}
-                              style={{ width: "100%", maxWidth: 380 }}
-                              placeholder="https://your-9router-domain/v1"
-                              onChange={(e) => patchCustomAi({ baseUrl: e.target.value })}
-                            />
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%", maxWidth: 380 }}>
+                              <Input
+                                id="settings-ai-base-url"
+                                value={customAi.baseUrl}
+                                placeholder="https://your-9router-domain"
+                                onChange={(e) => patchCustomAi({ baseUrl: e.target.value })}
+                              />
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 12, color: "var(--panel-muted)" }}>
+                                <span>自动追加 <code>/v1</code>（已含 <code>/v1</code> 时不重复追加）</span>
+                                <Switch
+                                  size="small"
+                                  aria-label="是否自动追加 /v1"
+                                  checked={appendV1}
+                                  onChange={(checked) => patchCustomAi({ appendV1: checked })}
+                                />
+                              </div>
+                              {endpointPreview && (
+                                <div style={{ fontSize: 11.5, color: "var(--panel-muted)", wordBreak: "break-all" }}>
+                                  实际请求：<code>{endpointPreview}</code>
+                                </div>
+                              )}
+                            </div>
                           </div>
 
                           <div className="settings-row">
@@ -2141,30 +2205,30 @@ export function SettingsDrawer(props: {
                           <div className="settings-row">
                             <div>
                               <label htmlFor="settings-ai-custom-model">模型 ID</label>
-                              <div className="sr-desc">手动输入任意模型名称，或点击右上角拉取后从下方快捷选择</div>
+                              <div className="sr-desc">
+                                {customAiModels.length > 0
+                                  ? `可直接输入或从已拉取的 ${customAiModels.length} 个模型中搜索选择`
+                                  : "可直接输入模型名称，或点击右上角拉取后在此下拉选择"}
+                              </div>
                             </div>
-                            <div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%", maxWidth: 380 }}>
-                              <Input
-                                id="settings-ai-custom-model"
-                                value={customAi.model}
-                                placeholder="例如 gpt-4.1 / claude-sonnet-4-5 / deepseek-reasoner / gemini-2.5-pro"
-                                onChange={(e) => patchCustomAi({ model: e.target.value })}
-                              />
-                              {customAiModels.length > 0 && (
-                                <Select
-                                  showSearch
-                                  optionFilterProp="label"
-                                  value={customAiModels.some((m) => m.id === customAi.model) ? customAi.model : undefined}
-                                  placeholder={`从已拉取的 ${customAiModels.length} 个模型中选择…`}
-                                  options={customAiModels.map((m) => ({ label: m.id, value: m.id }))}
-                                  onChange={(v) => patchCustomAi({ model: v })}
-                                />
-                              )}
-                            </div>
+                            <AutoComplete
+                              id="settings-ai-custom-model"
+                              allowClear
+                              value={customAi.model}
+                              style={{ width: "100%", maxWidth: 380 }}
+                              options={customAiModels.map((m) => ({ value: m.id, label: m.id }))}
+                              placeholder="输入或选择模型（如 gpt-4.1 / deepseek-reasoner）"
+                              filterOption={(input, option) =>
+                                String(option?.value ?? "").toLowerCase().includes(input.trim().toLowerCase())
+                              }
+                              onChange={(v) => patchCustomAi({ model: v || "" })}
+                            />
                           </div>
 
                           <div className="settings-block" style={{ padding: "12px 18px", background: "var(--panel-soft)", fontSize: 12, color: "var(--panel-muted)" }}>
-                            提示：填写完成后请点击右下角「保存设置」，主界面 AI 诊断组件与诊断弹窗都会自动使用该自定义模型；若服务端同时设置了环境变量 <code>AI_BASE_URL</code> / <code>AI_API_KEY</code>，此处留空时会自动回退读取环境变量。
+                            <div>
+                              提示：填写完成后请点击右下角「保存设置」，主界面 AI 诊断组件与诊断弹窗都会自动使用该自定义模型；若服务端同时设置了环境变量 <code>AI_BASE_URL</code> / <code>AI_API_KEY</code>，此处留空时会自动回退读取环境变量。
+                            </div>
                           </div>
                         </div>
                       ) : (
@@ -2188,10 +2252,11 @@ export function SettingsDrawer(props: {
                           <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
                             <Button
                               size="small"
+                              className={fbClass(fb.get("ai-usage"))}
                               loading={aiUsageBusy || aiUsageLoading}
                               onClick={() => void loadAiUsage(true)}
                             >
-                              {aiUsageErr ? "重试" : "刷新额度"}
+                              {fb.get("ai-usage")?.text || (aiUsageErr ? "重试" : "刷新额度")}
                             </Button>
                           </div>
                         </div>
@@ -2257,25 +2322,30 @@ export function SettingsDrawer(props: {
                           </div>
                           <Button
                             size="small"
+                            className={fbClass(fb.get("ai-models"))}
                             loading={aiModelsBusy}
                             onClick={async () => {
                               setAiModelsBusy(true);
+                              fb.clear("ai-models");
                               try {
                                 const r = await api.aiModels(true);
                                 setAiModels(r.models || []);
                                 setAiModelsSrc(r.source);
-                                toast(r.source === "online" ? `已在线获取 ${r.models.length} 个可用模型` : "已刷新内置模型列表");
+                                fb.ok("ai-models", r.source === "online" ? `✓ 已获取 ${r.models.length} 个` : "✓ 已刷新");
                               } catch (e) {
-                                toast(`获取失败：${(e as Error).message}`, true);
+                                fb.err("ai-models", "✕ 获取失败", (e as Error).message);
                               } finally {
                                 setAiModelsBusy(false);
                               }
                             }}
                           >
-                            在线刷新模型
+                            {fb.get("ai-models")?.text || "在线刷新模型"}
                           </Button>
                         </div>
 
+                        {fb.get("ai-models")?.detail && (
+                          <div className="fb-inline-err" style={{ marginTop: 10 }}>{fb.get("ai-models")?.detail}</div>
+                        )}
                         <div className="settings-row">
                           <div>
                             <label htmlFor="settings-ai-model">默认诊断模型</label>
@@ -2406,31 +2476,44 @@ export function SettingsDrawer(props: {
                             <div className="sr-desc">每日 12:40（UTC 04:40）自动备份配置、待办、便签与自定义图标库（保留 30 天）</div>
                           </div>
                           <div style={{ display: "flex", gap: 8 }}>
-                            <Button size="small" icon={<IconRefresh size={12} />} loading={backupsLoading} onClick={() => void loadR2Backups()}>
-                              刷新
+                            <Button
+                              size="small"
+                              className={fbClass(fb.get("backup-refresh"))}
+                              icon={fb.get("backup-refresh") ? undefined : <IconRefresh size={12} />}
+                              loading={backupsLoading}
+                              onClick={() => void loadR2Backups(undefined, true)}
+                            >
+                              {fb.get("backup-refresh")?.text || "刷新"}
                             </Button>
                             <Button
                               type="primary"
                               size="small"
-                              icon={<IconUpload size={12} />}
+                              className={fbClass(fb.get("backup-create"))}
+                              icon={fb.get("backup-create") ? undefined : <IconUpload size={12} />}
                               loading={backupBusy}
                               onClick={async () => {
                                 setBackupBusy(true);
+                                fb.clear("backup-create");
                                 try {
                                   await api.createBackup();
-                                  toast("已生成云端备份");
+                                  fb.ok("backup-create", "✓ 已备份");
                                   await loadR2Backups();
                                 } catch (ex) {
-                                  toast(`备份失败：${(ex as Error).message}`, true);
+                                  fb.err("backup-create", "✕ 备份失败", (ex as Error).message);
                                 } finally {
                                   setBackupBusy(false);
                                 }
                               }}
                             >
-                              立即备份
+                              {fb.get("backup-create")?.text || "立即备份"}
                             </Button>
                           </div>
                         </div>
+                        {(fb.get("backup-create")?.detail || fb.get("backup-refresh")?.detail) && (
+                          <div className="fb-inline-err">
+                            {fb.get("backup-create")?.detail || fb.get("backup-refresh")?.detail}
+                          </div>
+                        )}
                         {r2Backups.length > 0 ? (
                           <div style={{ padding: "8px 18px 14px", display: "flex", flexDirection: "column", gap: 6, maxHeight: 220, overflowY: "auto" }}>
                             {r2Backups.map((b) => (
@@ -2893,19 +2976,27 @@ export function SettingsDrawer(props: {
                         <Button
                           type={isDirty ? "default" : "primary"}
                           htmlType="submit"
+                          className={fbClass(fb.get("acc-save"))}
                           loading={accBusy}
                           disabled={
-                            !pwOld
-                            || Boolean(userNameErr)
-                            || Boolean(pwNewErr)
-                            || Boolean(pwConfirmErr)
-                            || (!!pwNew && pwNew !== pwNew2)
-                            || (!pwNew && (!newAccUser.trim() || newAccUser.trim() === (username || "")))
+                            !fb.get("acc-save") && (
+                              !pwOld
+                              || Boolean(userNameErr)
+                              || Boolean(pwNewErr)
+                              || Boolean(pwConfirmErr)
+                              || (!!pwNew && pwNew !== pwNew2)
+                              || (!pwNew && (!newAccUser.trim() || newAccUser.trim() === (username || "")))
+                            )
                           }
                         >
-                          更新账号密码
+                          {fb.get("acc-save")?.text || "更新账号密码"}
                         </Button>
                       </div>
+                      {fb.get("acc-save")?.detail && (
+                        <div className="fb-inline-err" style={{ margin: "10px 0 0" }}>
+                          {fb.get("acc-save")?.detail}
+                        </div>
+                      )}
                       <div className="formhint" style={{ marginTop: 10, marginBottom: 0 }}>
                         修改后旧网页会话与采集器旧令牌会自动失效；若路由器采集器使用同一账号密码，请在 LuCI 同步更新后重启采集器。
                       </div>
@@ -3027,8 +3118,14 @@ export function SettingsDrawer(props: {
                   <Button disabled={!isDirty || savingConfig} onClick={() => { setDraft(cloneConfig(config)); setConfirmDiscard(false); pendingAfterCloseRef.current = null; }}>
                     还原
                   </Button>
-                  <Button type="primary" loading={savingConfig} disabled={!authed || !isDirty} onClick={() => void doSave()}>
-                    {dirtyTabs.size > 0 ? `保存设置 (${dirtyTabs.size})` : "保存设置"}
+                  <Button
+                    type="primary"
+                    className={fbClass(fb.get("save-cfg"))}
+                    loading={savingConfig}
+                    disabled={!authed || (!isDirty && !fb.get("save-cfg"))}
+                    onClick={() => void doSave()}
+                  >
+                    {fb.get("save-cfg")?.text || (dirtyTabs.size > 0 ? `保存设置 (${dirtyTabs.size})` : "保存设置")}
                   </Button>
                 </div>
               </div>

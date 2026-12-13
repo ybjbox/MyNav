@@ -7,6 +7,7 @@ import { IconCropModal } from "./IconCropModal";
 import { api, uploadDataUrlAsIcon } from "../api/client";
 import { useStore } from "../state/store";
 import { newId } from "../lib/defaultConfig";
+import { fbClass, useActionFeedback } from "../lib/useActionFeedback";
 import {
   ICON_LIB_CATEGORIES,
   ICON_LIB_EVENT,
@@ -40,6 +41,7 @@ export function IconLibraryModal(props: {
   embedded?: boolean;
 }) {
   const { authed, toast } = useStore();
+  const fb = useActionFeedback();
   const [entries, setEntries] = useState<IconLibraryEntry[]>(() => loadIconLibrary());
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -58,9 +60,10 @@ export function IconLibraryModal(props: {
     setLoading(true);
     try {
       const list = await refreshIconLibraryFromDb();
-      if (!silent) toast(`图标库已刷新（共 ${list.length} 个）`);
+      if (!silent) fb.ok("icon-refresh", `✓ 已刷新 (${list.length})`);
     } catch (e) {
-      toast((e as Error).message, true);
+      if (!silent) fb.err("icon-refresh", "✕ 刷新失败");
+      else toast((e as Error).message, true);
     } finally {
       setLoading(false);
     }
@@ -121,10 +124,11 @@ export function IconLibraryModal(props: {
     if (!editing) return;
     const target = editing.site_url.trim();
     if (!target || target === "https://" || target === "http://") {
-      toast("请先填写关联网站 URL 或域名", true);
+      fb.err("icon-fetch", "✕ 请先填 URL");
       return;
     }
     setFetchingFav(true);
+    fb.clear("icon-fetch");
     try {
       const r = await api.fetchFavicon(target);
       setEditing((prev) => (prev ? {
@@ -133,9 +137,9 @@ export function IconLibraryModal(props: {
         source: prev.source.trim() ? prev.source : r.host,
         site_url: /^https?:\/\//i.test(target) ? target : `https://${r.host}`,
       } : null));
-      toast(`已抓取 ${r.host} 图标，点击保存生效`);
+      fb.ok("icon-fetch", `✓ 已抓取 ${r.host}`);
     } catch (e) {
-      toast((e as Error).message, true);
+      fb.err("icon-fetch", "✕ 抓取失败", (e as Error).message);
     } finally {
       setFetchingFav(false);
     }
@@ -173,15 +177,14 @@ export function IconLibraryModal(props: {
       };
       if (isNew) {
         await api.createIcon(payload);
-        toast("图标已保存");
       } else if (editing.id) {
         await api.updateIcon({ id: editing.id, ...payload });
-        toast("图标已更新");
       }
       await refreshIconLibraryFromDb();
-      setEditing(null);
+      fb.ok("icon-save", isNew ? "✓ 已保存" : "✓ 已更新", 900);
+      window.setTimeout(() => setEditing(null), 550);
     } catch (e) {
-      toast((e as Error).message, true);
+      fb.err("icon-save", "✕ 保存失败", (e as Error).message);
     } finally {
       setSaving(false);
     }
@@ -264,8 +267,15 @@ export function IconLibraryModal(props: {
           placeholder="搜索图标名称、来源、分类或网站…"
           style={{ flex: 1, minWidth: 160 }}
         />
-        <Button size="small" icon={<IconRefresh size={13} />} loading={loading} onClick={() => void handleRefresh(false)} title="刷新图标库">
-          刷新
+        <Button
+          size="small"
+          className={fbClass(fb.get("icon-refresh"))}
+          icon={fb.get("icon-refresh") ? undefined : <IconRefresh size={13} />}
+          loading={loading}
+          onClick={() => void handleRefresh(false)}
+          title="刷新图标库"
+        >
+          {fb.get("icon-refresh")?.text || "刷新"}
         </Button>
         {props.onReset && (
           <Button
@@ -373,16 +383,19 @@ export function IconLibraryModal(props: {
               <Button
                 size="small"
                 type="primary"
-                ghost
+                ghost={!fb.get("icon-fetch")}
+                className={fbClass(fb.get("icon-fetch"))}
                 loading={fetchingFav}
                 onClick={() => void fetchRemoteFavicon()}
               >
-                抓取网站 Favicon 并入库
+                {fb.get("icon-fetch")?.text || "抓取网站 Favicon 并入库"}
               </Button>
-              <span className="formhint" style={{ margin: 0 }}>
-                {editing.icon_content.startsWith("data:")
-                  ? `✓ 已抓取为本地数据（${Math.round(editing.icon_content.length / 1024)} KB），保存后不再依赖外链`
-                  : "填写上方网站 URL 后点击抓取，自动转存至图标库"}
+              <span className="formhint" style={{ margin: 0, color: fb.get("icon-fetch")?.detail ? "#ef4444" : undefined }}>
+                {fb.get("icon-fetch")?.detail
+                  ? fb.get("icon-fetch")?.detail
+                  : editing.icon_content.startsWith("data:")
+                    ? `✓ 已抓取为本地数据（${Math.round(editing.icon_content.length / 1024)} KB），保存后不再依赖外链`
+                    : "填写上方网站 URL 后点击抓取，自动转存至图标库"}
               </span>
             </div>
           )}
@@ -429,10 +442,21 @@ export function IconLibraryModal(props: {
             </div>
           )}
 
+          {fb.get("icon-save")?.detail && (
+            <div className="fb-inline-err" style={{ margin: 0 }}>{fb.get("icon-save")?.detail}</div>
+          )}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
             <Button size="small" onClick={() => setEditing(null)}>取消</Button>
-            <Button type="primary" size="small" loading={saving} icon={<IconCheck size={13} />} disabled={!editing.name.trim()} onClick={() => void commitEdit()}>
-              保存
+            <Button
+              type="primary"
+              size="small"
+              className={fbClass(fb.get("icon-save"))}
+              loading={saving}
+              icon={fb.get("icon-save") ? undefined : <IconCheck size={13} />}
+              disabled={!editing.name.trim()}
+              onClick={() => void commitEdit()}
+            >
+              {fb.get("icon-save")?.text || "保存"}
             </Button>
           </div>
         </div>
