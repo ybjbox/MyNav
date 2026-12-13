@@ -1,29 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { IconX } from "./icons";
+import { useEffect, useState } from "react";
+import { Drawer, Empty, Skeleton, Tag } from "antd";
 import { api } from "../api/client";
 import { useStore } from "../state/store";
 import { fmtDur, fmtTime } from "../lib/format";
 import type { AlertItem } from "../types";
 
-/** 告警抽屉：活动告警 + 近期历史（支持平滑右侧滑入与退场过渡） */
+/** 告警抽屉：活动告警 + 近期历史（Ant Design Drawer） */
 export function AlertsDrawer(props: { open: boolean; onClose: () => void }) {
   const { snapshot } = useStore();
   const [hist, setHist] = useState<AlertItem[] | null>(null);
-  const [rendered, setRendered] = useState(props.open);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    if (props.open) {
-      setRendered(true);
-      const raf1 = window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => setVisible(true));
-      });
-      return () => window.cancelAnimationFrame(raf1);
-    }
-    setVisible(false);
-    const timer = window.setTimeout(() => setRendered(false), 240);
-    return () => window.clearTimeout(timer);
-  }, [props.open]);
 
   useEffect(() => {
     if (!props.open) return;
@@ -32,71 +17,50 @@ export function AlertsDrawer(props: { open: boolean; onClose: () => void }) {
       .catch(() => setHist([]));
   }, [props.open]);
 
-  const onCloseRef = useRef(props.onClose);
-  onCloseRef.current = props.onClose;
-
-  useEffect(() => {
-    if (!props.open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) onCloseRef.current();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [props.open]);
-
-  if (!rendered) return null;
-
   const active = snapshot?.alerts
     ? snapshot.alerts.filter((a) => !a.resolved_at)
     : (hist ?? []).filter((a) => !a.resolved_at);
   const resolvedHist = (hist ?? []).filter((a) => Boolean(a.resolved_at));
 
   return (
-    <>
-      <div
-        className={`drawer-backdrop${visible ? " show" : ""}`}
-        onClick={props.onClose}
-        aria-hidden="true"
-      />
-      <div
-        className={`drawer${visible ? " open" : ""}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label="告警面板"
-        aria-hidden={!visible}
-      >
-        <div className="dhead">
-          <span className="t">告警</span>
-          {active.length > 0 && <span className="tag">{active.length} 条活动</span>}
-          <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}><IconX size={15} /></button>
+    <Drawer
+      open={props.open}
+      placement="right"
+      size={420}
+      onClose={props.onClose}
+      title={
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span>告警</span>
+          {active.length > 0 && <Tag color="error" style={{ marginInlineEnd: 0 }}>{active.length} 条活动</Tag>}
         </div>
-        <div className="dbody">
-          <div className="group-head alert-section-head">
-            <span className="title">活动告警</span>
-            {active.length > 0 && <span className="count">{active.length}</span>}
-          </div>
-          {active.length === 0 ? (
-            <div className="empty">当前没有活动告警</div>
-          ) : (
-            active.map((a) => <Row key={`${a.id}-${a.last_seen}`} a={a} />)
-          )}
-          <div className="group-head alert-section-head" style={{ marginTop: 22 }}>
-            <span className="title">已恢复历史</span>
-            {hist && resolvedHist.length > 0 && <span className="count">{resolvedHist.length}</span>}
-          </div>
-          {!hist ? (
-            <>
-              <div className="skel alert-skel" />
-              <div className="skel alert-skel" />
-            </>
-          ) : resolvedHist.length === 0 ? (
-            <div className="empty">暂无已恢复的历史记录</div>
-          ) : (
-            resolvedHist.slice(0, 50).map((a) => <Row key={`${a.id}-${a.resolved_at}`} a={a} resolved />)
-          )}
-        </div>
+      }
+      styles={{
+        header: { paddingTop: "calc(env(safe-area-inset-top, 0px) + 16px)" },
+        body: { padding: "16px 20px" },
+      }}
+    >
+      <div className="group-head alert-section-head">
+        <span className="title">活动告警</span>
+        {active.length > 0 && <span className="count">{active.length}</span>}
       </div>
-    </>
+      {active.length === 0 ? (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前没有活动告警" style={{ margin: "18px 0" }} />
+      ) : (
+        active.map((a) => <Row key={`${a.id}-${a.last_seen}`} a={a} />)
+      )}
+
+      <div className="group-head alert-section-head" style={{ marginTop: 22 }}>
+        <span className="title">已恢复历史</span>
+        {hist && resolvedHist.length > 0 && <span className="count">{resolvedHist.length}</span>}
+      </div>
+      {!hist ? (
+        <Skeleton active paragraph={{ rows: 4 }} style={{ marginTop: 12 }} />
+      ) : resolvedHist.length === 0 ? (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无已恢复的历史记录" style={{ margin: "18px 0" }} />
+      ) : (
+        resolvedHist.slice(0, 50).map((a) => <Row key={`${a.id}-${a.resolved_at}`} a={a} resolved />)
+      )}
+    </Drawer>
   );
 }
 

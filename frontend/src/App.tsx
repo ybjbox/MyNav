@@ -28,6 +28,7 @@ const LazySettingsDrawer = lazy(() => import("./components/SettingsDrawer").then
 const LazyLoginModal = lazy(() => import("./components/LoginModal").then((m) => ({ default: m.LoginModal })));
 const LazyEditServiceModal = lazy(() => import("./components/EditServiceModal").then((m) => ({ default: m.EditServiceModal })));
 const LazyGroupModal = lazy(() => import("./components/GroupModal").then((m) => ({ default: m.GroupModal })));
+const LazyDiscardAdminModal = lazy(() => import("./components/DiscardAdminModal").then((m) => ({ default: m.DiscardAdminModal })));
 const LazyAiDiagnoseModal = lazy(() => import("./components/AiDiagnoseModal").then((m) => ({ default: m.AiDiagnoseModal })));
 const LazyIconLibraryModal = lazy(() => import("./components/IconLibraryModal").then((m) => ({ default: m.IconLibraryModal })));
 import { manifestOf, widgetRegistry } from "./widgets/registry";
@@ -1122,7 +1123,7 @@ function AppInner() {
         </div>
       )}
 
-      {(settingsTab !== null || !!editing || !!groupDialog || loginOpen || !!trendDevice || alertsEverOpened || aiOpen || !!widgetIconTargetId) && (
+      {(settingsTab !== null || !!editing || !!groupDialog || loginOpen || !!trendDevice || alertsEverOpened || aiOpen || !!widgetIconTargetId || discardAdminOpen) && (
         <Suspense fallback={null}>
           <LazyAntdShell>
             {trendDevice && <LazyTrendModal deviceId={trendDevice} onClose={() => setTrendDevice(null)} />}
@@ -1174,46 +1175,15 @@ function AppInner() {
               />
             )}
             {discardAdminOpen && (
-              <div
-                className="overlay show"
-                role="dialog"
-                aria-modal="true"
-                aria-label="放弃未保存的编辑"
-                onClick={(e) => {
-                  if (e.target === e.currentTarget) setDiscardAdminOpen(false);
+              <LazyDiscardAdminModal
+                open={discardAdminOpen}
+                onCancel={() => setDiscardAdminOpen(false)}
+                onConfirm={() => {
+                  setDraft(cloneConfig(config));
+                  setDiscardAdminOpen(false);
+                  toast("已放弃未保存的修改");
                 }}
-              >
-                <div className="modal" style={{ maxWidth: 380 }}>
-                  <div className="modal-head">
-                    <span className="t" style={{ fontSize: 15, fontWeight: 600 }}>放弃未保存的编辑？</span>
-                  </div>
-                  <p style={{ margin: "12px 0 18px", fontSize: 13.5, lineHeight: 1.6, color: "var(--panel-muted)" }}>
-                    将还原本次编辑模式中对卡片、分组和组件的所有未保存改动，此操作无法撤销。
-                  </p>
-                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-                    <button
-                      type="button"
-                      className="ap-btn ghost"
-                      style={{ padding: "6px 14px" }}
-                      onClick={() => setDiscardAdminOpen(false)}
-                    >
-                      继续编辑
-                    </button>
-                    <button
-                      type="button"
-                      className="ap-btn"
-                      style={{ padding: "6px 14px", background: "#ef4444", color: "#fff", borderColor: "#ef4444" }}
-                      onClick={() => {
-                        setDraft(cloneConfig(config));
-                        setDiscardAdminOpen(false);
-                        toast("已放弃未保存的修改");
-                      }}
-                    >
-                      确定放弃
-                    </button>
-                  </div>
-                </div>
-              </div>
+              />
             )}
             {editing && (draft || authed) && (
               <LazyEditServiceModal

@@ -1,13 +1,13 @@
 /* AI 日志诊断弹窗（Cloudflare Workers AI）：自动读取采集器上报的 OpenWrt / OpenClash / NAS 日志进行分析 */
 import { useEffect, useRef, useState } from "react";
-import { Button, Input, Segmented, Select } from "antd";
+import { Button, Input, Modal, Popconfirm, Segmented, Select, Tag } from "antd";
 import { api } from "../api/client";
 import { AI_FALLBACK_MODELS, formatAiModelOption, resolveActiveModelId, type AiModelInfo, type AiUsageInfo } from "../lib/aiModels";
 import { cloneConfig } from "../lib/defaultConfig";
 import { fbClass, useActionFeedback } from "../lib/useActionFeedback";
 import { useStore } from "../state/store";
 import { AiMarkdown } from "./AiMarkdown";
-import { IconSparkles, IconX } from "./icons";
+import { IconSparkles } from "./icons";
 
 export interface AiPromptPreset {
   id: string;
@@ -85,18 +85,6 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
   const [elapsedSec, setElapsedSec] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
 
-
-  const onCloseRef = useRef(props.onClose);
-  onCloseRef.current = props.onClose;
-
-  useEffect(() => {
-    if (!props.open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) onCloseRef.current();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [props.open]);
 
   useEffect(() => {
     if (!props.open) return;
@@ -396,40 +384,27 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
   const activeLogLines = logCache.byKey[activeKey];
 
   return (
-    <div
-      className="overlay show"
-      role="dialog"
-      aria-modal="true"
-      aria-label="AI 日志诊断"
-      onClick={(e) => { if (e.target === e.currentTarget) props.onClose(); }}
+    <Modal
+      open={props.open}
+      centered
+      width="min(760px, 95vw)"
+      footer={null}
+      onCancel={props.onClose}
+      title={
+        <span className="brand" style={{ gap: 8 }}>
+          <span className="mark"><IconSparkles size={15} /></span>
+          AI 日志诊断
+        </span>
+      }
+      styles={{ body: { maxHeight: "76vh", overflowY: "auto", paddingRight: 2 } }}
     >
-      <div className="modal" style={{ width: "min(760px, 95vw)", maxHeight: "88vh", display: "flex", flexDirection: "column" }}>
-        <div className="modal-head">
-          <span className="brand" style={{ gap: 8 }}>
-            <span className="mark"><IconSparkles size={15} /></span>
-            AI 日志诊断
-          </span>
-          <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}>
-            <IconX size={15} />
-          </button>
-        </div>
-
-        <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto", paddingRight: 2 }}>
+        <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 12 }}>
           <div className="ai-toolbar-row">
             <span className="ai-toolbar-title" style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               <span>当前引擎</span>
-              <span
-                style={{
-                  fontSize: 11,
-                  fontWeight: 500,
-                  padding: "1px 7px",
-                  borderRadius: 999,
-                  background: "rgba(50, 97, 227, 0.12)",
-                  color: "#3261e3",
-                }}
-              >
+              <Tag color="blue" style={{ marginInlineEnd: 0, borderRadius: 999 }}>
                 {isCustomProvider ? "自定义 API" : "Workers AI"}
-              </span>
+              </Tag>
               <Button
                 size="small"
                 type="link"
@@ -723,19 +698,9 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
                           <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, color: "var(--panel-fg)" }}>
                             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span>
                             {isDef && (
-                              <span
-                                style={{
-                                  fontSize: 10.5,
-                                  fontWeight: 500,
-                                  padding: "0 6px",
-                                  borderRadius: 999,
-                                  background: "rgba(50, 97, 227, 0.14)",
-                                  color: "#3261e3",
-                                  flexShrink: 0,
-                                }}
-                              >
+                              <Tag color="blue" style={{ marginInlineEnd: 0, fontSize: 10.5, lineHeight: "16px", paddingInline: 6, borderRadius: 999, flexShrink: 0 }}>
                                 默认
-                              </span>
+                              </Tag>
                             )}
                           </div>
                           <div
@@ -784,9 +749,17 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
                           <Button size="small" disabled={promptSaving} onClick={() => startEditPreset(p)}>
                             编辑
                           </Button>
-                          <Button size="small" danger disabled={promptSaving} onClick={() => void deletePreset(p.id)}>
-                            删除
-                          </Button>
+                          <Popconfirm
+                            title={`确定删除提示词「${p.name}」？`}
+                            okText="删除"
+                            cancelText="取消"
+                            okButtonProps={{ danger: true }}
+                            onConfirm={() => void deletePreset(p.id)}
+                          >
+                            <Button size="small" danger disabled={promptSaving}>
+                              删除
+                            </Button>
+                          </Popconfirm>
                         </div>
                       </div>
                     );
@@ -898,7 +871,6 @@ export function AiDiagnoseModal(props: { open: boolean; onClose: () => void }) {
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

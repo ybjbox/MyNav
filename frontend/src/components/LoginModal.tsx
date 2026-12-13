@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Button, Input } from "antd";
+import { Alert, Button, Input, Modal } from "antd";
 import { isExtensionRuntime } from "../api/client";
-import { IconX, IconActivity } from "./icons";
+import { IconActivity } from "./icons";
 import { TurnstileBox } from "./TurnstileBox";
 import { useStore } from "../state/store";
 
-/** 账号密码登录弹窗 */
+/** 账号密码登录弹窗（Ant Design Modal） */
 export function LoginModal(props: { onClose: () => void }) {
   const { login, toast, turnstileSiteKey } = useStore();
   const [user, setUser] = useState("");
@@ -22,17 +22,6 @@ export function LoginModal(props: { onClose: () => void }) {
     return () => {
       mountedRef.current = false;
     };
-  }, []);
-
-  const onCloseRef = useRef(props.onClose);
-  onCloseRef.current = props.onClose;
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) onCloseRef.current();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   const submit = async (e: React.FormEvent) => {
@@ -61,14 +50,38 @@ export function LoginModal(props: { onClose: () => void }) {
   };
 
   return (
-    <div className="overlay show" role="dialog" aria-modal="true" aria-label="账号登录" onClick={(e) => { if (e.target === e.currentTarget) props.onClose(); }}>
-      <form className="modal narrow" onSubmit={submit}>
-        <div className="modal-head">
-          <span className="brand"><span className="mark"><IconActivity size={15} strokeWidth={1.8} /></span>NAV</span>
-          <button type="button" className="iconbtn close" aria-label="关闭" onClick={props.onClose}><IconX size={15} /></button>
+    <Modal
+      open
+      centered
+      width={400}
+      title={
+        <span className="brand" style={{ gap: 8 }}>
+          <span className="mark"><IconActivity size={15} strokeWidth={1.8} /></span>
+          NAV
+        </span>
+      }
+      onCancel={props.onClose}
+      footer={[
+        <Button key="cancel" onClick={props.onClose}>
+          取消
+        </Button>,
+        <Button
+          key="submit"
+          type="primary"
+          htmlType="submit"
+          form="login-modal-form"
+          loading={busy}
+          disabled={!user.trim() || !pw || (needTurnstile && !turnstileToken)}
+        >
+          登录
+        </Button>,
+      ]}
+    >
+      <form id="login-modal-form" onSubmit={submit}>
+        <div className="formhint" style={{ marginTop: 8 }}>
+          使用账号与密码登录后，可编辑导航、查看监控数据与 AI 诊断
         </div>
-        <div className="formhint" style={{ marginTop: 14 }}>使用账号与密码登录后，可编辑导航、查看监控数据与 AI 诊断</div>
-        {err && <div className="formerr" role="alert">{err}</div>}
+        {err && <Alert type="error" showIcon title={err} style={{ marginBottom: 12 }} />}
         <div className="field">
           <label htmlFor="lg-user">账号</label>
           <Input
@@ -98,11 +111,7 @@ export function LoginModal(props: { onClose: () => void }) {
             onToken={setTurnstileToken}
           />
         )}
-        <div className="formfoot">
-          <Button onClick={props.onClose}>取消</Button>
-          <Button type="primary" htmlType="submit" loading={busy} disabled={!user.trim() || !pw || (needTurnstile && !turnstileToken)}>登录</Button>
-        </div>
       </form>
-    </div>
+    </Modal>
   );
 }
