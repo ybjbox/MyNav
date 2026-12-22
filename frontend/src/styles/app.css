@@ -3800,6 +3800,25 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
 .widget-notes .notes-title { font-size: 14px; font-weight: 650; color: #0f172a; white-space: nowrap; }
 .widget-notes .notes-head-right { display: flex; align-items: center; gap: 6px; }
 .widget-notes .notes-saved { font-size: 11px; color: #94a3b8; white-space: nowrap; }
+.widget-notes .notes-saved.is-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+.widget-notes .notes-saved.is-btn:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.06);
+  color: #475569;
+}
+.widget-notes .notes-saved.is-btn:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+.widget-notes .notes-saved.is-error {
+  color: #ef4444;
+}
 .widget-notes .notes-editor-slot { flex: 1; min-height: 0; display: flex; }
 
 /* 常用图标组件 */
@@ -7521,6 +7540,13 @@ html[data-theme="dark"] .widget-notes .notes-title {
 }
 html[data-theme="dark"] .widget-notes .notes-saved {
   color: #94a3b8;
+}
+html[data-theme="dark"] .widget-notes .notes-saved.is-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+}
+html[data-theme="dark"] .widget-notes .notes-saved.is-error {
+  color: #f87171;
 }
 html[data-theme="dark"] .notes-expand-btn {
   background: rgba(255, 255, 255, 0.08);

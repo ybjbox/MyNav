@@ -1,5 +1,5 @@
-/* 快捷便签组件（Tiptap v3 双态混合模式）：登录后自动多端同步，未登录仅保存在本机 */
-import { useEffect, useMemo, useRef, useState } from "react";
+/* 快捷便签 WeTab 风格组件（Tiptap v3 双态混合模式）：已登录走 Cloudflare KV + NavHub 实时多端同步；未登录使用本机 localStorage */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, apiUrl } from "../api/client";
 import { RichNoteEditor } from "../components/RichNoteEditor";
@@ -11,8 +11,11 @@ import { useStore } from "../state/store";
 import type { WidgetProps } from "./registry";
 
 const NOTES_KEY = "nav:notes";
+const NOTES_SYNC_DEBOUNCE_MS = 1200;
 
-function loadLocalNotes(): string {
+type NoteSyncStatus = "local" | "loading" | "pending" | "saving" | "synced" | "error";
+
+function loadNotesLocal(): string {
   try {
     return localStorage.getItem(NOTES_KEY) || "";
   } catch {
@@ -20,11 +23,11 @@ function loadLocalNotes(): string {
   }
 }
 
-function saveLocalNotes(content: string) {
+function saveNotesLocal(val: string): void {
   try {
-    localStorage.setItem(NOTES_KEY, content);
+    localStorage.setItem(NOTES_KEY, val);
   } catch {
-    /* 忽略 */
+    /* 忽略隐私模式或配额异常 */
   }
 }
 
@@ -32,132 +35,235 @@ export function WidgetNotes(props: WidgetProps) {
   const hasCustomIcon = useWidgetIconResolved(props.inst?.icon);
   const { authed, toast } = useStore();
   const fb = useActionFeedback();
-  const [content, setContent] = useState(() => loadLocalNotes());
-  const [statusText, setStatusText] = useState<string | null>(null);
+  const [content, setContent] = useState(() => loadNotesLocal());
+  const [localSaved, setLocalSaved] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<NoteSyncStatus>(() => (authed ? "loading" : "local"));
   const [expanded, setExpanded] = useState(false);
 
-  const hydratedRef = useRef(false);
-  const skipNextPushRef = useRef(false);
-  const lastRemoteRef = useRef<string | null>(null);
-  const saveTimerRef = useRef<number | null>(null);
+  const contentRef = useRef(content);
+  contentRef.current = content;
+  const authedRef = useRef(authed);
+  authedRef.current = authed;
+  const lastSyncedContentRef = useRef<string | null>(null);
+  const lastSyncedAtRef = useRef(0);
+  const dirtyRef = useRef(false);
+  const savingCountRef = useRef(0);
+  const saveSeqRef = useRef(0);
+  const debounceTimerRef = useRef<number | null>(null);
+
   const plainText = useMemo(() => stripHtmlToPlainText(content), [content]);
 
-  // 登录后拉取远程便签（若远程为空且本机有内容，自动迁移同步）
+  const clearDebounce = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
+
+  const pushToCloud = useCallback(
+    async (nextContent: string, opts?: { keepalive?: boolean; silent?: boolean }) => {
+      if (!authedRef.current) return;
+      const seq = ++saveSeqRef.current;
+      savingCountRef.current += 1;
+      setSyncStatus("saving");
+      try {
+        const res = await api.putNotes(nextContent, { keepalive: opts?.keepalive });
+        if (seq >= saveSeqRef.current) {
+          lastSyncedContentRef.current = res.content;
+          lastSyncedAtRef.current = Math.max(lastSyncedAtRef.current, res.updatedAt || Date.now());
+          if (contentRef.current === nextContent) {
+            dirtyRef.current = false;
+            setSyncStatus("synced");
+          }
+        }
+      } catch (e) {
+        if (seq === saveSeqRef.current) {
+          dirtyRef.current = true;
+          setSyncStatus("error");
+          if (!opts?.silent) {
+            toast(`便签云端同步失败（已暂存本机）：${(e as Error).message}`, true);
+          }
+        }
+      } finally {
+        savingCountRef.current = Math.max(0, savingCountRef.current - 1);
+      }
+    },
+    [toast],
+  );
+
+  const flushPendingSave = useCallback(
+    (useKeepalive = false) => {
+      clearDebounce();
+      if (!authedRef.current || !dirtyRef.current) return;
+      if (contentRef.current === lastSyncedContentRef.current) {
+        dirtyRef.current = false;
+        setSyncStatus("synced");
+        return;
+      }
+      void pushToCloud(contentRef.current, { keepalive: useKeepalive, silent: useKeepalive });
+    },
+    [clearDebounce, pushToCloud],
+  );
+
+  const loadCloudNotes = useCallback(
+    async (silent = false) => {
+      if (!authedRef.current) return;
+      if (!silent) setSyncStatus("loading");
+      try {
+        const res = await api.getNotes();
+        if (!authedRef.current) return;
+        if (res.updatedAt === null && !res.content.trim()) {
+          const local = loadNotesLocal();
+          if (local && stripHtmlToPlainText(local)) {
+            contentRef.current = local;
+            setContent(local);
+            dirtyRef.current = true;
+            await pushToCloud(local, { silent: true });
+            return;
+          }
+          lastSyncedContentRef.current = "";
+          lastSyncedAtRef.current = 0;
+          dirtyRef.current = false;
+          setSyncStatus("synced");
+          return;
+        }
+        if (!dirtyRef.current) {
+          contentRef.current = res.content;
+          lastSyncedContentRef.current = res.content;
+          lastSyncedAtRef.current = res.updatedAt || 0;
+          saveNotesLocal(res.content);
+          setContent(res.content);
+          setSyncStatus("synced");
+        }
+      } catch (e) {
+        if (!silent) {
+          setSyncStatus("error");
+          toast(`云端便签拉取失败：${(e as Error).message}`, true);
+        }
+      }
+    },
+    [pushToCloud, toast],
+  );
+
+  // 登录态切换：登录后拉取云端（首次自动迁入本机非空便签），退出后回落本机存储
   useEffect(() => {
     if (!authed) {
-      hydratedRef.current = true;
-      lastRemoteRef.current = null;
-      setStatusText(null);
+      clearDebounce();
+      dirtyRef.current = false;
+      lastSyncedContentRef.current = null;
+      lastSyncedAtRef.current = 0;
+      setSyncStatus("local");
       return;
     }
-    let alive = true;
-    hydratedRef.current = false;
-    setStatusText("同步中…");
-    api
-      .getNotes()
-      .then((res) => {
-        if (!alive) return;
-        const remote = typeof res.content === "string" ? res.content : "";
-        const local = loadLocalNotes();
-        if (remote) {
-          lastRemoteRef.current = remote;
-          if (remote !== content) {
-            skipNextPushRef.current = true;
-            setContent(remote);
-          }
-          saveLocalNotes(remote);
-          setStatusText("已同步");
-        } else if (local && stripHtmlToPlainText(local)) {
-          lastRemoteRef.current = local;
-          void api
-            .putNotes(local)
-            .then(() => {
-              if (alive) setStatusText("已同步");
-            })
-            .catch(() => {
-              if (alive) setStatusText("同步失败");
-            });
-        } else {
-          lastRemoteRef.current = "";
-          setStatusText("已同步");
-        }
-        hydratedRef.current = true;
-      })
-      .catch(() => {
-        if (!alive) return;
-        hydratedRef.current = true;
-        setStatusText("同步失败");
-      });
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authed]);
+    void loadCloudNotes(false);
+  }, [authed, clearDebounce, loadCloudNotes]);
 
-  // 监听多端实时推送
+  // 订阅 NavHub Durable Object 实时广播，多端毫秒级同步
   useEffect(() => {
     if (!authed) return;
-    const onRemoteUpdate = (e: Event) => {
-      const detail = (e as CustomEvent<{ content?: string }>).detail;
-      if (!detail || typeof detail.content !== "string") return;
-      if (detail.content === lastRemoteRef.current) return;
-      lastRemoteRef.current = detail.content;
-      skipNextPushRef.current = true;
-      setContent(detail.content);
-      saveLocalNotes(detail.content);
-      setStatusText("已同步");
-    };
-    window.addEventListener("nav:notes-updated", onRemoteUpdate);
-    return () => window.removeEventListener("nav:notes-updated", onRemoteUpdate);
-  }, [authed]);
-
-  // 内容变更时本地立即持久化；登录态防抖同步至服务端
-  useEffect(() => {
-    if (!hydratedRef.current) return;
-    if (skipNextPushRef.current) {
-      skipNextPushRef.current = false;
-      return;
-    }
-    saveLocalNotes(content);
-    if (!authed) {
-      setStatusText("已存本机");
-      return;
-    }
-    if (content === lastRemoteRef.current) return;
-    setStatusText("保存中…");
-    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => {
-      saveTimerRef.current = null;
-      api
-        .putNotes(content)
-        .then(() => {
-          lastRemoteRef.current = content;
-          setStatusText("已保存");
-        })
-        .catch(() => {
-          setStatusText("同步失败");
-        });
-    }, 650);
-    return () => {
-      if (saveTimerRef.current) {
-        window.clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
+    const onNotesUpdated = (ev: Event) => {
+      if (savingCountRef.current > 0 || dirtyRef.current) return;
+      const detail = (ev as CustomEvent<{ content?: string; updatedAt?: number }>).detail;
+      if (detail?.updatedAt && detail.updatedAt <= lastSyncedAtRef.current) return;
+      if (typeof detail?.content === "string") {
+        contentRef.current = detail.content;
+        lastSyncedContentRef.current = detail.content;
+        lastSyncedAtRef.current = detail.updatedAt || Date.now();
+        saveNotesLocal(detail.content);
+        setContent(detail.content);
+        setSyncStatus("synced");
+      } else {
+        void loadCloudNotes(true);
       }
     };
-  }, [content, authed]);
+    window.addEventListener("nav:notes-updated", onNotesUpdated);
+    return () => window.removeEventListener("nav:notes-updated", onNotesUpdated);
+  }, [authed, loadCloudNotes]);
 
-  // 访客模式下监听同浏览器跨标签页更新
+  // 同一浏览器其他标签页 localStorage 同步
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (e.key === NOTES_KEY && !authed) {
-        skipNextPushRef.current = true;
-        setContent(e.newValue || "");
-        setStatusText("已存本机");
-      }
+      if (e.key !== NOTES_KEY || dirtyRef.current) return;
+      const next = e.newValue || "";
+      contentRef.current = next;
+      setContent(next);
+      if (!authedRef.current) setLocalSaved(true);
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [authed]);
+  }, []);
+
+  // 切后台、关闭页面或组件卸载时立即冲刷防抖中的云端保存，避免丢失末尾输入
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flushPendingSave(true);
+    };
+    const onPageHide = () => flushPendingSave(true);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+      flushPendingSave(true);
+    };
+  }, [flushPendingSave]);
+
+  const closeExpanded = useCallback(() => {
+    flushPendingSave(false);
+    setExpanded(false);
+  }, [flushPendingSave]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
+        closeExpanded();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [expanded, closeExpanded]);
+
+  const handleChange = useCallback(
+    (nextHtml: string) => {
+      if (nextHtml === contentRef.current) return;
+      contentRef.current = nextHtml;
+      setContent(nextHtml);
+      saveNotesLocal(nextHtml);
+
+      if (!authedRef.current) {
+        setLocalSaved(true);
+        setSyncStatus("local");
+        return;
+      }
+
+      if (nextHtml === lastSyncedContentRef.current) {
+        clearDebounce();
+        dirtyRef.current = false;
+        setSyncStatus("synced");
+        return;
+      }
+
+      dirtyRef.current = true;
+      setSyncStatus("pending");
+      clearDebounce();
+      debounceTimerRef.current = window.setTimeout(() => {
+        debounceTimerRef.current = null;
+        void pushToCloud(contentRef.current);
+      }, NOTES_SYNC_DEBOUNCE_MS);
+    },
+    [clearDebounce, pushToCloud],
+  );
+
+  const handleManualSync = () => {
+    if (!authed) return;
+    if (dirtyRef.current || syncStatus === "error") {
+      flushPendingSave(false);
+    } else {
+      void loadCloudNotes(false);
+    }
+  };
 
   const handleUploadNoteImage = authed
     ? async (file: File): Promise<string | null> => {
@@ -182,20 +288,23 @@ export function WidgetNotes(props: WidgetProps) {
     }
   };
 
-  useEffect(() => {
-    if (!expanded) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) {
-        e.preventDefault();
-        setExpanded(false);
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [expanded]);
+  const statusText = !authed
+    ? localSaved
+      ? "已保存"
+      : "本机存储"
+    : syncStatus === "loading" || syncStatus === "saving"
+      ? "同步中…"
+      : syncStatus === "pending"
+        ? "待同步…"
+        : syncStatus === "error"
+          ? "同步失败 · 重试"
+          : "云端已同步";
 
-  const fallbackStatus = authed ? "已同步" : "仅存本机";
-  const displayStatus = statusText || fallbackStatus;
+  const statusTitle = !authed
+    ? "登录后自动云端多端同步"
+    : syncStatus === "error" || syncStatus === "pending"
+      ? "点击立即同步至云端"
+      : "已开启云端同步，点击立即拉取最新内容";
 
   return (
     <>
@@ -210,7 +319,21 @@ export function WidgetNotes(props: WidgetProps) {
             <span className="notes-title">随手便签</span>
           </span>
           <div className="notes-head-right">
-            <span className="notes-saved">{displayStatus}</span>
+            {authed ? (
+              <button
+                type="button"
+                className={`notes-saved is-btn${syncStatus === "error" ? " is-error" : ""}`}
+                onClick={handleManualSync}
+                disabled={syncStatus === "loading" || syncStatus === "saving"}
+                title={statusTitle}
+              >
+                {statusText}
+              </button>
+            ) : (
+              <span className="notes-saved" title={statusTitle}>
+                {statusText}
+              </span>
+            )}
             <button
               type="button"
               className="notes-expand-btn"
@@ -228,7 +351,7 @@ export function WidgetNotes(props: WidgetProps) {
           </div>
         </div>
         <div className="notes-editor-slot">
-          <RichNoteEditor value={content} onChange={setContent} mode="compact" onUploadImage={handleUploadNoteImage} />
+          <RichNoteEditor value={content} onChange={handleChange} mode="compact" onUploadImage={handleUploadNoteImage} />
         </div>
       </div>
 
@@ -240,7 +363,7 @@ export function WidgetNotes(props: WidgetProps) {
             aria-modal="true"
             aria-label="便签专注编辑"
             onClick={(e) => {
-              if (e.target === e.currentTarget) setExpanded(false);
+              if (e.target === e.currentTarget) closeExpanded();
             }}
           >
             <div className="modal notes-modal">
@@ -248,10 +371,21 @@ export function WidgetNotes(props: WidgetProps) {
                 <span className="t" style={{ fontSize: 15, fontWeight: 600 }}>
                   随手便签
                   <span style={{ marginLeft: 10, fontSize: 12, fontWeight: 400, color: "var(--panel-muted)" }}>
-                    {displayStatus} · {plainText.length} 字
+                    {statusText} · {plainText.length} 字
                   </span>
                 </span>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>
+                  {authed && (
+                    <button
+                      type="button"
+                      className="notes-copy-btn"
+                      disabled={syncStatus === "loading" || syncStatus === "saving"}
+                      onClick={handleManualSync}
+                      title={statusTitle}
+                    >
+                      ↻ 同步
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={`notes-copy-btn${fb.get("copy-notes") ? ` ${fbClass(fb.get("copy-notes"))}` : ""}`}
@@ -266,14 +400,14 @@ export function WidgetNotes(props: WidgetProps) {
                     className="iconbtn close"
                     aria-label="关闭"
                     style={{ marginLeft: 0 }}
-                    onClick={() => setExpanded(false)}
+                    onClick={closeExpanded}
                   >
                     <IconX size={15} />
                   </button>
                 </div>
               </div>
               <div className="notes-modal-body">
-                <RichNoteEditor value={content} onChange={setContent} mode="full" onUploadImage={handleUploadNoteImage} />
+                <RichNoteEditor value={content} onChange={handleChange} mode="full" onUploadImage={handleUploadNoteImage} />
               </div>
             </div>
           </div>,

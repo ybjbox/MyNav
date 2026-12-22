@@ -64,7 +64,7 @@ export const widgetRegistry: WidgetManifest[] = [
   {
     type: "notes",
     name: "便签",
-    desc: "随手记 · 本机存储",
+    desc: "随手记 · 云端同步 / 本机存储",
     category: "效率",
     defaultSpan: 1,
     defaultSize: "2x2",

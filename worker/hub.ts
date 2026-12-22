@@ -45,6 +45,42 @@ export class NavHub extends DurableObject<Env> {
     return false;
   }
 
+  /** 读取未过期的窗口计数（用于登录失败阈值判断，零 KV 写入） */
+  async getCounter(key: string): Promise<number> {
+    const now = Date.now();
+    this.ctx.storage.sql.exec("DELETE FROM rate_limits WHERE reset_at <= ?", now);
+    const existing = this.ctx.storage.sql
+      .exec<{ count: number; reset_at: number }>("SELECT count, reset_at FROM rate_limits WHERE k = ?", key)
+      .toArray()[0];
+    return existing ? Number(existing.count) || 0 : 0;
+  }
+
+  /** 递增窗口计数并返回新值 */
+  async incrementCounter(key: string, windowMs = 900_000): Promise<number> {
+    const now = Date.now();
+    const nextReset = now + Math.max(1000, windowMs);
+    this.ctx.storage.sql.exec("DELETE FROM rate_limits WHERE reset_at <= ?", now);
+    const existing = this.ctx.storage.sql
+      .exec<{ count: number; reset_at: number }>("SELECT count, reset_at FROM rate_limits WHERE k = ?", key)
+      .toArray()[0];
+    if (existing) {
+      const nextCount = (Number(existing.count) || 0) + 1;
+      this.ctx.storage.sql.exec("UPDATE rate_limits SET count = count + 1, reset_at = ? WHERE k = ?", nextReset, key);
+      return nextCount;
+    }
+    this.ctx.storage.sql.exec(
+      "INSERT INTO rate_limits (k, count, reset_at) VALUES (?, 1, ?)",
+      key,
+      nextReset,
+    );
+    return 1;
+  }
+
+  /** 登录成功后清空对应 IP 的失败计数 */
+  async clearCounter(key: string): Promise<void> {
+    this.ctx.storage.sql.exec("DELETE FROM rate_limits WHERE k = ?", key);
+  }
+
   /** 为 MV3 扩展端签发 60 秒一次性 WS 握手票据，避免把长效 JWT 暴露在 URL 参数中 */
   async issueWsTicket(username: string, ttlMs = 60_000): Promise<string> {
     const now = Date.now();

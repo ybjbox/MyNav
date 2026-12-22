@@ -285,6 +285,7 @@ export function SettingsDrawer(props: {
     authed,
     username,
     turnstileSiteKey,
+    turnstileRequired,
     login,
     logout,
     updateAccount,
@@ -984,7 +985,7 @@ export function SettingsDrawer(props: {
   const isR2Wallpaper = /^\/api\/media\/[a-z0-9/_.-]+$/i.test(draft.site.wallpaper || "");
   const customWallpaperVal = !isPresetWp && !isR2Wallpaper ? (draft.site.wallpaper || "") : "";
   const customWallpaperErr = validateCustomWallpaperUrl(draft.site.wallpaper, presetWallpaperIds);
-  const needLoginTurnstile = Boolean(turnstileSiteKey) && !isExtensionRuntime();
+  const needLoginTurnstile = Boolean(turnstileSiteKey && turnstileRequired) && !isExtensionRuntime();
   const autoDetectChecked = draft.site.network?.autoDetect ?? true;
   const probeUrlVal = (draft.site.network?.probeUrl || "").trim();
   const probeUrlErr = autoDetectChecked && probeUrlVal && !isValidHttpUrl(probeUrlVal) ? "探针地址需以 http:// 或 https:// 开头" : null;

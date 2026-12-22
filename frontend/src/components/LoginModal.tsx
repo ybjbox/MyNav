@@ -7,7 +7,7 @@ import { useStore } from "../state/store";
 
 /** 账号密码登录弹窗（Ant Design Modal） */
 export function LoginModal(props: { onClose: () => void }) {
-  const { login, toast, turnstileSiteKey } = useStore();
+  const { login, toast, turnstileSiteKey, turnstileRequired } = useStore();
   const [user, setUser] = useState("");
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
@@ -15,7 +15,7 @@ export function LoginModal(props: { onClose: () => void }) {
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileResetSeq, setTurnstileResetSeq] = useState(0);
 
-  const needTurnstile = Boolean(turnstileSiteKey) && !isExtensionRuntime();
+  const needTurnstile = Boolean(turnstileSiteKey && turnstileRequired) && !isExtensionRuntime();
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;

@@ -1,5 +1,6 @@
 /* Cloudflare R2 媒体图床（壁纸 / 图标 / 便签插图）与配置云端备份 */
 import { Env, err, json, rateLimited, requireAdmin } from "./_shared";
+import { notifyNavHub } from "./hub";
 
 export type MediaFolder = "wallpapers" | "icons" | "notes";
 
@@ -369,9 +370,9 @@ export async function restoreBackupHandler(req: Request, env: Env): Promise<Resp
   const obj = await env.MEDIA.get(key);
   if (!obj) return err(404, "备份文件不存在");
 
-  let snap: { config?: Record<string, unknown> | null; todos?: unknown[]; notes?: string };
+  let snap: { config?: Record<string, unknown> | null; todos?: unknown[]; notes?: unknown };
   try {
-    snap = JSON.parse(await obj.text()) as { config?: Record<string, unknown> | null; todos?: unknown[]; notes?: string };
+    snap = JSON.parse(await obj.text()) as { config?: Record<string, unknown> | null; todos?: unknown[]; notes?: unknown };
   } catch {
     return err(400, "备份文件已损坏");
   }
@@ -391,14 +392,23 @@ export async function restoreBackupHandler(req: Request, env: Env): Promise<Resp
 
   let restoredTodosCount = 0;
   if (Array.isArray(snap.todos)) {
-    await env.KV.put("todos:data", JSON.stringify({ todos: snap.todos, updatedAt: Date.now() }));
+    const todosUpdatedAt = Date.now();
+    await env.KV.put("todos:data", JSON.stringify({ todos: snap.todos, updatedAt: todosUpdatedAt }));
+    await notifyNavHub(env, { type: "todos:updated", payload: { todos: snap.todos, updatedAt: todosUpdatedAt } });
     restoredTodosCount = snap.todos.length;
   }
+  let restoredNotes = false;
   if (typeof snap.notes === "string") {
-    await env.KV.put("notes:data", JSON.stringify({ content: snap.notes, updatedAt: Date.now() }));
+    const notesUpdatedAt = Date.now();
+    await env.KV.put("notes:data", JSON.stringify({ content: snap.notes, updatedAt: notesUpdatedAt }));
+    await notifyNavHub(env, {
+      type: "notes:updated",
+      payload: snap.notes.length <= 32 * 1024 ? { content: snap.notes, updatedAt: notesUpdatedAt } : { updatedAt: notesUpdatedAt },
+    });
+    restoredNotes = true;
   }
 
-  return json({ ok: true, key, version: nextVer, restoredTodosCount });
+  return json({ ok: true, key, version: nextVer, restoredTodosCount, restoredNotes });
 }
 
 export async function deleteBackupHandler(req: Request, env: Env): Promise<Response> {

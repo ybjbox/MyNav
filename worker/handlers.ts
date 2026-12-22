@@ -1,16 +1,23 @@
 /* API 处理器集合（由 Pages Functions 迁移为单入口 Worker） */
 import {
   Env,
+  LOGIN_TURNSTILE_FAIL_THRESHOLD,
+  SESSION_RENEW_WINDOW_SEC,
+  SESSION_TTL_SEC,
   USERNAME_RE,
+  clearLoginFails,
   edgeCacheGet,
   edgeCachePut,
   ensureUsersTable,
   err,
+  getCookie,
+  getLoginFailCount,
   getNavHub,
   hashPassword,
   isExtensionOrigin,
   json,
   rateLimited,
+  recordLoginFail,
   requireAdmin,
   requireCollector,
   signCollectorToken,
@@ -35,6 +42,11 @@ function isHttpsReq(req: Request): boolean {
     if (new URL(req.url).protocol === "https:") return true;
   } catch { /* ignore */ }
   return req.headers.get("x-forwarded-proto") === "https";
+}
+
+function buildSessionCookie(req: Request, token: string): string {
+  const sec = isHttpsReq(req) ? " Secure;" : "";
+  return `${COOKIE}=${token}; HttpOnly;${sec} Path=/; SameSite=Lax; Max-Age=${SESSION_TTL_SEC}`;
 }
 
 export async function login(req: Request, env: Env): Promise<Response> {
@@ -62,20 +74,42 @@ export async function login(req: Request, env: Env): Promise<Response> {
     return err(400, "请求格式错误");
   }
   if (!username || !password) return err(400, "请输入账号和密码");
-  if (!extOrigin && isTurnstileEnabled(env)) {
-    const check = await verifyTurnstileToken(env, req, turnstileToken, TURNSTILE_ACTION_LOGIN);
-    if (!check.ok) return err(403, check.error || "人机验证未通过，请重新验证");
+  const turnstileEnabled = !extOrigin && isTurnstileEnabled(env);
+  let inLanHint = false;
+  if (turnstileEnabled) {
+    const lanState = await detectLanState(req, env);
+    inLanHint = lanState.inLanHint;
+    if (!inLanHint) {
+      const failCount = await getLoginFailCount(env, req);
+      if (failCount >= LOGIN_TURNSTILE_FAIL_THRESHOLD) {
+        const check = await verifyTurnstileToken(env, req, turnstileToken, TURNSTILE_ACTION_LOGIN);
+        if (!check.ok) {
+          return json({ error: check.error || "人机验证未通过，请重新验证", turnstileRequired: true }, 403);
+        }
+      }
+    }
   }
   const auth = await verifyAccountCredentials(env, username, password);
   if (auth.uninitialized) return err(503, "管理员账号尚未初始化，请检查服务端账号初始化配置");
-  if (!auth.ok || !auth.user) return err(401, "账号或密码错误");
+  if (!auth.ok || !auth.user) {
+    if (turnstileEnabled && !inLanHint) {
+      const fails = await recordLoginFail(env, req);
+      return json(
+        { error: "账号或密码错误", turnstileRequired: fails >= LOGIN_TURNSTILE_FAIL_THRESHOLD },
+        401,
+      );
+    }
+    return err(401, "账号或密码错误");
+  }
+  if (!extOrigin) {
+    await clearLoginFails(env, req);
+  }
   const token = await signSession(env, auth.user);
-  const sec = isHttpsReq(req) ? " Secure;" : "";
   return json(
     { ok: true, username: auth.user.username, role: auth.user.role, ...(extOrigin ? { token } : {}) },
     200,
     {
-      "set-cookie": `${COOKIE}=${token}; HttpOnly;${sec} Path=/; SameSite=Lax; Max-Age=${7 * 86400}`,
+      "set-cookie": buildSessionCookie(req, token),
     },
   );
 }
@@ -185,9 +219,7 @@ async function matchLanIpHash(
   return false;
 }
 
-/* ---------- /api/session ---------- */
-export async function session(req: Request, env: Env): Promise<Response> {
-  const { authed, username, role } = await requireAdmin(req, env);
+async function detectLanState(req: Request, env: Env): Promise<{ collectorConfigured: boolean; inLanHint: boolean }> {
   let collectorConfigured = false;
   let inLanHint = false;
   try {
@@ -210,14 +242,44 @@ export async function session(req: Request, env: Env): Promise<Response> {
     collectorConfigured = false;
     inLanHint = false;
   }
-  return json({
-    authenticated: authed,
-    username: username || null,
-    role: role || null,
-    collectorConfigured,
-    inLanHint,
-    turnstileSiteKey: getPublicTurnstileSiteKey(env),
-  });
+  return { collectorConfigured, inLanHint };
+}
+
+/* ---------- /api/session ---------- */
+export async function session(req: Request, env: Env): Promise<Response> {
+  const auth = await requireAdmin(req, env);
+  const { collectorConfigured, inLanHint } = await detectLanState(req, env);
+  const turnstileSiteKey = getPublicTurnstileSiteKey(env);
+  const failCount = !auth.authed && turnstileSiteKey && !inLanHint ? await getLoginFailCount(env, req) : 0;
+  const turnstileRequired = Boolean(turnstileSiteKey && !inLanHint && failCount >= LOGIN_TURNSTILE_FAIL_THRESHOLD);
+
+  const headers: Record<string, string> = {};
+  if (auth.authed && auth.username && getCookie(req, COOKIE)) {
+    const expSec = Number(auth.payload?.exp || 0);
+    const remainSec = expSec - Math.floor(Date.now() / 1000);
+    if (remainSec > 0 && remainSec < SESSION_RENEW_WINDOW_SEC) {
+      const renewed = await signSession(env, {
+        username: auth.username,
+        role: auth.role || "admin",
+        token_version: Number(auth.payload?.ver || 1),
+      });
+      headers["set-cookie"] = buildSessionCookie(req, renewed);
+    }
+  }
+
+  return json(
+    {
+      authenticated: auth.authed,
+      username: auth.username || null,
+      role: auth.role || null,
+      collectorConfigured,
+      inLanHint,
+      turnstileSiteKey,
+      turnstileRequired,
+    },
+    200,
+    headers,
+  );
 }
 
 /* ---------- /api/network/verify（代理分流环境下校验直连公网 IP 是否与家宽同出口） ---------- */
@@ -301,9 +363,8 @@ export async function updateAccount(req: Request, env: Env): Promise<Response> {
 
   const nextUser = { username: nextUsername, role: verified.user.role, token_version: nextVer };
   const token = await signSession(env, nextUser);
-  const sec = isHttpsReq(req) ? " Secure;" : "";
   return json({ ok: true, username: nextUsername }, 200, {
-    "set-cookie": `${COOKIE}=${token}; HttpOnly;${sec} Path=/; SameSite=Lax; Max-Age=${7 * 86400}`,
+    "set-cookie": buildSessionCookie(req, token),
   });
 }
 
@@ -1308,9 +1369,14 @@ export async function putTodos(req: Request, env: Env): Promise<Response> {
   return json({ ok: true, todos: cleaned, updatedAt });
 }
 
-/* ---------- /api/notes（便签多端同步） ---------- */
+/* ---------- /api/notes（随手便签 Cloudflare KV 云端多端同步） ---------- */
 const KV_NOTES_KEY = "notes:data";
-const MAX_NOTES_LENGTH = 512 * 1024;
+const MAX_NOTES_LENGTH = 128 * 1024;
+const WS_INLINE_NOTES_LIMIT = 32 * 1024;
+
+export function sanitizeNoteHtml(raw: string): string {
+  return raw.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+}
 
 export async function getNotes(req: Request, env: Env): Promise<Response> {
   const { authed } = await requireAdmin(req, env);
@@ -1332,15 +1398,17 @@ export async function putNotes(req: Request, env: Env): Promise<Response> {
     return err(400, "请求格式错误，请刷新页面后重试");
   }
   if (typeof body.content !== "string") return err(400, "便签内容格式异常，请刷新页面后重试");
-  if (body.content.length > MAX_NOTES_LENGTH) return err(413, "便签内容过大，请精简后再保存");
+  if (body.content.length > MAX_NOTES_LENGTH) return err(400, "便签内容过长（最多 128 KB）");
 
+  const content = sanitizeNoteHtml(body.content);
   const updatedAt = Date.now();
-  await env.KV.put(KV_NOTES_KEY, JSON.stringify({ content: body.content, updatedAt }));
-  await notifyNavHub(env, { type: "notes:updated", payload: { content: body.content, updatedAt } });
-  return json({ ok: true, content: body.content, updatedAt });
+  await env.KV.put(KV_NOTES_KEY, JSON.stringify({ content, updatedAt }));
+  await notifyNavHub(env, {
+    type: "notes:updated",
+    payload: content.length <= WS_INLINE_NOTES_LIMIT ? { content, updatedAt } : { updatedAt },
+  });
+  return json({ ok: true, content, updatedAt });
 }
-
-
 /* ---------- /api/favicon（仅作管理端新增/编辑图标时的可选远程抓取辅助，抓回后转为 Base64 存入自维护数据库） ---------- */
 function extractPublicFaviconHost(raw: string): string | null {
   const s = raw.trim();

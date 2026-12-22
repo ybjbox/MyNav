@@ -39,6 +39,10 @@ function createR2MockEnv() {
     "todos:data",
     JSON.stringify({ todos: [{ id: "t1", text: "测试待办", done: false, starred: true, ts: 1 }], updatedAt: 1 }),
   );
+  kvMap.set(
+    "notes:data",
+    JSON.stringify({ content: "<p>云端便签测试</p>", updatedAt: 1 }),
+  );
 
   const prepare = () => {
     const stmt = {
@@ -268,6 +272,7 @@ test("R2 backup create, list, auto pruning, restore, and delete work end-to-end"
 
   kvMap.set("config", JSON.stringify({ version: 6, site: { title: "Modified" }, groups: [] }));
   kvMap.set("todos:data", JSON.stringify({ todos: [] }));
+  kvMap.set("notes:data", JSON.stringify({ content: "<p>已篡改</p>" }));
 
   const listRes = await listBackups(
     new Request("https://nav.403333.xyz/api/backups", { headers: { cookie: `nav_session=${jwt}` } }),
@@ -289,6 +294,8 @@ test("R2 backup create, list, auto pruning, restore, and delete work end-to-end"
   assert.equal(restoredCfg.site.title, "MyNav");
   const restoredTodos = JSON.parse(kvMap.get("todos:data")!) as { todos: unknown[] };
   assert.equal(restoredTodos.todos.length, 1);
+  const restoredNotes = JSON.parse(kvMap.get("notes:data")!) as { content: string };
+  assert.equal(restoredNotes.content, "<p>云端便签测试</p>");
 
   const delRes = await deleteBackupHandler(
     new Request(`https://nav.403333.xyz/api/backups?key=${encodeURIComponent(manualBody.key)}`, {

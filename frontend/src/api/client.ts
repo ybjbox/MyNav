@@ -81,8 +81,14 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error((body as { error?: string }).error || `HTTP ${res.status}`) as Error & { status?: number };
+    const err = new Error((body as { error?: string }).error || `HTTP ${res.status}`) as Error & {
+      status?: number;
+      turnstileRequired?: boolean;
+    };
     err.status = res.status;
+    if ((body as { turnstileRequired?: unknown }).turnstileRequired === true) {
+      err.turnstileRequired = true;
+    }
     throw err;
   }
   return body as T;
@@ -97,6 +103,7 @@ export const api = {
       collectorConfigured: boolean;
       inLanHint?: boolean;
       turnstileSiteKey?: string | null;
+      turnstileRequired?: boolean;
     }>("/api/session"),
   verifyNetwork: (ip: string) =>
     req<{ inLan: boolean }>("/api/network/verify", { method: "POST", body: JSON.stringify({ ip }) }),
@@ -135,13 +142,15 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ todos }),
     }),
-  getNotes: () =>
-    req<{ content: string; updatedAt: number | null }>("/api/notes"),
-  putNotes: (content: string) =>
-    req<{ ok: true; content: string; updatedAt: number }>("/api/notes", {
+  getNotes: () => req<{ content: string; updatedAt: number | null }>("/api/notes"),
+  putNotes: (content: string, opts?: { keepalive?: boolean }) => {
+    const body = JSON.stringify({ content });
+    return req<{ ok: true; content: string; updatedAt: number }>("/api/notes", {
       method: "PUT",
-      body: JSON.stringify({ content }),
-    }),
+      body,
+      ...(opts?.keepalive && body.length < 60_000 ? { keepalive: true } : {}),
+    });
+  },
   msTodoStatus: () =>
     req<{ configured: boolean; connected: boolean; listId: string | null; listName: string | null }>("/api/ms-todo/status"),
   msTodoAuthUrl: () => req<{ url: string; redirectUri: string }>("/api/ms-todo/auth-url"),

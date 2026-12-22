@@ -53,6 +53,7 @@ interface Store {
   demoMode: boolean; // 无采集器数据时用示例快照渲染
   history: Record<string, HistoryResp>; // key: device|range
   turnstileSiteKey: string | null;
+  turnstileRequired: boolean;
   login: (username: string, password: string, turnstileToken?: string) => Promise<void>;
   logout: () => Promise<void>;
   updateAccount: (payload: { currentPassword: string; newUsername?: string; newPassword?: string }) => Promise<string>;
@@ -135,6 +136,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [netDetecting, setNetDetecting] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
+  const [turnstileRequired, setTurnstileRequired] = useState(false);
   const netCheckSeqRef = useRef(0);
   const lastForegroundAtRef = useRef(0);
   const latestConfigVerRef = useRef<number>(config.version || 0);
@@ -289,6 +291,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           setUsername(s.username || null);
           setInLanHint(Boolean(s.inLanHint));
           setTurnstileSiteKey(s.turnstileSiteKey || null);
+          setTurnstileRequired(Boolean(s.turnstileRequired));
           if (s.inLanHint) {
             updateBootInLanHint(true);
           } else if (!s.collectorConfigured) {
@@ -532,15 +535,25 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   }, [history]);
 
   const login = useCallback(async (user: string, password: string, turnstileToken?: string) => {
-    const r = await api.login(user, password, turnstileToken);
-    setAuthed(true);
-    setUsername(r.username || user);
-    await loadConfig();
     try {
-      const s = await api.session();
-      setInLanHint(Boolean(s.inLanHint));
-    } catch { /* ignore */ }
-    await refreshLatest();
+      const r = await api.login(user, password, turnstileToken);
+      setAuthed(true);
+      setTurnstileRequired(false);
+      setUsername(r.username || user);
+      await loadConfig();
+      try {
+        const s = await api.session();
+        setInLanHint(Boolean(s.inLanHint));
+        setTurnstileSiteKey(s.turnstileSiteKey || null);
+        setTurnstileRequired(Boolean(s.turnstileRequired));
+      } catch { /* ignore */ }
+      await refreshLatest();
+    } catch (e) {
+      if ((e as { turnstileRequired?: boolean })?.turnstileRequired) {
+        setTurnstileRequired(true);
+      }
+      throw e;
+    }
   }, [loadConfig, refreshLatest]);
 
   const updateAccount = useCallback(async (payload: { currentPassword: string; newUsername?: string; newPassword?: string }) => {
@@ -580,12 +593,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<Store>(
     () => ({
       ready, authed, username, collectorConfigured, config, configIsDefault, previewSite, setPreviewSite, admin, setAdmin,
-      snapshot, demoMode, history, turnstileSiteKey, login, logout, updateAccount, saveConfig, resetConfig,
+      snapshot, demoMode, history, turnstileSiteKey, turnstileRequired, login, logout, updateAccount, saveConfig, resetConfig,
       refreshLatest, fetchHistory, toast, dismissToast, toasts,
       networkPref, setNetworkPref, effectiveNet, netSource, netDetecting, recheckNetwork,
       lastAiReport, setLastAiReport,
     }),
-    [ready, authed, username, collectorConfigured, config, configIsDefault, previewSite, admin, snapshot, demoMode, history, turnstileSiteKey,
+    [ready, authed, username, collectorConfigured, config, configIsDefault, previewSite, admin, snapshot, demoMode, history, turnstileSiteKey, turnstileRequired,
       login, logout, updateAccount, saveConfig, resetConfig, refreshLatest, fetchHistory, toast, dismissToast, toasts,
       networkPref, setNetworkPref, effectiveNet, netSource, netDetecting, recheckNetwork, lastAiReport],
   );

@@ -1,6 +1,9 @@
 /* 共享工具：账号密码会话鉴权（JWT）、采集器凭据校验、PBKDF2 密码哈希、限速 */
 export interface NavHubStub {
   checkRateLimit(key: string, max: number, windowMs?: number): Promise<boolean>;
+  getCounter?(key: string): Promise<number>;
+  incrementCounter?(key: string, windowMs?: number): Promise<number>;
+  clearCounter?(key: string): Promise<void>;
   issueWsTicket(username: string, ttlMs?: number): Promise<string>;
   consumeWsTicket(ticket: string): Promise<string | null>;
   broadcast(event: { type: string; payload?: unknown }): Promise<number>;
@@ -98,7 +101,12 @@ async function signToken(env: Env, user: AuthUser, kind: "web" | "collector", tt
   return `${h}.${p}.${b64urlEncode(sig)}`;
 }
 
-export function signSession(env: Env, user: AuthUser, days = 7): Promise<string> {
+export const SESSION_TTL_DAYS = 30;
+export const SESSION_TTL_SEC = SESSION_TTL_DAYS * 86400;
+export const SESSION_RENEW_WINDOW_SEC = 15 * 86400;
+export const LOGIN_TURNSTILE_FAIL_THRESHOLD = 2;
+
+export function signSession(env: Env, user: AuthUser, days = SESSION_TTL_DAYS): Promise<string> {
   return signToken(env, user, "web", days * 86400);
 }
 
@@ -294,6 +302,41 @@ export async function rateLimited(env: Env, req: Request, key: string, max: numb
   if (n >= max) return true;
   await env.KV.put(k, String(n + 1), { expirationTtl: 1800 });
   return false;
+}
+
+/* ---------- 登录失败计数（用于按需触发 Turnstile，优先 DO SQLite 零 KV 写入） ---------- */
+function loginFailKey(req: Request): string {
+  const ip = (req.headers.get("cf-connecting-ip") || "local").trim() || "local";
+  return `fail:login:${ip}`;
+}
+
+export async function getLoginFailCount(env: Env, req: Request): Promise<number> {
+  const hub = getNavHub(env);
+  if (hub && typeof hub.getCounter === "function") {
+    try {
+      return await hub.getCounter(loginFailKey(req));
+    } catch { /* ignore */ }
+  }
+  return 0;
+}
+
+export async function recordLoginFail(env: Env, req: Request): Promise<number> {
+  const hub = getNavHub(env);
+  if (hub && typeof hub.incrementCounter === "function") {
+    try {
+      return await hub.incrementCounter(loginFailKey(req), 900_000);
+    } catch { /* ignore */ }
+  }
+  return LOGIN_TURNSTILE_FAIL_THRESHOLD;
+}
+
+export async function clearLoginFails(env: Env, req: Request): Promise<void> {
+  const hub = getNavHub(env);
+  if (hub && typeof hub.clearCounter === "function") {
+    try {
+      await hub.clearCounter(loginFailKey(req));
+    } catch { /* ignore */ }
+  }
 }
 
 /* ---------- 响应助手 ---------- */

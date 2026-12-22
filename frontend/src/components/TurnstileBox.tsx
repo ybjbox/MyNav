@@ -26,6 +26,7 @@ declare global {
 }
 
 const TURNSTILE_SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+const SCRIPT_LOAD_TIMEOUT_MS = 10_000;
 let scriptLoadPromise: Promise<TurnstileApi> | null = null;
 
 function loadTurnstileScript(): Promise<TurnstileApi> {
@@ -40,28 +41,37 @@ function loadTurnstileScript(): Promise<TurnstileApi> {
   scriptLoadPromise = new Promise<TurnstileApi>((resolve, reject) => {
     const existing = document.querySelector<HTMLScriptElement>('script[data-turnstile-api="1"]');
     const script = existing || document.createElement("script");
+    let settled = false;
 
     const cleanup = () => {
+      window.clearTimeout(timer);
       script.removeEventListener("load", onLoad);
       script.removeEventListener("error", onError);
     };
 
-    const onLoad = () => {
-      cleanup();
-      if (window.turnstile) {
-        resolve(window.turnstile);
-      } else {
-        scriptLoadPromise = null;
-        reject(new Error("Turnstile SDK unavailable"));
-      }
-    };
-
-    const onError = () => {
+    const fail = (msg: string) => {
+      if (settled) return;
+      settled = true;
       cleanup();
       script.remove();
       scriptLoadPromise = null;
-      reject(new Error("Turnstile SDK load failed"));
+      reject(new Error(msg));
     };
+
+    const onLoad = () => {
+      if (settled) return;
+      if (window.turnstile) {
+        settled = true;
+        cleanup();
+        resolve(window.turnstile);
+      } else {
+        fail("Turnstile SDK unavailable");
+      }
+    };
+
+    const onError = () => fail("Turnstile SDK load failed");
+
+    const timer = window.setTimeout(() => fail("Turnstile SDK load timeout"), SCRIPT_LOAD_TIMEOUT_MS);
 
     script.addEventListener("load", onLoad);
     script.addEventListener("error", onError);
@@ -114,16 +124,25 @@ export function TurnstileBox(props: {
           theme: currentTheme,
           size: "flexible",
           callback: (token: string) => {
-            if (!disposed) onTokenRef.current(token);
+            if (!disposed) {
+              setStatus("ready");
+              onTokenRef.current(token);
+            }
           },
           "expired-callback": () => {
             if (!disposed) onTokenRef.current("");
           },
           "error-callback": () => {
-            if (!disposed) onTokenRef.current("");
+            if (!disposed) {
+              onTokenRef.current("");
+              setStatus("error");
+            }
           },
           "timeout-callback": () => {
-            if (!disposed) onTokenRef.current("");
+            if (!disposed) {
+              onTokenRef.current("");
+              setStatus("error");
+            }
           },
         });
         widgetIdRef.current = id;
