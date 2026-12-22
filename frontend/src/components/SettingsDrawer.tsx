@@ -1,6 +1,6 @@
 /* 统一设置中心（WeTab / HyperOS 双栏模态框，9 分组架构，Ant Design 控件） */
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AutoComplete, Button, ColorPicker, Input, InputNumber, Modal, Segmented, Select, Slider, Switch } from "antd";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AutoComplete, Button, ColorPicker, Input, InputNumber, Modal, Popover, Segmented, Select, Slider, Switch } from "antd";
 import { closestCenter, DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -91,6 +91,41 @@ function previewOpenAiEndpoint(rawBaseUrl: string, appendV1: boolean): string {
   } catch {
     return "";
   }
+}
+
+/** 轻提示气泡（桌面悬停 / 移动端点击）：收敛冗长辅助说明，保持设置页清爽 */
+function HelpTip(props: { content: ReactNode; label?: string }) {
+  return (
+    <Popover
+      content={<div className="settings-help-pop">{props.content}</div>}
+      trigger={["hover", "click"]}
+      placement="top"
+      zIndex={1300}
+    >
+      <button
+        type="button"
+        className="settings-help-tip"
+        aria-label={props.label || "查看说明"}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="16" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12.01" y2="8" />
+        </svg>
+      </button>
+    </Popover>
+  );
 }
 
 const PRESET_ENGINES: SearchEngine[] = [
@@ -1327,10 +1362,10 @@ export function SettingsDrawer(props: {
 
                         <div className="icon-slider-row">
                           <div className="icon-slider-head">
-                            <div>
-                              <span className="sr-label">图标尺寸</span>
-                              <div className="sr-desc">支持快捷档位或 {ICON_SIZE_BOUNDS.min}–{ICON_SIZE_BOUNDS.max} px 连续精调</div>
-                            </div>
+                            <span className="sr-label">
+                              图标尺寸
+                              <HelpTip content={`支持快捷档位或 ${ICON_SIZE_BOUNDS.min}–${ICON_SIZE_BOUNDS.max} px 连续精调`} />
+                            </span>
                             <div className="icon-slider-meta">
                               <div className="icon-preset-group" role="group" aria-label="图标尺寸快捷档位">
                                 {ICON_SIZE_PRESETS.map((p) => (
@@ -1361,12 +1396,10 @@ export function SettingsDrawer(props: {
 
                         <div className="icon-slider-row">
                           <div className="icon-slider-head">
-                            <div>
-                              <span className="sr-label">图标圆角</span>
-                              <div className="sr-desc">
-                                当前等效圆角半径 {Math.round((iconApp.sizePx * iconApp.radiusPct) / 100)} px（50% 为正圆形）
-                              </div>
-                            </div>
+                            <span className="sr-label">
+                              图标圆角
+                              <HelpTip content={`当前等效圆角半径 ${Math.round((iconApp.sizePx * iconApp.radiusPct) / 100)} px（50% 为正圆形）`} />
+                            </span>
                             <div className="icon-slider-meta">
                               <div className="icon-preset-group" role="group" aria-label="图标圆角快捷形态">
                                 {ICON_RADIUS_PRESETS.map((p) => (
@@ -1402,10 +1435,7 @@ export function SettingsDrawer(props: {
 
                         <div className="icon-slider-row">
                           <div className="icon-slider-head">
-                            <div>
-                              <span className="sr-label">列间距（水平）</span>
-                              <div className="sr-desc">控制同一行相邻图标之间的横向留白</div>
-                            </div>
+                            <span className="sr-label">列间距（水平）</span>
                             <span className="icon-val-readout">{iconApp.gapX} px</span>
                           </div>
                           <Slider
@@ -1421,10 +1451,7 @@ export function SettingsDrawer(props: {
 
                         <div className="icon-slider-row">
                           <div className="icon-slider-head">
-                            <div>
-                              <span className="sr-label">行间距（垂直）</span>
-                              <div className="sr-desc">控制上下两行图标之间的纵向间隔</div>
-                            </div>
+                            <span className="sr-label">行间距（垂直）</span>
                             <span className="icon-val-readout">{iconApp.gapY} px</span>
                           </div>
                           <Slider
@@ -1440,10 +1467,10 @@ export function SettingsDrawer(props: {
 
                         <div className="icon-slider-row">
                           <div className="icon-slider-head">
-                            <div>
-                              <span className="sr-label">图标区域宽度</span>
-                              <div className="sr-desc">在大屏下将桌面图标区聚拢居中（移动端自动满宽）</div>
-                            </div>
+                            <span className="sr-label">
+                              图标区域宽度
+                              <HelpTip content="在大屏下将桌面图标区聚拢居中（移动端自动满宽）" />
+                            </span>
                             <span className="icon-val-readout">{iconApp.areaWidthPct}%</span>
                           </div>
                           <Slider
@@ -1463,10 +1490,10 @@ export function SettingsDrawer(props: {
                         <div className="settings-card-title">名称与交互</div>
 
                         <div className="settings-row">
-                          <div>
-                            <span className="sr-label">隐藏图标名称</span>
-                            <div className="sr-desc">隐藏桌面图标下方文字，仅保留悬停提示与极简图标矩阵</div>
-                          </div>
+                          <span className="sr-label">
+                            隐藏图标名称
+                            <HelpTip content="隐藏桌面图标下方文字，仅保留悬停提示与极简图标矩阵" />
+                          </span>
                           <Switch
                             aria-label="隐藏图标名称"
                             checked={iconApp.hideLabel}
@@ -1476,12 +1503,10 @@ export function SettingsDrawer(props: {
 
                         <div className={`icon-slider-row${iconApp.hideLabel ? " is-disabled" : ""}`}>
                           <div className="icon-slider-head">
-                            <div>
-                              <span className="sr-label">图标名称字号</span>
-                              <div className="sr-desc">
-                                {iconApp.hideLabel ? "已开启隐藏图标名称，关闭后可调整字号" : "调节图标下方标题文字大小"}
-                              </div>
-                            </div>
+                            <span className="sr-label">
+                              图标名称字号
+                              {iconApp.hideLabel && <HelpTip content="已开启隐藏图标名称，关闭后可调整字号" />}
+                            </span>
                             <span className="icon-val-readout">{iconApp.labelSize} px</span>
                           </div>
                           <Slider
@@ -1498,10 +1523,10 @@ export function SettingsDrawer(props: {
 
                         <div className="icon-slider-row">
                           <div className="icon-slider-head">
-                            <div>
-                              <span className="sr-label">图标不透明度</span>
-                              <div className="sr-desc">微调桌面图标块与文件夹的视觉通透度</div>
-                            </div>
+                            <span className="sr-label">
+                              图标不透明度
+                              <HelpTip content="微调桌面图标块与文件夹的视觉通透度" />
+                            </span>
                             <span className="icon-val-readout">{iconApp.opacity}%</span>
                           </div>
                           <Slider
@@ -1516,10 +1541,7 @@ export function SettingsDrawer(props: {
                         </div>
 
                         <div className="settings-row">
-                          <div>
-                            <span className="sr-label">图标打开方式</span>
-                            <div className="sr-desc">点击普通导航图标时的浏览器标签页行为</div>
-                          </div>
+                          <span className="sr-label">图标打开方式</span>
                           <Segmented
                             value={iconApp.openMode}
                             onChange={(v) => patchIconApp({ openMode: v as IconAppearance["openMode"] })}
@@ -1551,12 +1573,15 @@ export function SettingsDrawer(props: {
                   </div>
 
                   <div className="settings-card">
-                    <div className="settings-card-title">天气定位与数据源（是否展示可在「组件库」中添加或移除）</div>
+                    <div className="settings-card-title">
+                      天气定位与数据源
+                      <HelpTip content="天气小组件的显示与隐藏可在「组件库」中添加或移除" />
+                    </div>
                     <div className="settings-row">
-                      <div>
-                        <label>自动定位当前城市</label>
-                        <div className="sr-desc">按当前网络 IP 自动识别城市（无需定位权限）；使用代理时建议关闭</div>
-                      </div>
+                      <label>
+                        自动定位当前城市
+                        <HelpTip content="按当前网络 IP 自动识别城市（无需定位权限）；使用代理时建议关闭" />
+                      </label>
                       <Switch
                         aria-label="自动定位当前城市"
                         checked={Boolean(draft.site.weather.autoLocate)}
@@ -1626,26 +1651,26 @@ export function SettingsDrawer(props: {
                       )}
                     </div>
                     <div className="settings-row">
-                      <div>
-                        <label>
-                          网络模式
-                          {(netModeValue === "lan" || netModeValue === "wan") && (
-                            <span className="settings-effect-badge">仅本机 · 即时生效</span>
-                          )}
-                          {netModeValue === "off" && (
-                            <span className="settings-effect-badge">全端关闭</span>
-                          )}
-                        </label>
-                        <div className="sr-desc">
-                          {netModeValue === "auto"
-                            ? "结合局域网域名与宽带出口 IP 自动识别，内网优先打开内网地址"
-                            : netModeValue === "lan"
-                              ? "当前浏览器强制优先打开服务内网地址"
-                              : netModeValue === "wan"
-                                ? "当前浏览器强制打开服务外网地址"
-                                : "全端停用自动识别，默认始终打开外网地址"}
-                        </div>
-                      </div>
+                      <label>
+                        网络模式
+                        <HelpTip
+                          content={
+                            netModeValue === "auto"
+                              ? "自动结合局域网域名与宽带出口 IP 识别，处于内网时优先打开服务内网地址"
+                              : netModeValue === "lan"
+                                ? "仅当前浏览器生效，强制优先打开服务内网地址"
+                                : netModeValue === "wan"
+                                  ? "仅当前浏览器生效，强制打开服务外网地址"
+                                  : "全端停用自动识别，默认始终打开外网地址（需保存设置生效）"
+                          }
+                        />
+                        {(netModeValue === "lan" || netModeValue === "wan") && (
+                          <span className="settings-effect-badge">仅本机 · 即时生效</span>
+                        )}
+                        {netModeValue === "off" && (
+                          <span className="settings-effect-badge">全端关闭</span>
+                        )}
+                      </label>
                       <Segmented
                         value={netModeValue}
                         onChange={(v) => {
@@ -1703,7 +1728,10 @@ export function SettingsDrawer(props: {
                   )}
 
                   <div className="settings-card">
-                    <div className="settings-card-title">搜索引擎列表（搜索词用 %s 代替，可在右侧直接设为默认或拖拽排序）</div>
+                    <div className="settings-card-title">
+                      搜索引擎列表
+                      <HelpTip content="搜索词用 %s 代替，可在右侧直接设为默认或拖拽调整排序" />
+                    </div>
                     <DndContext
                       sensors={engineSensors}
                       collisionDetection={closestCenter}
@@ -1848,70 +1876,69 @@ export function SettingsDrawer(props: {
               {tab === "monitor" && (
                 <>
                   <div className="settings-card">
-                    <div className="settings-card-title">告警阈值（保存后同步下发至路由器采集器）</div>
+                    <div className="settings-card-title">
+                      告警阈值
+                      <HelpTip content="保存后自动同步下发至路由器采集器" />
+                    </div>
                     <div className="settings-row settings-row-compact">
-                      <div>
-                        <label htmlFor="mon-cpu">CPU 告警阈值</label>
-                        <div className="sr-desc">持续高负载达到采样次数时触发警告</div>
-                      </div>
+                      <label htmlFor="mon-cpu">
+                        CPU 告警阈值
+                        <HelpTip content="持续高负载达到采样次数时触发警告" />
+                      </label>
                       <InputNumber id="mon-cpu" className="settings-num-input" min={1} max={100} suffix="%" value={th.cpu} onChange={(v) => { if (v !== null) patchMon({ cpu: clampInt(v, 1, 100, th.cpu) }); }} />
                     </div>
                     <div className="settings-row settings-row-compact">
-                      <div>
-                        <label htmlFor="mon-mem">内存告警阈值</label>
-                        <div className="sr-desc">路由器与 NAS 内存占用告警线</div>
-                      </div>
+                      <label htmlFor="mon-mem">
+                        内存告警阈值
+                        <HelpTip content="路由器与 NAS 内存占用告警线" />
+                      </label>
                       <InputNumber id="mon-mem" className="settings-num-input" min={1} max={100} suffix="%" value={th.mem} onChange={(v) => { if (v !== null) patchMon({ mem: clampInt(v, 1, 100, th.mem) }); }} />
                     </div>
                     <div className="settings-row settings-row-compact">
-                      <div>
-                        <label htmlFor="mon-disk">磁盘告警阈值</label>
-                        <div className="sr-desc">按挂载盘中最高占用率判定</div>
-                      </div>
+                      <label htmlFor="mon-disk">
+                        磁盘告警阈值
+                        <HelpTip content="按挂载盘中最高占用率判定" />
+                      </label>
                       <InputNumber id="mon-disk" className="settings-num-input" min={1} max={100} suffix="%" value={th.disk} onChange={(v) => { if (v !== null) patchMon({ disk: clampInt(v, 1, 100, th.disk) }); }} />
                     </div>
                     <div className="settings-row settings-row-compact">
-                      <div>
-                        <label htmlFor="mon-temp">温度告警阈值</label>
-                        <div className="sr-desc">CPU / 主板传感器过热告警上限</div>
-                      </div>
+                      <label htmlFor="mon-temp">
+                        温度告警阈值
+                        <HelpTip content="CPU / 主板传感器过热告警上限" />
+                      </label>
                       <InputNumber id="mon-temp" className="settings-num-input" min={20} max={120} suffix="°C" value={th.temp} onChange={(v) => { if (v !== null) patchMon({ temp: clampInt(v, 20, 120, th.temp) }); }} />
                     </div>
                     <div className="settings-row settings-row-compact">
-                      <div>
-                        <label htmlFor="mon-conn">连接数告警阈值</label>
-                        <div className="sr-desc">conntrack 活动连接或 Clash 连接数上限</div>
-                      </div>
+                      <label htmlFor="mon-conn">
+                        连接数告警阈值
+                        <HelpTip content="conntrack 活动连接或 Clash 连接数上限" />
+                      </label>
                       <InputNumber id="mon-conn" className="settings-num-input" min={100} max={500000} step={1000} suffix="条" value={th.conn} onChange={(v) => { if (v !== null) patchMon({ conn: clampInt(v, 100, 500000, th.conn) }); }} />
                     </div>
                   </div>
 
                   <div className="settings-card">
                     <div className="settings-block-head with-border">
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                          <span>
-                            系统推送通知（手机 / 桌面）
-                            <span className="settings-effect-badge">即时生效</span>
+                      <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <span>
+                          系统推送通知（手机 / 桌面）
+                          <HelpTip content="开启后，新触发的设备/服务告警与 10 分钟离线告警会通过系统通知送达，并自动同步桌面应用数字角标" />
+                          <span className="settings-effect-badge">即时生效</span>
+                        </span>
+                        {authed && (
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 500,
+                              padding: "1px 8px",
+                              borderRadius: 999,
+                              background: pushDeviceSubscribed ? "rgba(16, 185, 129, 0.14)" : "rgba(100, 116, 139, 0.16)",
+                              color: pushDeviceSubscribed ? "#10b981" : "var(--panel-muted)",
+                            }}
+                          >
+                            {pushLoading ? "检测中…" : pushDeviceSubscribed ? "本机已订阅" : "本机未开启"} · 已绑定 {pushSubscribedCount} 台设备
                           </span>
-                          {authed && (
-                            <span
-                              style={{
-                                fontSize: 11,
-                                fontWeight: 500,
-                                padding: "1px 8px",
-                                borderRadius: 999,
-                                background: pushDeviceSubscribed ? "rgba(16, 185, 129, 0.14)" : "rgba(100, 116, 139, 0.16)",
-                                color: pushDeviceSubscribed ? "#10b981" : "var(--panel-muted)",
-                              }}
-                            >
-                              {pushLoading ? "检测中…" : pushDeviceSubscribed ? "本机已订阅" : "本机未开启"} · 已绑定 {pushSubscribedCount} 台设备
-                            </span>
-                          )}
-                        </div>
-                        <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
-                          开启后，新触发的设备/服务告警与 10 分钟离线告警会直接通过系统通知送达，并自动同步桌面应用数字角标
-                        </div>
+                        )}
                       </div>
                     </div>
 
@@ -1951,11 +1978,9 @@ export function SettingsDrawer(props: {
 
                   <div className="settings-card">
                     <div className={`settings-block-head${sa.enabled ? " with-border" : ""}`}>
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)" }}>采集器离线告警</div>
-                        <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
-                          采集器停止上报超过 10 分钟时由云端定时推送通知；恢复上报时自动发送恢复通知
-                        </div>
+                      <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)" }}>
+                        采集器离线告警
+                        <HelpTip content="采集器停止上报超过 10 分钟时由云端定时推送通知；恢复上报时自动发送恢复通知" />
                       </div>
                       <Switch aria-label="开启采集器离线告警" checked={sa.enabled} onChange={(checked) => patchStale({ enabled: checked })} />
                     </div>
@@ -1977,7 +2002,10 @@ export function SettingsDrawer(props: {
                           </div>
                         </div>
                         <div className="settings-block" style={{ gap: 8 }}>
-                          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--panel-fg)" }}>通用 Webhook</div>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--panel-fg)" }}>
+                            通用 Webhook
+                            <HelpTip content="请求体 JSON 模板支持占位符：{{title}}、{{message}}、{{source}}" />
+                          </div>
                           <Input status={webhookUrlErr ? "error" : undefined} value={sa.webhook.url} onChange={(e) => patchStale({ webhook: { ...sa.webhook, url: e.target.value } })} placeholder="https://example.com/webhook（支持飞书 / 企业微信 / 钉钉）" />
                           {webhookUrlErr && <div className="settings-field-err">{webhookUrlErr}</div>}
                           <Input.TextArea
@@ -1987,9 +2015,6 @@ export function SettingsDrawer(props: {
                             placeholder={DEFAULT_STALE_ALERT.webhook.template}
                             aria-label="Webhook JSON 模板"
                           />
-                          <div className="formhint" style={{ margin: 0 }}>
-                            请求体 JSON 模板，支持占位符：{"{{title}}"}、{"{{message}}"}、{"{{source}}"}
-                          </div>
                         </div>
                       </>
                     )}
@@ -2029,11 +2054,9 @@ export function SettingsDrawer(props: {
                     <>
                       <div className="settings-card">
                         <div className="settings-block-head with-border">
-                          <div>
-                            <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)" }}>AI 服务提供方</div>
-                            <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
-                              默认优先使用自定义 OpenAI 兼容接口，也可切换为内置 Cloudflare Workers AI
-                            </div>
+                          <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)" }}>
+                            AI 服务提供方
+                            <HelpTip content="默认优先使用自定义 OpenAI 兼容接口，也可切换为内置 Cloudflare Workers AI" />
                           </div>
                           <Button
                             size="small"
@@ -2054,14 +2077,16 @@ export function SettingsDrawer(props: {
                         </div>
 
                         <div className="settings-row">
-                          <div>
-                            <label>当前诊断引擎</label>
-                            <div className="sr-desc">
-                              {aiProvider === "openai-compatible"
-                                ? "请求将经由 Worker 代理转发到你的自定义 API 端点"
-                                : "使用内置 Workers AI 绑定运行（每日 10,000 Neurons 免费额度）"}
-                            </div>
-                          </div>
+                          <label>
+                            当前诊断引擎
+                            <HelpTip
+                              content={
+                                aiProvider === "openai-compatible"
+                                  ? "请求将经由 Worker 代理转发到你的自定义 API 端点"
+                                  : "使用内置 Workers AI 绑定运行（每日 10,000 Neurons 免费额度）"
+                              }
+                            />
+                          </label>
                           <Segmented
                             value={aiProvider}
                             onChange={(v) =>
@@ -2081,11 +2106,20 @@ export function SettingsDrawer(props: {
                       {aiProvider === "openai-compatible" ? (
                         <div className="settings-card">
                           <div className="settings-block-head with-border">
-                            <div>
-                              <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)" }}>自定义 OpenAI 兼容接口</div>
-                              <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
-                                支持标准 <code>/v1/chat/completions</code> 协议（兼容 9router / OpenAI / DeepSeek / OpenRouter / New-API 等，支持流式输出与推理模型）
-                              </div>
+                            <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)" }}>
+                              自定义 OpenAI 兼容接口
+                              <HelpTip
+                                content={
+                                  <>
+                                    <div>
+                                      支持标准 <code>/v1/chat/completions</code> 协议（兼容 9router / OpenAI / DeepSeek / OpenRouter / New-API 等），支持流式输出与推理模型。
+                                    </div>
+                                    <div style={{ marginTop: 6 }}>
+                                      留空时若服务端配置了 <code>AI_BASE_URL</code> / <code>AI_API_KEY</code> 环境变量会自动回退使用。
+                                    </div>
+                                  </>
+                                }
+                              />
                             </div>
                             <Button
                               size="small"
@@ -2130,12 +2164,10 @@ export function SettingsDrawer(props: {
                           )}
 
                           <div className="settings-row">
-                            <div>
-                              <label htmlFor="settings-ai-base-url">API Base URL</label>
-                              <div className="sr-desc">
-                                填写接口根地址或前缀，由右侧开关控制是否自动追加 <code>/v1</code>
-                              </div>
-                            </div>
+                            <label htmlFor="settings-ai-base-url">
+                              API Base URL
+                              <HelpTip content={<>填写接口根地址或前缀，由右侧开关控制是否自动追加 <code>/v1</code></>} />
+                            </label>
                             <div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%", maxWidth: 380 }}>
                               <Input
                                 id="settings-ai-base-url"
@@ -2144,7 +2176,7 @@ export function SettingsDrawer(props: {
                                 onChange={(e) => patchCustomAi({ baseUrl: e.target.value })}
                               />
                               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 12, color: "var(--panel-muted)" }}>
-                                <span>自动追加 <code>/v1</code>（已含 <code>/v1</code> 时不重复追加）</span>
+                                <span>自动追加 <code>/v1</code></span>
                                 <Switch
                                   size="small"
                                   aria-label="是否自动追加 /v1"
@@ -2161,10 +2193,10 @@ export function SettingsDrawer(props: {
                           </div>
 
                           <div className="settings-row">
-                            <div>
-                              <label htmlFor="settings-ai-api-key">API Key</label>
-                              <div className="sr-desc">仅管理员与 Worker 可见，不会暴露给匿名访客</div>
-                            </div>
+                            <label htmlFor="settings-ai-api-key">
+                              API Key
+                              <HelpTip content="仅管理员与 Worker 可见，不会暴露给匿名访客" />
+                            </label>
                             <Input.Password
                               id="settings-ai-api-key"
                               value={customAi.apiKey}
@@ -2176,14 +2208,19 @@ export function SettingsDrawer(props: {
                           </div>
 
                           <div className="settings-row">
-                            <div>
-                              <label htmlFor="settings-ai-custom-model">模型 ID</label>
-                              <div className="sr-desc">
-                                {customAiModels.length > 0
-                                  ? `可直接输入或从已拉取的 ${customAiModels.length} 个模型中搜索选择`
-                                  : "可直接输入模型名称，或点击右上角拉取后在此下拉选择"}
-                              </div>
-                            </div>
+                            <label htmlFor="settings-ai-custom-model">
+                              模型 ID
+                              <HelpTip
+                                content={
+                                  customAiModels.length > 0
+                                    ? `可直接输入或从已拉取的 ${customAiModels.length} 个模型中搜索选择`
+                                    : "可直接输入模型名称，或点击右上角「测试 / 拉取模型」后在下拉列表中选择"
+                                }
+                              />
+                              {customAiModels.length > 0 && (
+                                <span className="settings-effect-badge">{customAiModels.length} 个可选</span>
+                              )}
+                            </label>
                             <AutoComplete
                               id="settings-ai-custom-model"
                               allowClear
@@ -2196,12 +2233,6 @@ export function SettingsDrawer(props: {
                               }
                               onChange={(v) => patchCustomAi({ model: v || "" })}
                             />
-                          </div>
-
-                          <div className="settings-block" style={{ padding: "12px 18px", background: "var(--panel-soft)", fontSize: 12, color: "var(--panel-muted)" }}>
-                            <div>
-                              提示：填写完成后请点击右下角「保存设置」，主界面 AI 诊断组件与诊断弹窗都会自动使用该自定义模型；若服务端同时设置了环境变量 <code>AI_BASE_URL</code> / <code>AI_API_KEY</code>，此处留空时会自动回退读取环境变量。
-                            </div>
                           </div>
                         </div>
                       ) : (
@@ -2273,25 +2304,23 @@ export function SettingsDrawer(props: {
 
                       <div className="settings-card">
                         <div className="settings-block-head with-border">
-                          <div>
-                            <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)", display: "flex", alignItems: "center", gap: 8 }}>
+                          <div style={{ fontWeight: 600, fontSize: 14, color: "var(--panel-fg)", display: "flex", alignItems: "center", gap: 8 }}>
+                            <span>
                               诊断模型配置
-                              <span
-                                style={{
-                                  fontSize: 11,
-                                  fontWeight: 500,
-                                  padding: "1px 7px",
-                                  borderRadius: 999,
-                                  background: aiModelsSrc === "online" ? "rgba(16, 185, 129, 0.14)" : "rgba(100, 116, 139, 0.16)",
-                                  color: aiModelsSrc === "online" ? "#10b981" : "var(--panel-muted)",
-                                }}
-                              >
-                                {aiModelsSrc === "online" ? `在线目录 (${catalog.length})` : "内置精选"}
-                              </span>
-                            </div>
-                            <div className="formhint" style={{ marginTop: 2, marginBottom: 0 }}>
-                              主界面组件与「一键 AI 诊断」将默认使用这里选定的模型（基准 1.0x = 输出 $0.40/M）
-                            </div>
+                              <HelpTip content="主界面组件与「一键 AI 诊断」默认使用此处选定的模型（基准 1.0x = 输出 $0.40/M）" />
+                            </span>
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 500,
+                                padding: "1px 7px",
+                                borderRadius: 999,
+                                background: aiModelsSrc === "online" ? "rgba(16, 185, 129, 0.14)" : "rgba(100, 116, 139, 0.16)",
+                                color: aiModelsSrc === "online" ? "#10b981" : "var(--panel-muted)",
+                              }}
+                            >
+                              {aiModelsSrc === "online" ? `在线目录 (${catalog.length})` : "内置精选"}
+                            </span>
                           </div>
                           <Button
                             size="small"
@@ -2336,14 +2365,16 @@ export function SettingsDrawer(props: {
                         </div>
 
                         <div className="settings-row">
-                          <div>
-                            <label>思考推理档位</label>
-                            <div className="sr-desc">
-                              {selectedModel?.reasoning === false
-                                ? "当前所选模型为直出模式（无推理档位差异）；仅推理模型按此档位运行"
-                                : "默认高档位推理更透彻但耗时更长；中/低档位更快且更省 Neurons"}
-                            </div>
-                          </div>
+                          <label>
+                            思考推理档位
+                            <HelpTip
+                              content={
+                                selectedModel?.reasoning === false
+                                  ? "当前所选模型为直出模式（无推理档位差异）；仅推理模型按此档位运行"
+                                  : "默认高档位推理更透彻但耗时更长；中/低档位更快且更省 Neurons"
+                              }
+                            />
+                          </label>
                           <Segmented
                             value={draft.monitor.aiReasoningEffort || "high"}
                             onChange={(v) =>
@@ -2441,13 +2472,11 @@ export function SettingsDrawer(props: {
                     <>
                       <div className="settings-card">
                         <div className="settings-row">
-                          <div>
-                            <label>
-                              云端自动备份
-                              <span className="settings-effect-badge">即时生效</span>
-                            </label>
-                            <div className="sr-desc">每日 12:40（UTC 04:40）自动备份配置、待办、便签与自定义图标库（保留 30 天）</div>
-                          </div>
+                          <label>
+                            云端自动备份
+                            <HelpTip content="每日 12:40（UTC 04:40）自动备份配置、待办、便签与自定义图标库（保留 30 天）" />
+                            <span className="settings-effect-badge">即时生效</span>
+                          </label>
                           <div style={{ display: "flex", gap: 8 }}>
                             <Button
                               size="small"
@@ -2685,18 +2714,18 @@ export function SettingsDrawer(props: {
 
                   <div className="settings-card">
                     <div className="settings-row">
-                      <div>
-                        <label>导出配置</label>
-                        <div className="sr-desc">下载当前完整配置备份（JSON 文件，含分组、图标与组件布局）</div>
-                      </div>
+                      <label>
+                        导出配置
+                        <HelpTip content="下载当前完整配置备份（JSON 文件，含分组、图标与组件布局）" />
+                      </label>
                       <Button icon={<IconDownload size={14} />} onClick={doExport}>下载 nav-config.json</Button>
                     </div>
                     <div className="settings-block" style={{ padding: "14px 18px" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                        <div>
-                          <label htmlFor="settings-import-json" style={{ display: "block", fontSize: 14, fontWeight: 500, color: "var(--panel-fg)" }}>导入配置</label>
-                          <div style={{ fontSize: 12, color: "var(--panel-muted)", marginTop: 2 }}>可直接选择导出的 JSON 文件，或粘贴 JSON 文本后保存覆盖云端配置</div>
-                        </div>
+                        <label htmlFor="settings-import-json" style={{ fontSize: 14, fontWeight: 500, color: "var(--panel-fg)" }}>
+                          导入配置
+                          <HelpTip content="可直接选择导出的 JSON 文件，或粘贴 JSON 文本后保存覆盖云端配置" />
+                        </label>
                         <input
                           ref={importFileRef}
                           type="file"
@@ -2764,10 +2793,10 @@ export function SettingsDrawer(props: {
 
                   <div className="settings-card">
                     <div className="settings-row">
-                      <div>
-                        <label>恢复默认配置</label>
-                        <div className="sr-desc">将分组、图标、组件、外观、搜索引擎及监控配置重置为初始默认状态</div>
-                      </div>
+                      <label>
+                        恢复默认配置
+                        <HelpTip content="将分组、图标、组件、外观、搜索引擎及监控配置重置为初始默认状态" />
+                      </label>
                       <Button
                         danger
                         disabled={!authed}
@@ -2877,10 +2906,10 @@ export function SettingsDrawer(props: {
                   <div className="settings-card">
                     <div className="settings-card-title">访问权限</div>
                     <div className="settings-row">
-                      <div>
-                        <label>未登录访客可看导航图标</label>
-                        <div className="sr-desc">关闭后访问首页直接要求账号登录（设备监控与 AI 诊断始终需登录），修改后点击底部「保存设置」生效</div>
-                      </div>
+                      <label>
+                        未登录访客可看导航图标
+                        <HelpTip content="关闭后访问首页直接要求账号登录（设备监控与 AI 诊断始终需登录），修改后点击底部「保存设置」生效" />
+                      </label>
                       <Switch
                         checked={draft.privacy.publicNav}
                         onChange={(checked) => setDraft((d) => ({ ...d, privacy: { publicNav: checked } }))}
@@ -2897,7 +2926,8 @@ export function SettingsDrawer(props: {
                   >
                     <div className="settings-block-head with-border">
                       <div className="formhint" style={{ margin: 0 }}>
-                        当前账号：<strong style={{ color: "var(--panel-fg)" }}>{username || "admin"}</strong>（采集器亦使用账号密码登录换取短期令牌）
+                        当前账号：<strong style={{ color: "var(--panel-fg)" }}>{username || "admin"}</strong>
+                        <HelpTip content="修改账号或密码后，旧网页会话与采集器旧令牌会自动失效；若路由器采集器使用同一账号密码，请在 LuCI 同步更新后重启采集器。" />
                       </div>
                       <Button
                         size="small"
@@ -2970,9 +3000,6 @@ export function SettingsDrawer(props: {
                           {fb.get("acc-save")?.detail}
                         </div>
                       )}
-                      <div className="formhint" style={{ marginTop: 10, marginBottom: 0 }}>
-                        修改后旧网页会话与采集器旧令牌会自动失效；若路由器采集器使用同一账号密码，请在 LuCI 同步更新后重启采集器。
-                      </div>
                     </div>
                   </form>
                 </>
