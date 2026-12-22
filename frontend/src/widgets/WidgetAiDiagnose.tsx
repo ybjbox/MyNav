@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { IconSparkles } from "../components/icons";
+import { Tip } from "../components/Tip";
 import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { useStore } from "../state/store";
 import type { WidgetProps } from "./registry";
@@ -130,16 +131,17 @@ export function WidgetAiDiagnose(props: WidgetProps) {
           <span className="wai-title">AI 日志诊断</span>
         </span>
         {authed && (
-          <button
-            type="button"
-            className="wai-expand"
-            title="打开完整 AI 诊断面板"
-            aria-label="打开 AI 诊断面板"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={openModal}
-          >
-            面板
-          </button>
+          <Tip title="打开完整 AI 诊断面板">
+            <button
+              type="button"
+              className="wai-expand"
+              aria-label="打开 AI 诊断面板"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={openModal}
+            >
+              面板
+            </button>
+          </Tip>
         )}
       </div>
 

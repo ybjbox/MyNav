@@ -1,6 +1,7 @@
 /* 番茄钟 WeTab 风格组件：全尺寸自适应（1×1 紧凑计时 / 2×1 横排舒展 / 2×2 & 4×2 SVG 环形表盘） */
 import { useEffect, useRef, useState } from "react";
 import { IconPlay, IconRefresh } from "../components/icons";
+import { Tip } from "../components/Tip";
 import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { restorePomodoroState, type PersistedPomodoro, type PomodoroMode } from "../lib/modalHelpers";
 import { useStore } from "../state/store";
@@ -150,32 +151,34 @@ export function WidgetPomodoro(props: WidgetProps) {
         </div>
 
         <div className="wpm-ctrl">
-          <button
-            type="button"
-            className="wpm-play"
-            onClick={toggleRun}
-            aria-label={running ? "暂停" : "开始"}
-            title={running ? "暂停" : "开始"}
-            style={{ background: themeColor }}
-          >
-            {running ? (
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <rect x="6" y="5" width="4" height="14" rx="1" />
-                <rect x="14" y="5" width="4" height="14" rx="1" />
-              </svg>
-            ) : (
-              <IconPlay size={13} />
-            )}
-          </button>
-          <button
-            type="button"
-            className="wpm-reset"
-            onClick={reset}
-            aria-label="重置"
-            title="重置"
-          >
-            <IconRefresh size={12} />
-          </button>
+          <Tip title={running ? "暂停" : "开始"}>
+            <button
+              type="button"
+              className="wpm-play"
+              onClick={toggleRun}
+              aria-label={running ? "暂停" : "开始"}
+              style={{ background: themeColor }}
+            >
+              {running ? (
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <rect x="6" y="5" width="4" height="14" rx="1" />
+                  <rect x="14" y="5" width="4" height="14" rx="1" />
+                </svg>
+              ) : (
+                <IconPlay size={13} />
+              )}
+            </button>
+          </Tip>
+          <Tip title="重置">
+            <button
+              type="button"
+              className="wpm-reset"
+              onClick={reset}
+              aria-label="重置"
+            >
+              <IconRefresh size={12} />
+            </button>
+          </Tip>
         </div>
       </div>
 

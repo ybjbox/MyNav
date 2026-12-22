@@ -197,25 +197,27 @@ function EngineIconPickerThumb(props: {
 
   return (
     <div className="engine-ico-wrap">
-      <button
-        type="button"
-        className="engine-ico-btn"
-        title={customIcon ? "更换搜索引擎图标（来自图标库）" : "从图标库选择图标"}
-        aria-label={`选择 ${eng.name || "搜索引擎"} 的图标`}
-        onClick={onPick}
-      >
-        {content}
-      </button>
-      {customIcon && onClear && (
+      <Tip title={customIcon ? "更换搜索引擎图标（来自图标库）" : "从图标库选择图标"}>
         <button
           type="button"
-          className="engine-ico-clear"
-          title="恢复默认字母图标"
-          aria-label={`恢复 ${eng.name || "搜索引擎"} 默认图标`}
-          onClick={onClear}
+          className="engine-ico-btn"
+          aria-label={`选择 ${eng.name || "搜索引擎"} 的图标`}
+          onClick={onPick}
         >
-          ×
+          {content}
         </button>
+      </Tip>
+      {customIcon && onClear && (
+        <Tip title="恢复默认字母图标">
+          <button
+            type="button"
+            className="engine-ico-clear"
+            aria-label={`恢复 ${eng.name || "搜索引擎"} 默认图标`}
+            onClick={onClear}
+          >
+            ×
+          </button>
+        </Tip>
       )}
     </div>
   );
@@ -283,20 +285,27 @@ function SortableEngineRow(props: {
         </div>
       </div>
       <div className="engine-actions">
-        <Button size="small" icon={<IconUp size={12} />} disabled={isFirst} title="上移" aria-label={`上移 ${eng.name || "搜索引擎"}`} onClick={props.onMoveUp} />
-        <Button size="small" icon={<IconDown size={12} />} disabled={isLast} title="下移" aria-label={`下移 ${eng.name || "搜索引擎"}`} onClick={props.onMoveDown} />
+        <Tip title="上移" disabled={isFirst}>
+          <Button size="small" icon={<IconUp size={12} />} disabled={isFirst} aria-label={`上移 ${eng.name || "搜索引擎"}`} onClick={props.onMoveUp} />
+        </Tip>
+        <Tip title="下移" disabled={isLast}>
+          <Button size="small" icon={<IconDown size={12} />} disabled={isLast} aria-label={`下移 ${eng.name || "搜索引擎"}`} onClick={props.onMoveDown} />
+        </Tip>
         <Button size="small" className="engine-default-btn" type={isDef ? "primary" : "default"} onClick={props.onSetDefault}>
           {isDef ? "默认" : "设为默认"}
         </Button>
-        <Button
-          size="small"
-          danger
-          icon={<IconTrash size={13} />}
-          disabled={!canDelete}
-          title={!canDelete ? "至少保留一个引擎" : "删除"}
-          aria-label={`删除 ${eng.name || "搜索引擎"}`}
-          onClick={props.onRemove}
-        />
+        <Tip title={!canDelete ? "至少保留一个引擎" : "删除"}>
+          <span style={{ display: "inline-flex" }}>
+            <Button
+              size="small"
+              danger
+              icon={<IconTrash size={13} />}
+              disabled={!canDelete}
+              aria-label={`删除 ${eng.name || "搜索引擎"}`}
+              onClick={props.onRemove}
+            />
+          </span>
+        </Tip>
       </div>
     </div>
   );

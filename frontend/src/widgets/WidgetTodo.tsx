@@ -1,6 +1,6 @@
 /* 待办 WeTab 风格组件：已连接微软 To Do 走微软同步；已登录走 Cloudflare KV 云端同步；未登录使用本机 localStorage */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Checkbox } from "antd";
+import { Checkbox, Select } from "antd";
 import { api } from "../api/client";
 import { useStore } from "../state/store";
 import { Tip } from "../components/Tip";
@@ -299,16 +299,16 @@ export function WidgetTodo(props: WidgetProps) {
             </span>
             {syncMode === "mstodo" ? (
               msLists.length > 0 ? (
-                <select
+                <Select
+                  size="small"
+                  variant="borderless"
                   className="todo-ms-select"
                   aria-label="选择微软待办清单"
-                  value={msListId || ""}
-                  onChange={(e) => void switchList(e.target.value)}
-                >
-                  {msLists.map((l) => (
-                    <option key={l.id} value={l.id}>{l.displayName}</option>
-                  ))}
-                </select>
+                  value={msListId || undefined}
+                  onChange={(val) => void switchList(val)}
+                  popupMatchSelectWidth={false}
+                  options={msLists.map((l) => ({ value: l.id, label: l.displayName }))}
+                />
               ) : (
                 <span className="todo-head-title">{msListName}</span>
               )

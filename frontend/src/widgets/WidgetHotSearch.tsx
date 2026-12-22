@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiUrl } from "../api/client";
 import { IconRefresh } from "../components/icons";
+import { Tip } from "../components/Tip";
 import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { formatHotValue } from "../lib/widgetLayout";
 import type { WidgetProps } from "./registry";
@@ -117,30 +118,32 @@ export function WidgetHotSearch({ inst, data }: WidgetProps) {
     <div className="widget-hotsearch">
       <div className="whs-head">
         <div className="whs-pager">
-          <button
-            type="button"
-            className="whs-arrow"
-            onClick={() => stepSource(-1)}
-            title="上一个平台"
-            aria-label="上一个热搜平台"
-          >
-            ‹
-          </button>
+          <Tip title="上一个平台">
+            <button
+              type="button"
+              className="whs-arrow"
+              onClick={() => stepSource(-1)}
+              aria-label="上一个热搜平台"
+            >
+              ‹
+            </button>
+          </Tip>
           {hasCustomIcon && (
             <span className="w-hdr-ico">
               <WidgetIcon icon={inst?.icon} name="热搜" size={14} />
             </span>
           )}
           <span className="whs-cur">{curLabel}热搜</span>
-          <button
-            type="button"
-            className="whs-arrow"
-            onClick={() => stepSource(1)}
-            title="下一个平台"
-            aria-label="下一个热搜平台"
-          >
-            ›
-          </button>
+          <Tip title="下一个平台">
+            <button
+              type="button"
+              className="whs-arrow"
+              onClick={() => stepSource(1)}
+              aria-label="下一个热搜平台"
+            >
+              ›
+            </button>
+          </Tip>
         </div>
 
         <div className="whs-tabs">
@@ -158,16 +161,17 @@ export function WidgetHotSearch({ inst, data }: WidgetProps) {
               </button>
             );
           })}
-          <button
-            type="button"
-            className={`whs-refresh${loading ? " spinning" : ""}`}
-            onClick={() => void load(source)}
-            disabled={loading}
-            title="刷新榜单"
-            aria-label="刷新热搜"
-          >
-            <IconRefresh size={12} />
-          </button>
+          <Tip title="刷新榜单">
+            <button
+              type="button"
+              className={`whs-refresh${loading ? " spinning" : ""}`}
+              onClick={() => void load(source)}
+              disabled={loading}
+              aria-label="刷新热搜"
+            >
+              <IconRefresh size={12} />
+            </button>
+          </Tip>
         </div>
       </div>
 
