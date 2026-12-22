@@ -9,6 +9,7 @@ import {
   isPrivateHostname,
   parseDirectIpResponse,
   resolveAltServiceUrl,
+  resolveNetworkModeOption,
   resolveNetworkState,
   resolveServiceUrl,
 } from "../frontend/src/lib/networkMode";
@@ -81,17 +82,17 @@ test("resolveServiceUrl and resolveAltServiceUrl handle all WAN/LAN combinations
   assert.equal(resolveAltServiceUrl(identical, true), null);
 });
 
-test("resolveNetworkState obeys manual override, autoDetect toggle, and 3-layer detection order", () => {
+test("resolveNetworkState obeys manual override, autoDetect toggle, and detection order", () => {
   assert.deepEqual(
     resolveNetworkState({ preference: "lan", autoDetect: false, hostname: "nav.example.com" }),
     { effective: "lan", source: "manual-lan" },
   );
   assert.deepEqual(
-    resolveNetworkState({ preference: "wan", autoDetect: true, hostname: "192.168.1.2", inLanHint: true, probeHit: true }),
+    resolveNetworkState({ preference: "wan", autoDetect: true, hostname: "192.168.1.2", inLanHint: true }),
     { effective: "wan", source: "manual-wan" },
   );
   assert.deepEqual(
-    resolveNetworkState({ preference: "auto", autoDetect: false, hostname: "192.168.1.2", inLanHint: true, probeHit: true }),
+    resolveNetworkState({ preference: "auto", autoDetect: false, hostname: "192.168.1.2", inLanHint: true }),
     { effective: "wan", source: "default-wan" },
   );
   assert.deepEqual(
@@ -99,23 +100,25 @@ test("resolveNetworkState obeys manual override, autoDetect toggle, and 3-layer 
     { effective: "lan", source: "hostname" },
   );
   assert.deepEqual(
-    resolveNetworkState({ preference: "auto", autoDetect: true, hostname: "nav.example.com", inLanHint: true, directIpHit: true, probeHit: true }),
+    resolveNetworkState({ preference: "auto", autoDetect: true, hostname: "nav.example.com", inLanHint: true, directIpHit: true }),
     { effective: "lan", source: "collector-ip" },
   );
   assert.deepEqual(
-    resolveNetworkState({ preference: "auto", autoDetect: true, hostname: "nav.example.com", inLanHint: false, directIpHit: true, probeHit: true }),
+    resolveNetworkState({ preference: "auto", autoDetect: true, hostname: "nav.example.com", inLanHint: false, directIpHit: true }),
     { effective: "lan", source: "direct-ip" },
   );
   assert.deepEqual(
-    resolveNetworkState({ preference: "auto", autoDetect: true, hostname: "nav.example.com", inLanHint: false, directIpHit: false, probeHit: true }),
-    { effective: "lan", source: "probe" },
-  );
-  assert.deepEqual(
-    resolveNetworkState({ preference: "auto", autoDetect: true, hostname: "nav.example.com", inLanHint: false, directIpHit: false, probeHit: false }),
+    resolveNetworkState({ preference: "auto", autoDetect: true, hostname: "nav.example.com", inLanHint: false, directIpHit: false }),
     { effective: "wan", source: "default-wan" },
   );
   assert.equal(describeNetworkSource("collector-ip"), "同宽带出口自动匹配");
   assert.equal(describeNetworkSource("direct-ip"), "国内直连出口匹配");
+
+  assert.equal(resolveNetworkModeOption("auto", true), "auto");
+  assert.equal(resolveNetworkModeOption("auto", false), "off");
+  assert.equal(resolveNetworkModeOption("lan", true), "lan");
+  assert.equal(resolveNetworkModeOption("lan", false), "lan");
+  assert.equal(resolveNetworkModeOption("wan", false), "wan");
 });
 
 test("parseDirectIpResponse parses plain IPv4 and JSON payloads while rejecting private and Fake-IPs", () => {
@@ -191,7 +194,7 @@ test("computeDirtyTabs detects site.network changes under general tab", () => {
   const draft = cloneConfig(defaultConfig);
   assert.equal(computeDirtyTabs(draft, base).size, 0);
 
-  draft.site.network = { autoDetect: true, probeUrl: "https://nas.home.arpa/favicon.ico" };
+  draft.site.network = { autoDetect: false };
   const dirty = computeDirtyTabs(draft, base);
   assert.equal(dirty.has("general"), true);
 });

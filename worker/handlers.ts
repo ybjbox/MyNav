@@ -425,8 +425,6 @@ function basicValid(c: NavConfigLike): boolean {
   }
   const wp = c.site.wallpaper;
   if (typeof wp === "string" && wp.includes(":") && !isSafeHttpUrl(wp)) return false;
-  const net = c.site.network as { probeUrl?: unknown } | undefined;
-  if (net && typeof net.probeUrl === "string" && net.probeUrl.trim() && !isSafeHttpUrl(net.probeUrl)) return false;
   const aiCustom = (c.monitor as { aiCustom?: { baseUrl?: unknown } })?.aiCustom;
   if (aiCustom && typeof aiCustom.baseUrl === "string" && aiCustom.baseUrl.trim() && !isSafeHttpUrl(aiCustom.baseUrl)) {
     return false;
@@ -436,7 +434,7 @@ function basicValid(c: NavConfigLike): boolean {
 
 /** 匿名访客可见的配置投影：只保留渲染导航所需字段，剔除一切密钥与内网探活目标。
  *  - site.weather 去掉 qweatherHost / qweatherKey（Key 仅 Worker 侧读取）
- *  - site.network 去掉 probeUrl（避免暴露内网探测地址）
+ *  - site.network 仅保留 autoDetect 字段
  *  - groups[].services[].check 与 lanUrl 整个剔除（保护家庭内网拓扑与私网 IP）
  *  - monitor 整段剔除（含 bark.key / telegram.token / webhook.url 等通知密钥）
  *  authenticated 时返回完整 config，管理端行为不变。 */

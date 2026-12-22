@@ -129,7 +129,6 @@ export function computeDirtyTabs(draft: NavConfig, saved: NavConfig): Set<Settin
     frequentBar: s.frequentBar,
     network: {
       autoDetect: s.network?.autoDetect ?? true,
-      probeUrl: (s.network?.probeUrl || "").trim(),
     },
   });
   if (JSON.stringify(generalSite(draft.site)) !== JSON.stringify(generalSite(saved.site))) {

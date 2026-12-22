@@ -57,7 +57,7 @@ import { useStore } from "../state/store";
 import { api, apiUrl, isExtensionRuntime } from "../api/client";
 import { AI_FALLBACK_MODELS, formatAiModelOption, resolveActiveModelId, type AiModelInfo, type AiUsageInfo } from "../lib/aiModels";
 import { fbClass, useActionFeedback } from "../lib/useActionFeedback";
-import { describeNetworkSource, type NetworkPreference } from "../lib/networkMode";
+import { describeNetworkSource, resolveNetworkModeOption, type NetworkModeOption } from "../lib/networkMode";
 import { getServiceWorkerRegistration, isIosDevice, isStandalonePwa, isWebPushSupported, urlBase64ToUint8Array } from "../lib/pwa";
 import { WidgetStoreModal } from "../widgets/WidgetStoreModal";
 import { IconLibraryModal } from "./IconLibraryModal";
@@ -790,11 +790,6 @@ export function SettingsDrawer(props: {
         return false;
       }
     }
-    const probeUrlRaw = (draft.site.network?.probeUrl || "").trim();
-    if (probeUrlRaw && !isValidHttpUrl(probeUrlRaw)) {
-      toast("内网探针地址需以 http:// 或 https:// 开头", true);
-      return false;
-    }
     const defaultId = engines.some((e) => e.id === draft.search.default) ? draft.search.default : engines[0].id;
     const base = props.activeConfig || config;
     const nextSite: NavConfig["site"] = {
@@ -802,7 +797,6 @@ export function SettingsDrawer(props: {
       weather: { ...draft.site.weather, enabled: true },
       network: {
         autoDetect: draft.site.network?.autoDetect ?? true,
-        probeUrl: probeUrlRaw,
       },
     };
     const nextDraft: NavConfig = {
@@ -987,8 +981,7 @@ export function SettingsDrawer(props: {
   const customWallpaperErr = validateCustomWallpaperUrl(draft.site.wallpaper, presetWallpaperIds);
   const needLoginTurnstile = Boolean(turnstileSiteKey && turnstileRequired) && !isExtensionRuntime();
   const autoDetectChecked = draft.site.network?.autoDetect ?? true;
-  const probeUrlVal = (draft.site.network?.probeUrl || "").trim();
-  const probeUrlErr = autoDetectChecked && probeUrlVal && !isValidHttpUrl(probeUrlVal) ? "探针地址需以 http:// 或 https:// 开头" : null;
+  const netModeValue = resolveNetworkModeOption(networkPref, autoDetectChecked);
   const newEngineUrlErr = newEngineUrl.trim() ? validateSearchEngineUrl(newEngineUrl) : null;
   const barkUrlErr = sa.enabled && sa.bark.key.trim() && sa.bark.url.trim() && !isValidHttpUrl(sa.bark.url) ? "Bark 地址需以 http(s):// 开头" : null;
   const webhookUrlErr = sa.enabled && sa.webhook.url.trim() && !isValidHttpUrl(sa.webhook.url) ? "Webhook 地址需以 http(s):// 开头" : null;
@@ -1606,96 +1599,75 @@ export function SettingsDrawer(props: {
                   </div>
 
                   <div className="settings-card">
-                    <div className="settings-card-title">内外网自动识别</div>
-                    <div className="settings-row">
-                      <div>
-                        <div className="net-status-row">
-                          <span className={`net-status-pill${effectiveNet === "lan" ? " is-lan" : " is-wan"}`}>
-                            <span className="net-status-dot" aria-hidden="true" />
-                            当前：{effectiveNet === "lan" ? "内网模式" : "外网模式"}
-                          </span>
-                          <span className="net-status-src">{describeNetworkSource(netSource)}</span>
-                        </div>
-                        <div className="sr-desc">
-                          {networkPref !== "auto"
-                            ? "当前已由本机手动锁定，自动识别暂不生效"
-                            : "处于内网环境时，配置了内网地址的图标将优先打开内网链接"}
-                        </div>
+                    <div className="settings-card-title is-net-head">
+                      <div className="net-head-left">
+                        <span>内外网识别</span>
+                        <span
+                          className={`net-status-pill${
+                            netModeValue === "off" ? " is-off" : effectiveNet === "lan" ? " is-lan" : " is-wan"
+                          }`}
+                        >
+                          <span className="net-status-dot" aria-hidden="true" />
+                          {netModeValue === "off" ? "已关闭" : effectiveNet === "lan" ? "内网模式" : "外网模式"}
+                        </span>
+                        <span className="net-status-src">
+                          {netModeValue === "off" ? "默认外网地址" : describeNetworkSource(netSource)}
+                        </span>
                       </div>
-                      <Button
-                        size="small"
-                        icon={<IconRefresh size={12} />}
-                        loading={netDetecting}
-                        onClick={() => void recheckNetwork()}
-                      >
-                        重新检测
-                      </Button>
+                      {netModeValue === "auto" && (
+                        <Button
+                          size="small"
+                          icon={<IconRefresh size={12} />}
+                          loading={netDetecting}
+                          onClick={() => void recheckNetwork()}
+                        >
+                          重新检测
+                        </Button>
+                      )}
                     </div>
                     <div className="settings-row">
                       <div>
                         <label>
-                          本机网络模式
-                          <span className="settings-effect-badge">即时生效 · 仅本机</span>
+                          网络模式
+                          {(netModeValue === "lan" || netModeValue === "wan") && (
+                            <span className="settings-effect-badge">仅本机 · 即时生效</span>
+                          )}
+                          {netModeValue === "off" && (
+                            <span className="settings-effect-badge">全端关闭</span>
+                          )}
                         </label>
-                        <div className="sr-desc">仅保存在当前浏览器，可随时手动覆盖自动识别结果</div>
+                        <div className="sr-desc">
+                          {netModeValue === "auto"
+                            ? "结合局域网域名与宽带出口 IP 自动识别，内网优先打开内网地址"
+                            : netModeValue === "lan"
+                              ? "当前浏览器强制优先打开服务内网地址"
+                              : netModeValue === "wan"
+                                ? "当前浏览器强制打开服务外网地址"
+                                : "全端停用自动识别，默认始终打开外网地址"}
+                        </div>
                       </div>
                       <Segmented
-                        value={networkPref}
-                        onChange={(v) => setNetworkPref(v as NetworkPreference)}
+                        value={netModeValue}
+                        onChange={(v) => {
+                          const next = v as NetworkModeOption;
+                          if (next === "off") {
+                            setNetworkPref("auto");
+                            patchSite({ network: { autoDetect: false } });
+                          } else if (next === "auto") {
+                            setNetworkPref("auto");
+                            patchSite({ network: { autoDetect: true } });
+                          } else {
+                            setNetworkPref(next);
+                          }
+                        }}
                         options={[
                           { label: "自动", value: "auto" },
-                          { label: "强制内网", value: "lan" },
-                          { label: "强制外网", value: "wan" },
+                          { label: "内网", value: "lan" },
+                          { label: "外网", value: "wan" },
+                          { label: "关闭", value: "off" },
                         ]}
                       />
                     </div>
-                    <div className="settings-row">
-                      <div>
-                        <label>开启自动识别内外网</label>
-                        <div className="sr-desc">自动结合局域网域名、路由器出口 IP 与可选内网探针判断环境</div>
-                      </div>
-                      <Switch
-                        aria-label="开启自动识别内外网"
-                        checked={autoDetectChecked}
-                        onChange={(checked) =>
-                          patchSite({
-                            network: {
-                              autoDetect: checked,
-                              probeUrl: draft.site.network?.probeUrl || "",
-                            },
-                          })
-                        }
-                      />
-                    </div>
-                    {autoDetectChecked && (
-                      <div className="settings-block" style={{ padding: "12px 18px 14px" }}>
-                        <label htmlFor="settings-net-probe" style={{ display: "block", fontSize: 13.5, fontWeight: 500, color: "var(--panel-fg)", marginBottom: 4 }}>
-                          内网探针图片地址（可选）
-                        </label>
-                        <Input
-                          id="settings-net-probe"
-                          allowClear
-                          value={draft.site.network?.probeUrl || ""}
-                          status={probeUrlErr ? "error" : undefined}
-                          onChange={(e) =>
-                            patchSite({
-                              network: {
-                                autoDetect: true,
-                                probeUrl: e.target.value,
-                              },
-                            })
-                          }
-                          placeholder="https://nas.home.arpa/favicon.ico"
-                        />
-                        {probeUrlErr ? (
-                          <div className="settings-field-err" style={{ marginTop: 4 }}>{probeUrlErr}</div>
-                        ) : (
-                          <div className="sr-desc" style={{ marginTop: 5 }}>
-                            已登录时默认通过路由器出口 IP 自动识别；若开启代理分流，可填写一个仅局域网可达的 HTTPS 图片地址作为补充探针（仅管理员可见）。
-                          </div>
-                        )}
-                      </div>
-                    )}
                   </div>
                 </>
               )}

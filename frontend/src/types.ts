@@ -97,7 +97,6 @@ export interface NavConfig {
     iconOpenMode?: "new_tab" | "same_tab"; // 图标打开方式
     network?: {
       autoDetect: boolean; // 是否启用内外网自动识别
-      probeUrl?: string; // 可选内网 HTTPS 探针图片地址（如 https://nas.home.arpa/favicon.ico）
     };
   };
   privacy: { publicNav: boolean }; // false = 全站需登录

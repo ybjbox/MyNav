@@ -837,7 +837,7 @@ function AppInner() {
           onAlerts={openAlerts}
           onSettings={() => setSettingsTab("appearance")}
           onAdd={addGroup}
-          showNetworkToggle
+          showNetworkToggle={(cfg.site.network?.autoDetect ?? true) || networkPref !== "auto"}
           effectiveNet={effectiveNet}
           networkPref={networkPref}
           netDetecting={netDetecting}

@@ -21,7 +21,6 @@ import {
   fetchDirectDomesticIp,
   isPrivateHostname,
   loadNetworkPreference,
-  probeLanEndpoint,
   resolveNetworkState,
   saveNetworkPreference,
   type EffectiveNetwork,
@@ -132,7 +131,6 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [networkPref, setNetworkPrefState] = useState<NetworkPreference>(() => loadNetworkPreference());
   const [inLanHint, setInLanHint] = useState<boolean>(() => Boolean(initialBoot?.inLanHint));
   const [directIpHit, setDirectIpHit] = useState(false);
-  const [probeHit, setProbeHit] = useState(false);
   const [netDetecting, setNetDetecting] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
@@ -317,28 +315,16 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   const activeSite = previewSite ? { ...config.site, ...previewSite } : config.site;
   const autoDetectEnabled = activeSite.network?.autoDetect ?? true;
-  const probeUrl = (activeSite.network?.probeUrl || "").trim();
 
-  const runClientFallbackProbe = useCallback(async (opts: {
-    canUseDirectIp: boolean;
-    probeUrl: string;
-  }): Promise<{ directHit: boolean; probeHit: boolean }> => {
-    if (opts.canUseDirectIp) {
-      const ip = await fetchDirectDomesticIp(2500);
-      if (ip) {
-        try {
-          const res = await api.verifyNetwork(ip);
-          if (res.inLan) {
-            return { directHit: true, probeHit: false };
-          }
-        } catch { /* ignore and fallback to optional probeUrl */ }
-      }
+  const checkDirectDomesticLan = useCallback(async (): Promise<boolean> => {
+    const ip = await fetchDirectDomesticIp(2500);
+    if (!ip) return false;
+    try {
+      const res = await api.verifyNetwork(ip);
+      return Boolean(res.inLan);
+    } catch {
+      return false;
     }
-    if (opts.probeUrl) {
-      const hit = await probeLanEndpoint(opts.probeUrl, 1600);
-      return { directHit: false, probeHit: hit };
-    }
-    return { directHit: false, probeHit: false };
   }, []);
 
   const recheckNetwork = useCallback(async () => {
@@ -357,51 +343,46 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       } catch { /* ignore */ }
 
       const hostname = getPageHostname();
-      if (autoDetectEnabled && !isPrivateHostname(hostname) && !nextHint && (nextCollectorConfigured || probeUrl)) {
-        const res = await runClientFallbackProbe({ canUseDirectIp: nextCollectorConfigured, probeUrl });
+      if (autoDetectEnabled && !isPrivateHostname(hostname) && !nextHint && nextCollectorConfigured) {
+        const directHit = await checkDirectDomesticLan();
         if (seq !== netCheckSeqRef.current) return;
-        setDirectIpHit(res.directHit);
-        setProbeHit(res.probeHit);
-        updateBootInLanHint(res.directHit || res.probeHit);
+        setDirectIpHit(directHit);
+        updateBootInLanHint(directHit);
       } else {
         setDirectIpHit(false);
-        setProbeHit(false);
         updateBootInLanHint(Boolean(nextHint));
       }
     } finally {
       if (seq === netCheckSeqRef.current) setNetDetecting(false);
     }
-  }, [autoDetectEnabled, collectorConfigured, inLanHint, probeUrl, runClientFallbackProbe]);
+  }, [autoDetectEnabled, collectorConfigured, inLanHint, checkDirectDomesticLan]);
 
-  // 自动识别开启且第 1 层未命中时：优先走国内直连出口校验（兼容代理分流），再回退可选内网探针
+  // 自动识别开启且第 1 层未命中时：走国内直连出口校验（兼容代理分流）
   useEffect(() => {
     const hostname = getPageHostname();
     if (!ready || networkPref !== "auto" || !autoDetectEnabled || isPrivateHostname(hostname) || inLanHint) {
       setDirectIpHit(false);
-      setProbeHit(false);
       return;
     }
-    if (!collectorConfigured && !probeUrl) {
+    if (!collectorConfigured) {
       setDirectIpHit(false);
-      setProbeHit(false);
       updateBootInLanHint(false);
       return;
     }
     let alive = true;
     const seq = ++netCheckSeqRef.current;
     setNetDetecting(true);
-    runClientFallbackProbe({ canUseDirectIp: collectorConfigured, probeUrl })
-      .then((res) => {
+    checkDirectDomesticLan()
+      .then((directHit) => {
         if (!alive || seq !== netCheckSeqRef.current) return;
-        setDirectIpHit(res.directHit);
-        setProbeHit(res.probeHit);
-        updateBootInLanHint(res.directHit || res.probeHit);
+        setDirectIpHit(directHit);
+        updateBootInLanHint(directHit);
       })
       .finally(() => {
         if (alive && seq === netCheckSeqRef.current) setNetDetecting(false);
       });
     return () => { alive = false; };
-  }, [ready, networkPref, autoDetectEnabled, collectorConfigured, inLanHint, probeUrl, runClientFallbackProbe]);
+  }, [ready, networkPref, autoDetectEnabled, collectorConfigured, inLanHint, checkDirectDomesticLan]);
 
   // 网络恢复（如从 5G 切回家里 Wi-Fi）时自动重检一次内外网状态
   useEffect(() => {
@@ -419,9 +400,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         hostname: getPageHostname(),
         inLanHint,
         directIpHit,
-        probeHit,
       }),
-    [networkPref, autoDetectEnabled, inLanHint, directIpHit, probeHit],
+    [networkPref, autoDetectEnabled, inLanHint, directIpHit],
   );
 
   /* 快照轮询（登录后） */

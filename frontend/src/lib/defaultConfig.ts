@@ -21,7 +21,7 @@ export const defaultConfig: NavConfig = {
     iconLabelSize: 12,
     iconOpacity: 100,
     iconOpenMode: "new_tab",
-    network: { autoDetect: true, probeUrl: "" },
+    network: { autoDetect: true },
   },
   privacy: { publicNav: true },
   search: {

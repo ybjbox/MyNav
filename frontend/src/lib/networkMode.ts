@@ -2,6 +2,7 @@
 import type { Group, ServiceItem } from "../types";
 
 export type NetworkPreference = "auto" | "lan" | "wan";
+export type NetworkModeOption = "auto" | "lan" | "wan" | "off";
 export type EffectiveNetwork = "lan" | "wan";
 export type NetworkDetectSource =
   | "manual-lan"
@@ -9,7 +10,6 @@ export type NetworkDetectSource =
   | "hostname"
   | "collector-ip"
   | "direct-ip"
-  | "probe"
   | "default-wan";
 
 const NET_PREF_KEY = "nav.netPref";
@@ -95,14 +95,19 @@ export function hasAnyLanUrl(groups: ReadonlyArray<Group>): boolean {
   return false;
 }
 
-/** 综合本机偏好、自动识别开关、页面域名、Worker 同出口提示、直连公网 IP 校验与客户端探针结果，得出最终网络模式 */
+/** 将本机偏好与全局自动识别开关折叠为设置页单一四态分段选项 */
+export function resolveNetworkModeOption(preference: NetworkPreference, autoDetect: boolean): NetworkModeOption {
+  if (preference !== "auto") return preference;
+  return autoDetect ? "auto" : "off";
+}
+
+/** 综合本机偏好、自动识别开关、页面域名、Worker 同出口提示与直连公网 IP 校验结果，得出最终网络模式 */
 export function resolveNetworkState(input: {
   preference: NetworkPreference;
   autoDetect: boolean;
   hostname: string;
   inLanHint?: boolean;
   directIpHit?: boolean;
-  probeHit?: boolean;
 }): { effective: EffectiveNetwork; source: NetworkDetectSource } {
   if (input.preference === "lan") return { effective: "lan", source: "manual-lan" };
   if (input.preference === "wan") return { effective: "wan", source: "manual-wan" };
@@ -110,7 +115,6 @@ export function resolveNetworkState(input: {
   if (isPrivateHostname(input.hostname)) return { effective: "lan", source: "hostname" };
   if (input.inLanHint) return { effective: "lan", source: "collector-ip" };
   if (input.directIpHit) return { effective: "lan", source: "direct-ip" };
-  if (input.probeHit) return { effective: "lan", source: "probe" };
   return { effective: "wan", source: "default-wan" };
 }
 
@@ -122,7 +126,6 @@ export function describeNetworkSource(source: NetworkDetectSource): string {
     case "hostname": return "局域网域名直连";
     case "collector-ip": return "同宽带出口自动匹配";
     case "direct-ip": return "国内直连出口匹配";
-    case "probe": return "内网探针连通";
     default: return "公网环境";
   }
 }
@@ -140,41 +143,6 @@ export function saveNetworkPreference(pref: NetworkPreference): void {
     if (pref === "auto") localStorage.removeItem(NET_PREF_KEY);
     else localStorage.setItem(NET_PREF_KEY, pref);
   } catch { /* ignore */ }
-}
-
-/** 客户端可选内网探针检测（采用图片探测以遵循 CSP img-src 规则，避免 Mixed Content 告警） */
-export function probeLanEndpoint(rawUrl: string, timeoutMs = 1500): Promise<boolean> {
-  if (typeof window === "undefined" || typeof Image === "undefined") return Promise.resolve(false);
-  const trimmed = rawUrl.trim();
-  if (!/^https?:\/\//i.test(trimmed)) return Promise.resolve(false);
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return Promise.resolve(false);
-  }
-  // HTTPS 页面跳过明文 HTTP 探针，避免浏览器混合内容拦截
-  if (window.location.protocol === "https:" && parsed.protocol === "http:") {
-    return Promise.resolve(false);
-  }
-
-  return new Promise<boolean>((resolve) => {
-    let settled = false;
-    const img = new Image();
-    const finish = (ok: boolean) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      img.onload = null;
-      img.onerror = null;
-      resolve(ok);
-    };
-    const timer = window.setTimeout(() => finish(false), timeoutMs);
-    img.onload = () => finish(true);
-    img.onerror = () => finish(false);
-    const sep = parsed.search ? "&" : "?";
-    img.src = `${parsed.toString()}${sep}_nav_probe=${Date.now()}`;
-  });
 }
 
 /** 经实测在代理规则分流下稳定直连、支持 CORS 且无掩码的国内公网 IPv4 查询接口 */
