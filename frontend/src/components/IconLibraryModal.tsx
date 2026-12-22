@@ -1,6 +1,6 @@
 /* 自维护图标库管理面板：直接连接云端 D1 数据库，支持查看名称/分类/来源、增删改、上传裁剪与迁移旧版自定义图标 */
 import { useEffect, useRef, useState } from "react";
-import { Button, ColorPicker, Empty, Input, Modal, Popconfirm, Segmented, Select, Spin } from "antd";
+import { Button, ColorPicker, Empty, Input, Modal, Popconfirm, Segmented, Select, Spin, Upload } from "antd";
 import { IconX, IconPlus, IconEdit, IconTrash, IconRefresh, IconUpload, IconCheck, IconSearch, DynIcon, iconKeys } from "./icons";
 import { IconBlock } from "./IconBlock";
 import { IconCropModal } from "./IconCropModal";
@@ -53,7 +53,6 @@ export function IconLibraryModal(props: {
   const [fetchingFav, setFetchingFav] = useState(false);
   const [cropSrc, setCropSrc] = useState<string | null>(null);
   const [legacyCount, setLegacyCount] = useState<number>(() => peekLegacyLocalCustomIcons().length);
-  const fileRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
 
   const handleRefresh = async (silent = false) => {
@@ -390,25 +389,24 @@ export function IconLibraryModal(props: {
           )}
 
           {srcTab === "upload" && (
-            <div className="row" style={{ gap: 8, alignItems: "center" }}>
-              <input
-                ref={fileRef}
-                type="file"
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <Upload.Dragger
+                className="nav-compact-dragger"
                 accept="image/*"
-                style={{ display: "none" }}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) {
-                    const reader = new FileReader();
-                    reader.onload = () => setCropSrc(String(reader.result));
-                    reader.readAsDataURL(f);
-                  }
-                  e.target.value = "";
+                showUploadList={false}
+                beforeUpload={(file) => {
+                  const reader = new FileReader();
+                  reader.onload = () => setCropSrc(String(reader.result));
+                  reader.readAsDataURL(file);
+                  return false;
                 }}
-              />
-              <Button size="small" icon={<IconUpload size={13} />} onClick={() => fileRef.current?.click()}>
-                选择图片并裁剪保存
-              </Button>
+              >
+                <div className="nav-dragger-inner">
+                  <IconUpload size={15} />
+                  <span className="nav-dragger-title">点击或拖拽图片到此裁剪上传</span>
+                  <span className="nav-dragger-sub">支持 PNG / JPG / WebP / SVG，上传后可裁剪与调整底色</span>
+                </div>
+              </Upload.Dragger>
               {editing.icon_content.startsWith("data:") && (
                 <span className="formhint" style={{ margin: 0 }}>✓ 已生成本地图片数据（{Math.round(editing.icon_content.length / 1024)} KB）</span>
               )}

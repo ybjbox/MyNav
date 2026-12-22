@@ -1,9 +1,10 @@
 /* 快捷便签 WeTab 风格组件（Tiptap v3 双态混合模式）：已登录走 Cloudflare KV + NavHub 实时多端同步；未登录使用本机 localStorage */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { Button, Modal } from "antd";
 import { api, apiUrl } from "../api/client";
 import { RichNoteEditor } from "../components/RichNoteEditor";
-import { IconCopy, IconX } from "../components/icons";
+import { IconCopy } from "../components/icons";
+import { Tip } from "../components/Tip";
 import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { stripHtmlToPlainText } from "../lib/modalHelpers";
 import { fbClass, useActionFeedback } from "../lib/useActionFeedback";
@@ -213,18 +214,6 @@ export function WidgetNotes(props: WidgetProps) {
     setExpanded(false);
   }, [flushPendingSave]);
 
-  useEffect(() => {
-    if (!expanded) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) {
-        e.preventDefault();
-        closeExpanded();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [expanded, closeExpanded]);
-
   const handleChange = useCallback(
     (nextHtml: string) => {
       if (nextHtml === contentRef.current) return;
@@ -320,34 +309,38 @@ export function WidgetNotes(props: WidgetProps) {
           </span>
           <div className="notes-head-right">
             {authed ? (
+              <Tip title={statusTitle}>
+                <button
+                  type="button"
+                  className={`notes-saved is-btn${syncStatus === "error" ? " is-error" : ""}`}
+                  onClick={handleManualSync}
+                  disabled={syncStatus === "loading" || syncStatus === "saving"}
+                >
+                  {statusText}
+                </button>
+              </Tip>
+            ) : (
+              <Tip title={statusTitle}>
+                <span className="notes-saved">
+                  {statusText}
+                </span>
+              </Tip>
+            )}
+            <Tip title="放大编辑（完整工具栏）">
               <button
                 type="button"
-                className={`notes-saved is-btn${syncStatus === "error" ? " is-error" : ""}`}
-                onClick={handleManualSync}
-                disabled={syncStatus === "loading" || syncStatus === "saving"}
-                title={statusTitle}
+                className="notes-expand-btn"
+                aria-label="放大编辑"
+                onClick={() => setExpanded(true)}
               >
-                {statusText}
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="15 3 21 3 21 9" />
+                  <polyline points="9 21 3 21 3 15" />
+                  <line x1="21" y1="3" x2="14" y2="10" />
+                  <line x1="3" y1="21" x2="10" y2="14" />
+                </svg>
               </button>
-            ) : (
-              <span className="notes-saved" title={statusTitle}>
-                {statusText}
-              </span>
-            )}
-            <button
-              type="button"
-              className="notes-expand-btn"
-              title="放大编辑（完整工具栏）"
-              aria-label="放大编辑"
-              onClick={() => setExpanded(true)}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="15 3 21 3 21 9" />
-                <polyline points="9 21 3 21 3 15" />
-                <line x1="21" y1="3" x2="14" y2="10" />
-                <line x1="3" y1="21" x2="10" y2="14" />
-              </svg>
-            </button>
+            </Tip>
           </div>
         </div>
         <div className="notes-editor-slot">
@@ -355,64 +348,53 @@ export function WidgetNotes(props: WidgetProps) {
         </div>
       </div>
 
-      {expanded &&
-        createPortal(
-          <div
-            className="overlay show"
-            role="dialog"
-            aria-modal="true"
-            aria-label="便签专注编辑"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) closeExpanded();
-            }}
-          >
-            <div className="modal notes-modal">
-              <div className="modal-head">
-                <span className="t" style={{ fontSize: 15, fontWeight: 600 }}>
-                  随手便签
-                  <span style={{ marginLeft: 10, fontSize: 12, fontWeight: 400, color: "var(--panel-muted)" }}>
-                    {statusText} · {plainText.length} 字
-                  </span>
-                </span>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>
-                  {authed && (
-                    <button
-                      type="button"
-                      className="notes-copy-btn"
-                      disabled={syncStatus === "loading" || syncStatus === "saving"}
-                      onClick={handleManualSync}
-                      title={statusTitle}
-                    >
-                      ↻ 同步
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className={`notes-copy-btn${fb.get("copy-notes") ? ` ${fbClass(fb.get("copy-notes"))}` : ""}`}
-                    disabled={!plainText}
-                    onClick={() => void copyPlainText()}
-                    title="复制纯文本"
+      <Modal
+        open={expanded}
+        centered
+        width="min(700px, 94vw)"
+        footer={null}
+        destroyOnHidden
+        onCancel={closeExpanded}
+        title={
+          <div className="notes-modal-title">
+            <span>
+              随手便签
+              <span style={{ marginLeft: 10, fontSize: 12, fontWeight: 400, color: "var(--panel-muted)" }}>
+                {statusText} · {plainText.length} 字
+              </span>
+            </span>
+            <div className="notes-modal-actions">
+              {authed && (
+                <Tip title={statusTitle}>
+                  <Button
+                    size="small"
+                    disabled={syncStatus === "loading" || syncStatus === "saving"}
+                    onClick={handleManualSync}
                   >
-                    {fb.get("copy-notes") ? fb.get("copy-notes")?.text : <><IconCopy size={12} /> 复制</>}
-                  </button>
-                  <button
-                    type="button"
-                    className="iconbtn close"
-                    aria-label="关闭"
-                    style={{ marginLeft: 0 }}
-                    onClick={closeExpanded}
-                  >
-                    <IconX size={15} />
-                  </button>
-                </div>
-              </div>
-              <div className="notes-modal-body">
-                <RichNoteEditor value={content} onChange={handleChange} mode="full" onUploadImage={handleUploadNoteImage} />
-              </div>
+                    ↻ 同步
+                  </Button>
+                </Tip>
+              )}
+              <Tip title="复制纯文本">
+                <Button
+                  size="small"
+                  className={fbClass(fb.get("copy-notes"))}
+                  disabled={!plainText}
+                  onClick={() => void copyPlainText()}
+                  icon={fb.get("copy-notes") ? undefined : <IconCopy size={12} />}
+                >
+                  {fb.get("copy-notes")?.text || "复制"}
+                </Button>
+              </Tip>
             </div>
-          </div>,
-          document.body,
-        )}
+          </div>
+        }
+        styles={{ body: { paddingTop: 10 } }}
+      >
+        <div className="notes-modal-body">
+          <RichNoteEditor value={content} onChange={handleChange} mode="full" onUploadImage={handleUploadNoteImage} />
+        </div>
+      </Modal>
     </>
   );
 }

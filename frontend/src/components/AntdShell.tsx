@@ -1,7 +1,26 @@
 import React, { useEffect, useState } from "react";
-import { ConfigProvider, theme as antdTheme } from "antd";
+import { App as AntdApp, ConfigProvider, theme as antdTheme } from "antd";
 import zhCN from "antd/locale/zh_CN";
-import { useStore } from "../state/store";
+import dayjs from "dayjs";
+import "dayjs/locale/zh-cn";
+import { registerToastHandler, useStore } from "../state/store";
+
+dayjs.locale("zh-cn");
+
+function ToastBridge() {
+  const { message } = AntdApp.useApp();
+  useEffect(() => {
+    registerToastHandler((text, err) => {
+      if (err) {
+        void message.error({ content: text, duration: 3.5 });
+      } else {
+        void message.success({ content: text, duration: 2.6 });
+      }
+    });
+    return () => registerToastHandler(null);
+  }, [message]);
+  return null;
+}
 
 function useResolvedDarkMode(pref: "dark" | "light" | "auto"): boolean {
   const [sysDark, setSysDark] = useState<boolean>(() =>
@@ -48,7 +67,10 @@ export default function AntdShell({ children }: { children: React.ReactNode }) {
         },
       }}
     >
-      {children}
+      <AntdApp component={false} message={{ maxCount: 3, top: 20 }}>
+        <ToastBridge />
+        {children}
+      </AntdApp>
     </ConfigProvider>
   );
 }

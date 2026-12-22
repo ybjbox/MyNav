@@ -1003,8 +1003,25 @@ html[data-theme="light"].wallpaper-light .card .name { color: var(--fg); text-sh
   transition: color var(--speed-1) var(--ease), border-color var(--speed-1) var(--ease), background var(--speed-1) var(--ease);
 }
 .notes-expand-btn:hover { color: var(--accent); border-color: var(--accent); background: #fff; }
-.notes-modal { width: min(680px, 94vw); max-height: 82vh; display: flex; flex-direction: column; }
-.notes-modal-body { flex: 1; min-height: 320px; display: flex; margin-top: 12px; overflow: hidden; }
+.notes-modal-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 28px;
+  flex-wrap: wrap;
+}
+.notes-modal-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.notes-modal-body {
+  height: min(56vh, 480px);
+  min-height: 300px;
+  display: flex;
+  overflow: hidden;
+}
 
 .tiptap-wrap {
   flex: 1; min-height: 0; width: 100%;
@@ -1232,15 +1249,14 @@ html[data-theme="light"].wallpaper-light .card .name { color: var(--fg); text-sh
 
 /* ============ WeTab / HyperOS 双栏设置中心 ============ */
 .settings-modal {
-  width: min(920px, 94vw) !important;
+  width: 100%;
   height: min(680px, 88vh);
-  max-height: 88vh !important;
-  padding: 0 !important;
-  border-radius: 24px !important;
-  overflow: hidden !important;
-  background: #ffffff !important;
-  color: #1c2530 !important;
-  border: 1px solid rgba(16, 26, 36, 0.12) !important;
+  max-height: 88vh;
+  padding: 0;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #ffffff;
+  color: #1c2530;
   display: flex;
   flex-direction: column;
 }
@@ -1493,6 +1509,94 @@ html[data-theme="light"].wallpaper-light .card .name { color: var(--fg); text-sh
   padding: 1px 4px;
   border-radius: 4px;
   background: rgba(100, 116, 139, 0.14);
+}
+.nav-dd-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.nav-ctx-dropdown .ant-dropdown-menu,
+.nav-engine-dropdown .ant-dropdown-menu {
+  border-radius: 12px;
+  padding: 5px;
+}
+.nav-ctx-dropdown .ant-dropdown-menu-item,
+.nav-engine-dropdown .ant-dropdown-menu-item {
+  border-radius: 8px;
+  padding: 7px 11px;
+  gap: 8px;
+}
+.settings-nav-dot-wrap {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+}
+.net-status-pill .ant-badge-status-text {
+  display: none;
+}
+.siderail .railitem .ant-badge {
+  color: inherit;
+  line-height: 1;
+}
+.nav-compact-dragger .ant-upload-drag {
+  border-radius: 12px !important;
+  padding: 0 !important;
+}
+.nav-compact-dragger .ant-upload-btn {
+  padding: 12px 14px !important;
+}
+.nav-dragger-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--panel-fg);
+}
+.nav-dragger-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+.nav-dragger-sub {
+  font-size: 11.5px;
+  color: var(--panel-muted);
+}
+.json-drop-wrap {
+  position: relative;
+  border-radius: 10px;
+}
+.json-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 10px;
+  border: 1.5px dashed var(--accent, #3261e3);
+  background: rgba(50, 97, 227, 0.08);
+  backdrop-filter: blur(2px);
+  color: var(--accent, #3261e3);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+html[data-theme="dark"] .json-drop-overlay {
+  background: rgba(50, 97, 227, 0.2);
+  color: #93c5fd;
+  border-color: #60a5fa;
+}
+.settings-collapse .ant-collapse-item + .ant-collapse-item {
+  border-top: 1px solid var(--panel-border);
+}
+.settings-collapse .ant-collapse-header {
+  padding: 10px 18px !important;
+  align-items: center !important;
+}
+.settings-collapse .ant-collapse-content-box {
+  padding: 2px 18px 14px !important;
 }
 .settings-inline-note {
   padding: 9px 14px;
@@ -1940,11 +2044,27 @@ body:has(.drawer.open) {
   .overlay .modal {
     max-height: 100%;
   }
+  .settings-modal-wrap .settings-modal,
   .overlay .settings-modal {
     width: 100% !important;
-    height: 100%;
+    height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 28px);
     max-height: 100% !important;
     border-radius: 20px !important;
+  }
+  .settings-modal-wrap {
+    padding: calc(env(safe-area-inset-top, 0px) + 14px) max(10px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 12px) max(10px, env(safe-area-inset-left, 0px));
+  }
+  html.pwa-standalone .settings-modal-wrap {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 32px);
+  }
+  html.pwa-standalone .settings-modal-wrap .settings-modal {
+    height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 46px);
+  }
+  .settings-modal-wrap .ant-modal {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 }
 @media (max-width: 768px) and (display-mode: standalone) {
@@ -3754,31 +3874,9 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   font-size: 13px;
   color: #1e293b;
 }
-.widget-todo .todo-item input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  border-radius: 5px;
-  border: 1.5px solid rgba(15, 23, 42, 0.28);
-  background: #ffffff;
-  cursor: pointer;
-  flex-shrink: 0;
-  display: inline-grid;
-  place-content: center;
-  transition: background 140ms ease, border-color 140ms ease;
-}
-.widget-todo .todo-item input[type="checkbox"]:hover {
-  border-color: var(--accent);
-}
-.widget-todo .todo-item input[type="checkbox"]:checked {
-  background: var(--accent);
-  border-color: var(--accent);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 6.2L5 8.7L9.6 3.4' stroke='%23ffffff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: 11px 11px;
+.widget-todo .todo-item .ant-checkbox-wrapper {
+  flex: none;
+  line-height: 1;
 }
 .widget-todo .todo-item.is-starred { background: rgba(245, 158, 11, 0.08); }
 .widget-todo .todo-item.done { color: #94a3b8; text-decoration: line-through; }
@@ -5158,7 +5256,7 @@ html.has-wallpaper:not(.wallpaper-light) .addcard:hover {
   .widget-todo .todo-addbtn { height: 27px; padding: 0 7px; font-size: 11px; }
   .widget-todo .todo-list { gap: 4px; }
   .widget-todo .todo-item { padding: 5px 6px; font-size: 11.5px; gap: 4px; }
-  .widget-todo .todo-item input[type="checkbox"] { width: 14px; height: 14px; }
+  .widget-todo .todo-item .ant-checkbox-inner { width: 14px; height: 14px; }
   .widget-todo .todo-star { font-size: 12px; padding: 0 1px; }
 
   /* 常用图标手机 1×1 / 1×2 紧凑图标尺寸 */
@@ -7597,10 +7695,6 @@ html[data-theme="dark"] .widget-todo .todo-item.is-starred {
 }
 html[data-theme="dark"] .widget-todo .todo-item.done {
   color: #64748b;
-}
-html[data-theme="dark"] .widget-todo .todo-item input[type="checkbox"] {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.3);
 }
 html[data-theme="dark"] .widget-todo .todo-foot {
   border-top-color: rgba(255, 255, 255, 0.08);

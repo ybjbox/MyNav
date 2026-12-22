@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { IconCheck, IconEdit, IconTrash, IconX } from "./icons";
 import { IconBlock } from "./IconBlock";
+import { Tip } from "./Tip";
 import { useStore } from "../state/store";
 import { recordVisit } from "../lib/storage";
 import { resolveFolderGridColumns } from "../lib/navInteraction";
@@ -8,6 +9,19 @@ import { resolveServiceUrl } from "../lib/networkMode";
 import type { ServiceItem, ServiceStatus } from "../types";
 
 type StatusInfo = Omit<ServiceStatus, "name">;
+
+function formatConciseProbeStatus(status?: StatusInfo): string {
+  if (!status) return "等待检测";
+  if (status.status === "offline") return "离线";
+  const certWarn = status.cert_days !== undefined && status.cert_days <= 14;
+  if (certWarn) {
+    return status.cert_days! <= 0 ? "证书已过期" : `证书剩 ${status.cert_days} 天`;
+  }
+  if (status.status === "slow") {
+    return status.latency_ms !== undefined ? `较慢 ${status.latency_ms}ms` : "较慢";
+  }
+  return status.latency_ms !== undefined ? `在线 ${status.latency_ms}ms` : "在线";
+}
 
 export function isFolder(item: ServiceItem): boolean {
   return Array.isArray(item.children);
@@ -47,6 +61,7 @@ export function ServiceCard(props: {
   const { admin, config, previewSite, effectiveNet } = useStore();
   const isLan = effectiveNet === "lan";
   const openSameTab = (previewSite?.iconOpenMode ?? config.site.iconOpenMode) === "same_tab";
+  const hideLabel = Boolean(previewSite?.hideIconLabel ?? config.site.hideIconLabel);
   const folder = isFolder(item);
   const [popupOpen, setPopupOpen] = useState(false);
 
@@ -76,38 +91,43 @@ export function ServiceCard(props: {
     const kids = (item.children || []).slice(0, 4);
     return (
       <>
-        <a
-          className={`card wetab-icon folder-card enter${folderOffline ? " bad" : ""}`}
-          style={props.style}
-          href="#"
-          onClick={(e) => { e.preventDefault(); openFolder(); }}
-          onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); props.onContext?.(e, item); }}
-          aria-label={`文件夹 ${item.name}，${(item.children || []).length} 个卡片`}
-          title={`${item.name} (${(item.children || []).length})`}
-        >
-          <span className="ico-wrap">
-            <span className="folder-thumb">
-              {kids.map((k) => (
-                <IconBlock className="mini-ico" key={k.id} url={k.url || k.lanUrl || ""} name={k.name} icon={k.icon} size={15} />
-              ))}
-              {(item.children || []).length === 0 && <span className="mini-ico empty"><IconEdit size={14} /></span>}
-            </span>
-            {folderWorstCls !== "unknown" && (
-              <span className={`badge-dot dot ${folderWorstCls === "ok" ? "" : folderWorstCls}`} aria-hidden="true" />
-            )}
-            {admin && props.onEdit && (
-              <span className="editfloat" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.preventDefault()}>
-                <button type="button" className="iconbtn" title="编辑" aria-label={`编辑文件夹 ${item.name}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); props.onEdit!(); }}>
-                  <IconEdit size={13} />
-                </button>
-                <button type="button" className="iconbtn del" title="删除" aria-label={`删除文件夹 ${item.name}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); props.onDelete!(); }}>
-                  <IconTrash size={12} />
-                </button>
+        <Tip title={hideLabel ? item.name : `${(item.children || []).length} 个项目`} disabled={admin}>
+          <a
+            className={`card wetab-icon folder-card enter${folderOffline ? " bad" : ""}`}
+            style={props.style}
+            href="#"
+            onClick={(e) => { e.preventDefault(); openFolder(); }}
+            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); props.onContext?.(e, item); }}
+            aria-label={`文件夹 ${item.name}，${(item.children || []).length} 个卡片`}
+          >
+            <span className="ico-wrap">
+              <span className="folder-thumb">
+                {kids.map((k) => (
+                  <IconBlock className="mini-ico" key={k.id} url={k.url || k.lanUrl || ""} name={k.name} icon={k.icon} size={15} />
+                ))}
+                {(item.children || []).length === 0 && <span className="mini-ico empty"><IconEdit size={14} /></span>}
               </span>
-            )}
-          </span>
-          <span className="name">{item.name}</span>
-        </a>
+              {folderWorstCls !== "unknown" && (
+                <span className={`badge-dot dot ${folderWorstCls === "ok" ? "" : folderWorstCls}`} aria-hidden="true" />
+              )}
+              {admin && props.onEdit && (
+                <span className="editfloat" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.preventDefault()}>
+                  <Tip title="编辑">
+                    <button type="button" className="iconbtn" aria-label={`编辑文件夹 ${item.name}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); props.onEdit!(); }}>
+                      <IconEdit size={13} />
+                    </button>
+                  </Tip>
+                  <Tip title="删除">
+                    <button type="button" className="iconbtn del" aria-label={`删除文件夹 ${item.name}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); props.onDelete!(); }}>
+                      <IconTrash size={12} />
+                    </button>
+                  </Tip>
+                </span>
+              )}
+            </span>
+            <span className="name">{item.name}</span>
+          </a>
+        </Tip>
         {!props.onOpenFolder && popupOpen && (
           <FolderPopup
             item={item}
@@ -127,65 +147,57 @@ export function ServiceCard(props: {
   let dotCls = "unknown";
   let statTxt = "";
   if (item.check) {
-    const httpTag = status?.status_code ? `HTTP ${status.status_code}` : "";
     const certWarn = status?.cert_days !== undefined && status.cert_days <= 14;
-    const certTag =
-      status?.cert_days !== undefined
-        ? status.cert_days <= 0
-          ? "证书已过期"
-          : certWarn
-            ? `证书仅剩 ${status.cert_days} 天`
-            : `证书 ${status.cert_days} 天`
-        : "";
     if (!status) {
       dotCls = "unknown";
-      statTxt = "等待采集器";
     } else if (status.status === "online") {
       dotCls = certWarn ? "warn" : "";
-      statTxt = [certWarn ? "注意" : "在线", httpTag, `${status.latency_ms ?? "—"}ms`, certTag].filter(Boolean).join(" · ");
     } else if (status.status === "slow") {
       dotCls = "warn";
-      statTxt = ["慢", httpTag, `${status.latency_ms}ms`, certTag].filter(Boolean).join(" · ");
     } else {
       dotCls = "off";
-      statTxt = ["离线", httpTag, status.fails ? `${status.fails} 次探活失败` : ""].filter(Boolean).join(" · ");
     }
+    statTxt = formatConciseProbeStatus(status);
   }
   const stateCls = dotCls === "off" ? "bad" : dotCls === "warn" ? "slowish" : "ok";
   const targetUrl = resolveServiceUrl(item, isLan);
-  const hasBothUrls = Boolean(item.url.trim() && item.lanUrl?.trim() && item.url.trim() !== item.lanUrl.trim());
-  const netHint = hasBothUrls ? (isLan ? "当前内网" : "当前外网") : "";
+  const cardTip = hideLabel ? item.name : [item.desc, statTxt].filter(Boolean).join(" · ");
 
   return (
-    <a
-      className={`card wetab-icon enter state-${stateCls}${dotCls === "off" ? " bad" : ""}`}
-      style={props.style}
-      href={targetUrl}
-      target={openSameTab ? "_self" : "_blank"}
-      rel={openSameTab ? undefined : "noopener noreferrer"}
-      onClick={onClick}
-      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); props.onContext?.(e, item); }}
-      aria-label={`${item.name}${item.desc ? "，" + item.desc : ""}`}
-      title={[item.name, item.desc, statTxt, netHint].filter(Boolean).join(" · ")}
-    >
-      <span className="ico-wrap">
-        <IconBlock className="ico-block" url={item.url || item.lanUrl || ""} name={item.name} icon={item.icon} size={26} />
-        {item.check && (
-          <span className={`badge-dot dot ${dotCls}`} title={statTxt} aria-hidden="true" />
-        )}
-        {admin && props.onEdit && (
-          <span className="editfloat" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.preventDefault()}>
-            <button type="button" className="iconbtn" title="编辑" aria-label={`编辑 ${item.name}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); props.onEdit!(); }}>
-              <IconEdit size={13} />
-            </button>
-            <button type="button" className="iconbtn del" title="删除" aria-label={`删除 ${item.name}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); props.onDelete!(); }}>
-              <IconTrash size={12} />
-            </button>
-          </span>
-        )}
-      </span>
-      <span className="name">{item.name}</span>
-    </a>
+    <Tip title={cardTip} disabled={admin}>
+      <a
+        className={`card wetab-icon enter state-${stateCls}${dotCls === "off" ? " bad" : ""}`}
+        style={props.style}
+        href={targetUrl}
+        target={openSameTab ? "_self" : "_blank"}
+        rel={openSameTab ? undefined : "noopener noreferrer"}
+        onClick={onClick}
+        onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); props.onContext?.(e, item); }}
+        aria-label={`${item.name}${item.desc ? "，" + item.desc : ""}`}
+      >
+        <span className="ico-wrap">
+          <IconBlock className="ico-block" url={item.url || item.lanUrl || ""} name={item.name} icon={item.icon} size={26} />
+          {item.check && (
+            <span className={`badge-dot dot ${dotCls}`} aria-hidden="true" />
+          )}
+          {admin && props.onEdit && (
+            <span className="editfloat" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.preventDefault()}>
+              <Tip title="编辑">
+                <button type="button" className="iconbtn" aria-label={`编辑 ${item.name}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); props.onEdit!(); }}>
+                  <IconEdit size={13} />
+                </button>
+              </Tip>
+              <Tip title="删除">
+                <button type="button" className="iconbtn del" aria-label={`删除 ${item.name}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); props.onDelete!(); }}>
+                  <IconTrash size={12} />
+                </button>
+              </Tip>
+            </span>
+          )}
+        </span>
+        <span className="name">{item.name}</span>
+      </a>
+    </Tip>
   );
 }
 
@@ -410,41 +422,36 @@ export function FolderPopup(props: {
                 const certWarn = st?.cert_days !== undefined && st.cert_days <= 14;
                 const dotCls = !st ? "unknown" : st.status === "online" ? (certWarn ? "warn" : "") : st.status === "slow" ? "warn" : "off";
                 const off = st?.status === "offline";
-                const httpTag = st?.status_code ? `HTTP ${st.status_code}` : "";
-                const certTag = st?.cert_days !== undefined ? (st.cert_days <= 0 ? "证书已过期" : `证书 ${st.cert_days} 天`) : "";
-                const childStat = k.check
-                  ? !st
-                    ? "等待采集器"
-                    : [st.status === "offline" ? "离线" : st.status === "slow" ? "慢" : "在线", httpTag, st.latency_ms !== undefined ? `${st.latency_ms}ms` : "", certTag].filter(Boolean).join(" · ")
-                  : "";
+                const childStat = k.check ? formatConciseProbeStatus(st) : "";
                 const isDrag = draggingIdx === idx;
                 const isDropTarget = hoverIdx === idx;
                 return (
-                  <a
-                    key={k.id}
-                    data-folder-idx={idx}
-                    className={`folder-item${off ? " bad" : ""}${isDropTarget ? " drop-target" : ""}`}
-                    href={resolveServiceUrl(k, isLan)}
-                    target={openSameTab ? "_self" : "_blank"}
-                    rel={openSameTab ? undefined : "noopener noreferrer"}
-                    onPointerDown={(e) => startChildPointer(e, k, idx)}
-                    onClick={(e) => {
-                      if (props.admin || suppressClickRef.current) { e.preventDefault(); return; }
-                      recordVisit(k.id);
-                    }}
-                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); props.onContext?.(e, k); }}
-                    style={{
-                      opacity: isDrag ? 0.28 : 1,
-                      cursor: props.admin ? (isDrag ? "grabbing" : "grab") : undefined,
-                      touchAction: props.admin ? "none" : undefined,
-                    }}
-                  >
-                    <span className="folder-ico-wrap">
-                      <IconBlock className={`folder-ico${off ? " off" : ""}`} url={k.url || k.lanUrl || ""} name={k.name} icon={k.icon} size={26} />
-                      {k.check && <span className={`badge-dot dot ${dotCls}`} title={childStat} aria-hidden="true" />}
-                    </span>
-                    <span className="name">{k.name}</span>
-                  </a>
+                  <Tip key={k.id} title={childStat} disabled={Boolean(props.admin) || draggingIdx !== null}>
+                    <a
+                      data-folder-idx={idx}
+                      className={`folder-item${off ? " bad" : ""}${isDropTarget ? " drop-target" : ""}`}
+                      href={resolveServiceUrl(k, isLan)}
+                      target={openSameTab ? "_self" : "_blank"}
+                      rel={openSameTab ? undefined : "noopener noreferrer"}
+                      onPointerDown={(e) => startChildPointer(e, k, idx)}
+                      onClick={(e) => {
+                        if (props.admin || suppressClickRef.current) { e.preventDefault(); return; }
+                        recordVisit(k.id);
+                      }}
+                      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); props.onContext?.(e, k); }}
+                      style={{
+                        opacity: isDrag ? 0.28 : 1,
+                        cursor: props.admin ? (isDrag ? "grabbing" : "grab") : undefined,
+                        touchAction: props.admin ? "none" : undefined,
+                      }}
+                    >
+                      <span className="folder-ico-wrap">
+                        <IconBlock className={`folder-ico${off ? " off" : ""}`} url={k.url || k.lanUrl || ""} name={k.name} icon={k.icon} size={26} />
+                        {k.check && <span className={`badge-dot dot ${dotCls}`} aria-hidden="true" />}
+                      </span>
+                      <span className="name">{k.name}</span>
+                    </a>
+                  </Tip>
                 );
               })}
             </div>

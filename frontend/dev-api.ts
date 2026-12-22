@@ -465,7 +465,19 @@ export function devApiPlugin(): Plugin {
           }
 
           if (pathname === "/api/ai/usage" && method === "GET") {
-            return sendJson(res, 200, { available: false, reason: "本地开发预览模式未绑定 Cloudflare Workers AI" });
+            return sendJson(res, 200, {
+              available: true,
+              dateUtc: new Date().toISOString().slice(0, 10),
+              dailyFreeLimit: 10000,
+              todayNeurons: 2860,
+              requests: 12,
+              inputTokens: 18420,
+              outputTokens: 6390,
+              byModel: [
+                { modelId: "@cf/qwen/qwq-32b", neurons: 2140, requests: 8 },
+                { modelId: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", neurons: 720, requests: 4 },
+              ],
+            });
           }
 
           if (pathname === "/api/ai/diagnose" && method === "POST") {

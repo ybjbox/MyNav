@@ -10,6 +10,7 @@ import "react-grid-layout/css/styles.css";
 
 import { manifestOf } from "./registry";
 import { IconGrip, IconImage, IconPlus } from "../components/icons";
+import { Tip } from "../components/Tip";
 import { WidgetIcon } from "../components/WidgetIcon";
 import { computeWidgetRowHeight, deriveResponsiveWidgetLayout, WIDGET_GRID_MARGIN, widgetSizeToWH } from "../lib/widgetLayout";
 import { formatWidgetSizeBadge } from "../lib/navInteraction";
@@ -203,55 +204,58 @@ export function WidgetsSection(props: {
                     {props.admin && (
                       <div className="wetab-wtools no-drag">
                         {canArrange && (
-                          <span
-                            className="drag-handle"
-                            title="拖拽卡片调整位置，拖动右下角/边缘自由调整大小"
-                            style={{ display: "inline-flex", padding: 2 }}
-                          >
-                            <IconGrip size={12} />
-                          </span>
+                          <Tip title="拖拽卡片调整位置，拖动右下角/边缘自由调整大小">
+                            <span
+                              className="drag-handle"
+                              style={{ display: "inline-flex", padding: 2 }}
+                            >
+                              <IconGrip size={12} />
+                            </span>
+                          </Tip>
                         )}
                         {props.onPickIcon && (
-                          <button
-                            type="button"
-                            className={`wetab-icon-btn${inst.icon ? " has-icon" : ""}`}
-                            onPointerDown={(e) => e.stopPropagation()}
-                            onClick={() => props.onPickIcon?.(inst)}
-                            title={inst.icon ? "更换小组件图标（图标库）" : "设置小组件图标（图标库）"}
-                            aria-label={`设置 ${m.name} 图标`}
-                          >
-                            <WidgetIcon icon={inst.icon} name={m.name} size={12} fallback={<IconImage size={12} />} />
-                          </button>
+                          <Tip title={inst.icon ? "更换小组件图标（图标库）" : "设置小组件图标（图标库）"}>
+                            <button
+                              type="button"
+                              className={`wetab-icon-btn${inst.icon ? " has-icon" : ""}`}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={() => props.onPickIcon?.(inst)}
+                              aria-label={`设置 ${m.name} 图标`}
+                            >
+                              <WidgetIcon icon={inst.icon} name={m.name} size={12} fallback={<IconImage size={12} />} />
+                            </button>
+                          </Tip>
                         )}
                         {canArrange && props.onCycleSize ? (
+                          <Tip title={`当前 ${sizeBadge.label}${sizeBadge.isStandard ? "" : "（自由缩放）"}，点击切换预设尺寸（1×1 / 2×1 / 2×2 / 4×2）`}>
+                            <button
+                              type="button"
+                              className="wetab-size-btn"
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={() => props.onCycleSize?.(inst.id, sizeBadge.nextPreset)}
+                              aria-label={`切换 ${m.name} 尺寸，当前 ${sizeBadge.label}`}
+                            >
+                              {sizeBadge.label}
+                            </button>
+                          </Tip>
+                        ) : (
+                          <Tip title={canArrange ? "当前网格尺寸（可拖动边缘自由缩放）" : "桌面宽屏下可拖动调整尺寸与排版"}>
+                            <span className="wetab-size-readonly">
+                              {sizeBadge.label}
+                            </span>
+                          </Tip>
+                        )}
+                        <Tip title="移除组件">
                           <button
                             type="button"
-                            className="wetab-size-btn"
+                            className="wetab-wtools-del"
+                            aria-label={`移除组件 ${m.name}`}
                             onPointerDown={(e) => e.stopPropagation()}
-                            onClick={() => props.onCycleSize?.(inst.id, sizeBadge.nextPreset)}
-                            title={`当前 ${sizeBadge.label}${sizeBadge.isStandard ? "" : "（自由缩放）"}，点击切换预设尺寸（1×1 / 2×1 / 2×2 / 4×2）`}
-                            aria-label={`切换 ${m.name} 尺寸，当前 ${sizeBadge.label}`}
+                            onClick={() => props.onRemove(inst.id)}
                           >
-                            {sizeBadge.label}
+                            ×
                           </button>
-                        ) : (
-                          <span
-                            className="wetab-size-readonly"
-                            title={canArrange ? "当前网格尺寸（可拖动边缘自由缩放）" : "桌面宽屏下可拖动调整尺寸与排版"}
-                          >
-                            {sizeBadge.label}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          className="wetab-wtools-del"
-                          title="移除组件"
-                          aria-label={`移除组件 ${m.name}`}
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={() => props.onRemove(inst.id)}
-                        >
-                          ×
-                        </button>
+                        </Tip>
                       </div>
                     )}
 

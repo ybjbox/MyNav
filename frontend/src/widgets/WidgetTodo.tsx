@@ -1,7 +1,9 @@
 /* 待办 WeTab 风格组件：已连接微软 To Do 走微软同步；已登录走 Cloudflare KV 云端同步；未登录使用本机 localStorage */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Checkbox } from "antd";
 import { api } from "../api/client";
 import { useStore } from "../state/store";
+import { Tip } from "../components/Tip";
 import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { loadTodos, saveTodos, sortTodoItems, type TodoItem } from "../lib/storage";
 import { newId } from "../lib/defaultConfig";
@@ -316,15 +318,16 @@ export function WidgetTodo(props: WidgetProps) {
           </div>
           <div className="todo-sync-right">
             <span className="todo-count-text">{openCount} 项待办</span>
-            <button
-              type="button"
-              className="todo-sync-btn"
-              onClick={() => (syncMode === "mstodo" ? void loadMsTodo(msListId || undefined) : void loadCloudTodo())}
-              disabled={syncing}
-              title="立即同步"
-            >
-              {syncing ? "同步中…" : "↻ 同步"}
-            </button>
+            <Tip title="立即同步">
+              <button
+                type="button"
+                className="todo-sync-btn"
+                onClick={() => (syncMode === "mstodo" ? void loadMsTodo(msListId || undefined) : void loadCloudTodo())}
+                disabled={syncing}
+              >
+                {syncing ? "同步中…" : "↻ 同步"}
+              </button>
+            </Tip>
           </div>
         </div>
       ) : (
@@ -380,27 +383,33 @@ export function WidgetTodo(props: WidgetProps) {
         <ul className="todo-list">
           {viewItems.map((t) => (
             <li key={t.id} className={`todo-item${t.done ? " done" : ""}${t.starred && !t.done ? " is-starred" : ""}`}>
-              <input type="checkbox" checked={t.done} onChange={() => void toggle(t.id)} aria-label={`完成 ${t.text}`} />
-              <span className="t">{t.text}</span>
-              <button
-                type="button"
-                className={`todo-star${t.starred ? " on" : ""}`}
-                onClick={() => void toggleStar(t.id)}
-                title={t.starred ? "取消重要" : "标为重要（自动置顶）"}
-                aria-label={t.starred ? `取消标星 ${t.text}` : `标星置顶 ${t.text}`}
-                aria-pressed={t.starred}
-              >
-                {t.starred ? "★" : "☆"}
-              </button>
-              <button
-                type="button"
-                className="del"
-                onClick={() => void remove(t.id)}
-                title="删除"
-                aria-label={`删除 ${t.text}`}
-              >
-                ×
-              </button>
+              <Checkbox
+                checked={t.done}
+                onChange={() => void toggle(t.id)}
+                aria-label={`完成 ${t.text}`}
+              />
+              <span className="t" onClick={() => void toggle(t.id)} style={{ cursor: "pointer" }}>{t.text}</span>
+              <Tip title={t.starred ? "取消重要" : "标为重要（自动置顶）"}>
+                <button
+                  type="button"
+                  className={`todo-star${t.starred ? " on" : ""}`}
+                  onClick={() => void toggleStar(t.id)}
+                  aria-label={t.starred ? `取消标星 ${t.text}` : `标星置顶 ${t.text}`}
+                  aria-pressed={t.starred}
+                >
+                  {t.starred ? "★" : "☆"}
+                </button>
+              </Tip>
+              <Tip title="删除">
+                <button
+                  type="button"
+                  className="del"
+                  onClick={() => void remove(t.id)}
+                  aria-label={`删除 ${t.text}`}
+                >
+                  ×
+                </button>
+              </Tip>
             </li>
           ))}
         </ul>

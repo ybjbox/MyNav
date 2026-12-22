@@ -1,5 +1,6 @@
 /* 基于 Tiptap v3 的隔离封装富文本/Markdown 笔记编辑器（支持桌面极简+划词 BubbleMenu 与完整工具栏双模式） */
 import { useEffect, useRef } from "react";
+import { Tip } from "./Tip";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
@@ -114,96 +115,107 @@ export function RichNoteEditor(props: {
     <div className={`tiptap-wrap tiptap-${mode}`}>
       {mode === "full" && (
         <div className="tiptap-toolbar" role="toolbar" aria-label="笔记格式工具栏">
-          <button
-            type="button"
-            className={btnCls(editor.isActive("heading", { level: 1 }))}
-            onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-            title="一级标题 (# )"
-          >
-            H1
-          </button>
-          <button
-            type="button"
-            className={btnCls(editor.isActive("heading", { level: 2 }))}
-            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-            title="二级标题 (## )"
-          >
-            H2
-          </button>
+          <Tip title="一级标题 (# )">
+            <button
+              type="button"
+              className={btnCls(editor.isActive("heading", { level: 1 }))}
+              onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+            >
+              H1
+            </button>
+          </Tip>
+          <Tip title="二级标题 (## )">
+            <button
+              type="button"
+              className={btnCls(editor.isActive("heading", { level: 2 }))}
+              onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+            >
+              H2
+            </button>
+          </Tip>
           <span className="tiptap-sep" />
-          <button
-            type="button"
-            className={btnCls(editor.isActive("bold"))}
-            onClick={() => editor.chain().focus().toggleBold().run()}
-            title="加粗 (Ctrl+B)"
-          >
-            <b>B</b>
-          </button>
-          <button
-            type="button"
-            className={btnCls(editor.isActive("italic"))}
-            onClick={() => editor.chain().focus().toggleItalic().run()}
-            title="斜体 (Ctrl+I)"
-          >
-            <i>I</i>
-          </button>
-          <button
-            type="button"
-            className={btnCls(editor.isActive("strike"))}
-            onClick={() => editor.chain().focus().toggleStrike().run()}
-            title="删除线"
-          >
-            <s>S</s>
-          </button>
-          <button
-            type="button"
-            className={btnCls(editor.isActive("highlight"))}
-            onClick={() => editor.chain().focus().toggleHighlight().run()}
-            title="高亮"
-          >
-            高亮
-          </button>
+          <Tip title="加粗 (Ctrl+B)">
+            <button
+              type="button"
+              className={btnCls(editor.isActive("bold"))}
+              onClick={() => editor.chain().focus().toggleBold().run()}
+            >
+              <b>B</b>
+            </button>
+          </Tip>
+          <Tip title="斜体 (Ctrl+I)">
+            <button
+              type="button"
+              className={btnCls(editor.isActive("italic"))}
+              onClick={() => editor.chain().focus().toggleItalic().run()}
+            >
+              <i>I</i>
+            </button>
+          </Tip>
+          <Tip title="删除线">
+            <button
+              type="button"
+              className={btnCls(editor.isActive("strike"))}
+              onClick={() => editor.chain().focus().toggleStrike().run()}
+            >
+              <s>S</s>
+            </button>
+          </Tip>
+          <Tip title="高亮">
+            <button
+              type="button"
+              className={btnCls(editor.isActive("highlight"))}
+              onClick={() => editor.chain().focus().toggleHighlight().run()}
+            >
+              高亮
+            </button>
+          </Tip>
           <span className="tiptap-sep" />
-          <button
-            type="button"
-            className={btnCls(editor.isActive("taskList"))}
-            onClick={() => editor.chain().focus().toggleTaskList().run()}
-            title="待办清单 (- [ ] )"
-          >
-            ☑ 待办
-          </button>
-          <button
-            type="button"
-            className={btnCls(editor.isActive("bulletList"))}
-            onClick={() => editor.chain().focus().toggleBulletList().run()}
-            title="无序列表 (- )"
-          >
-            • 列表
-          </button>
-          <button
-            type="button"
-            className={btnCls(editor.isActive("orderedList"))}
-            onClick={() => editor.chain().focus().toggleOrderedList().run()}
-            title="有序列表 (1. )"
-          >
-            1. 列表
-          </button>
-          <button
-            type="button"
-            className={btnCls(editor.isActive("blockquote"))}
-            onClick={() => editor.chain().focus().toggleBlockquote().run()}
-            title="引用 (> )"
-          >
-            引用
-          </button>
-          <button
-            type="button"
-            className={btnCls(editor.isActive("codeBlock"))}
-            onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-            title="代码块 (```)"
-          >
-            代码
-          </button>
+          <Tip title="待办清单 (- [ ] )">
+            <button
+              type="button"
+              className={btnCls(editor.isActive("taskList"))}
+              onClick={() => editor.chain().focus().toggleTaskList().run()}
+            >
+              ☑ 待办
+            </button>
+          </Tip>
+          <Tip title="无序列表 (- )">
+            <button
+              type="button"
+              className={btnCls(editor.isActive("bulletList"))}
+              onClick={() => editor.chain().focus().toggleBulletList().run()}
+            >
+              • 列表
+            </button>
+          </Tip>
+          <Tip title="有序列表 (1. )">
+            <button
+              type="button"
+              className={btnCls(editor.isActive("orderedList"))}
+              onClick={() => editor.chain().focus().toggleOrderedList().run()}
+            >
+              1. 列表
+            </button>
+          </Tip>
+          <Tip title="引用 (> )">
+            <button
+              type="button"
+              className={btnCls(editor.isActive("blockquote"))}
+              onClick={() => editor.chain().focus().toggleBlockquote().run()}
+            >
+              引用
+            </button>
+          </Tip>
+          <Tip title="代码块 (```)">
+            <button
+              type="button"
+              className={btnCls(editor.isActive("codeBlock"))}
+              onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+            >
+              代码
+            </button>
+          </Tip>
           {props.onUploadImage && (
             <>
               <input
@@ -222,35 +234,38 @@ export function RichNoteEditor(props: {
                   });
                 }}
               />
-              <button
-                type="button"
-                className="tiptap-btn"
-                onClick={() => imgInputRef.current?.click()}
-                title="插入图片（上传至 R2）"
-              >
-                🖼 图片
-              </button>
+              <Tip title="插入图片（上传至 R2）">
+                <button
+                  type="button"
+                  className="tiptap-btn"
+                  onClick={() => imgInputRef.current?.click()}
+                >
+                  🖼 图片
+                </button>
+              </Tip>
             </>
           )}
           <span className="tiptap-sep" />
-          <button
-            type="button"
-            className="tiptap-btn"
-            disabled={!editor.can().undo()}
-            onClick={() => editor.chain().focus().undo().run()}
-            title="撤销 (Ctrl+Z)"
-          >
-            撤销
-          </button>
-          <button
-            type="button"
-            className="tiptap-btn"
-            disabled={!editor.can().redo()}
-            onClick={() => editor.chain().focus().redo().run()}
-            title="重做 (Ctrl+Y)"
-          >
-            重做
-          </button>
+          <Tip title="撤销 (Ctrl+Z)">
+            <button
+              type="button"
+              className="tiptap-btn"
+              disabled={!editor.can().undo()}
+              onClick={() => editor.chain().focus().undo().run()}
+            >
+              撤销
+            </button>
+          </Tip>
+          <Tip title="重做 (Ctrl+Y)">
+            <button
+              type="button"
+              className="tiptap-btn"
+              disabled={!editor.can().redo()}
+              onClick={() => editor.chain().focus().redo().run()}
+            >
+              重做
+            </button>
+          </Tip>
         </div>
       )}
 

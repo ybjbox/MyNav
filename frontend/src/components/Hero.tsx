@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Dropdown, type MenuProps } from "antd";
 import { IconChevronDown, IconSearch, IconTrash, IconX } from "./icons";
 import { IconBlock } from "./IconBlock";
+import { Tip } from "./Tip";
 import { useStore } from "../state/store";
 import {
   addSearchHistory,
@@ -69,7 +71,6 @@ export function Hero(props: {
     return config.search.default;
   });
   const [engineOpen, setEngineOpen] = useState(false);
-  const [engineFocusIdx, setEngineFocusIdx] = useState(-1);
   const [history, setHistory] = useState(() => loadSearchHistory());
   const [showHistory, setShowHistory] = useState(false);
   const [historyFocusIdx, setHistoryFocusIdx] = useState(-1);
@@ -77,8 +78,6 @@ export function Hero(props: {
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const engineRef = useRef<HTMLDivElement>(null);
-  const engineOptRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const searchStyle = config.search.style;
 
   // 若云端配置变动导致当前选中的引擎被移除，安全回退到默认引擎
@@ -121,54 +120,42 @@ export function Hero(props: {
     return () => document.removeEventListener("keydown", onKey);
   }, [searchStyle]);
 
-  // 点击外部关闭引擎下拉与搜索历史（避免移动端 onBlur 定时器竞态）
+  // 点击外部关闭搜索历史（避免移动端 onBlur 定时器竞态）
   useEffect(() => {
-    if (!engineOpen && !showHistory) return;
+    if (!showHistory) return;
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node;
-      if (engineOpen && engineRef.current && !engineRef.current.contains(target)) {
-        setEngineOpen(false);
-      }
-      if (showHistory && wrapRef.current && !wrapRef.current.contains(target)) {
+      if (wrapRef.current && !wrapRef.current.contains(target)) {
         setShowHistory(false);
         setHistoryFocusIdx(-1);
       }
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && engineOpen) {
-        e.preventDefault();
-        setEngineOpen(false);
-        inputRef.current?.focus();
-      }
-    };
     document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey, true);
     };
-  }, [engineOpen, showHistory]);
+  }, [showHistory]);
 
-  // 打开引擎下拉时自动聚焦当前选中项
-  useEffect(() => {
-    if (!engineOpen) {
-      setEngineFocusIdx(-1);
-      return;
-    }
-    const curIdx = Math.max(0, engines.findIndex((e) => e.id === activeEngine?.id));
-    setEngineFocusIdx(curIdx);
-    const raf = window.requestAnimationFrame(() => {
-      engineOptRefs.current[curIdx]?.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(raf);
-  }, [engineOpen, engines, activeEngine?.id]);
-
-  const selectEngine = (id: string) => {
+  const selectEngine = useCallback((id: string) => {
     setEngine(id);
     savePreferredEngine(id);
     setEngineOpen(false);
     inputRef.current?.focus();
-  };
+  }, []);
+
+  const engineMenuItems = useMemo<NonNullable<MenuProps["items"]>>(
+    () =>
+      engines.map((e) => ({
+        key: e.id,
+        label: e.name,
+        icon: (
+          <span className="nav-dd-ico">
+            <EngineIcon engine={e} />
+          </span>
+        ),
+      })),
+    [engines],
+  );
 
   const search = (query: string, engineId: string) => {
     const eng = engines.find((e) => e.id === engineId) || engines[0];
@@ -202,19 +189,6 @@ export function Hero(props: {
 
   const historyVisible = showHistory && !engineOpen && !q && history.length > 0 && config.search.history;
 
-  const handleEnginePopKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
-      e.preventDefault();
-      const next = nextFocusIndex(engineFocusIdx, engines.length, e.key);
-      if (next >= 0) {
-        setEngineFocusIdx(next);
-        engineOptRefs.current[next]?.focus({ preventScroll: true });
-      }
-    } else if (e.key === "Tab") {
-      setEngineOpen(false);
-    }
-  };
-
   return (
     <div className="hero">
       <div className={`hero-search${searchStyle === "compact" ? " compact" : ""}`}>
@@ -230,55 +204,42 @@ export function Hero(props: {
           }}
         >
           <div className={`search pill${historyVisible ? " with-history" : ""}`}>
-            <div className="engine-pick" ref={engineRef}>
-              <button
-                type="button"
-                className={`engine-btn${engineOpen ? " open" : ""}`}
-                title={`切换搜索引擎（当前：${activeEngine?.name || ""}）`}
-                aria-label={`切换搜索引擎，当前为 ${activeEngine?.name || ""}`}
-                aria-haspopup="listbox"
-                aria-expanded={engineOpen}
-                onClick={() => {
-                  setEngineOpen((v) => {
-                    const next = !v;
-                    if (next) {
-                      setShowHistory(false);
-                      setHistoryFocusIdx(-1);
-                    }
-                    return next;
-                  });
+            <div className="engine-pick">
+              <Dropdown
+                menu={{
+                  items: engineMenuItems,
+                  selectedKeys: activeEngine ? [activeEngine.id] : [],
+                  onClick: ({ key }) => selectEngine(key),
                 }}
+                trigger={["click"]}
+                open={engineOpen}
+                onOpenChange={(next) => {
+                  setEngineOpen(next);
+                  if (next) {
+                    setShowHistory(false);
+                    setHistoryFocusIdx(-1);
+                  }
+                }}
+                placement="bottomLeft"
+                styles={{ root: { minWidth: 168, zIndex: 1300 } }}
+                classNames={{ root: "nav-engine-dropdown" }}
+                destroyOnHidden
               >
-                <EngineIcon engine={activeEngine} />
-                <IconChevronDown size={12} className="engine-chev" />
-              </button>
-              {engineOpen && (
-                <div
-                  className="engine-pop"
-                  role="listbox"
-                  aria-label="搜索引擎列表"
-                  onKeyDown={handleEnginePopKeyDown}
-                >
-                  {engines.map((e, idx) => {
-                    const isSelected = e.id === activeEngine?.id;
-                    return (
-                      <button
-                        key={e.id}
-                        ref={(el) => { engineOptRefs.current[idx] = el; }}
-                        type="button"
-                        role="option"
-                        aria-selected={isSelected}
-                        className={`engine-opt${isSelected ? " on" : ""}${engineFocusIdx === idx ? " active" : ""}`}
-                        onMouseEnter={() => setEngineFocusIdx(idx)}
-                        onClick={() => selectEngine(e.id)}
-                      >
-                        <EngineIcon engine={e} />
-                        <span>{e.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+                <span style={{ display: "inline-flex" }}>
+                  <Tip title={`切换搜索引擎（当前：${activeEngine?.name || ""}）`} disabled={engineOpen}>
+                    <button
+                      type="button"
+                      className={`engine-btn${engineOpen ? " open" : ""}`}
+                      aria-label={`切换搜索引擎，当前为 ${activeEngine?.name || ""}`}
+                      aria-haspopup="menu"
+                      aria-expanded={engineOpen}
+                    >
+                      <EngineIcon engine={activeEngine} />
+                      <IconChevronDown size={12} className="engine-chev" />
+                    </button>
+                  </Tip>
+                </span>
+              </Dropdown>
             </div>
 
             <input
@@ -330,35 +291,38 @@ export function Hero(props: {
 
             {q ? (
               <>
-                <button
-                  type="button"
-                  className="search-clear"
-                  aria-label="清空"
-                  title="清空搜索 (Esc)"
-                  onClick={() => { props.onFilter(""); inputRef.current?.focus(); }}
-                >
-                  <IconX size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="go"
-                  aria-label={enterAction.hint || "搜索"}
-                  title={enterAction.hint || "搜索"}
-                  onClick={submitSearch}
-                >
-                  <IconSearch size={16} />
-                </button>
+                <Tip title="清空搜索 (Esc)">
+                  <button
+                    type="button"
+                    className="search-clear"
+                    aria-label="清空"
+                    onClick={() => { props.onFilter(""); inputRef.current?.focus(); }}
+                  >
+                    <IconX size={14} />
+                  </button>
+                </Tip>
+                <Tip title={enterAction.hint || "搜索"}>
+                  <button
+                    type="button"
+                    className="go"
+                    aria-label={enterAction.hint || "搜索"}
+                    onClick={submitSearch}
+                  >
+                    <IconSearch size={16} />
+                  </button>
+                </Tip>
               </>
             ) : !inputFocused ? (
-              <button
-                type="button"
-                className="search-kbd hide-m"
-                title="按 / 快速聚焦搜索"
-                aria-label="聚焦搜索框"
-                onClick={() => inputRef.current?.focus()}
-              >
-                <kbd>/</kbd>
-              </button>
+              <Tip title="按 / 快速聚焦搜索">
+                <button
+                  type="button"
+                  className="search-kbd hide-m"
+                  aria-label="聚焦搜索框"
+                  onClick={() => inputRef.current?.focus()}
+                >
+                  <kbd>/</kbd>
+                </button>
+              </Tip>
             ) : (
               <span className="search-focus-hint hide-m" aria-hidden="true">Esc</span>
             )}

@@ -1,6 +1,6 @@
 /* 统一设置中心（WeTab / HyperOS 双栏模态框，9 分组架构，Ant Design 控件） */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AutoComplete, Button, ColorPicker, Input, InputNumber, Modal, Popover, Segmented, Select, Slider, Switch } from "antd";
+import { AutoComplete, Badge, Button, Collapse, ColorPicker, Input, InputNumber, Modal, Popover, Progress, Segmented, Select, Slider, Switch, Upload } from "antd";
 import { closestCenter, DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -63,6 +63,7 @@ import { WidgetStoreModal } from "../widgets/WidgetStoreModal";
 import { IconLibraryModal } from "./IconLibraryModal";
 import { IconBlock } from "./IconBlock";
 import { defaultEngineBadge } from "./Hero";
+import { Tip } from "./Tip";
 import { TurnstileBox } from "./TurnstileBox";
 import type { NavConfig, SearchEngine, WidgetInstance, WidgetSize, WidgetType } from "../types";
 
@@ -393,8 +394,7 @@ export function SettingsDrawer(props: {
   const [backupsLoading, setBackupsLoading] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [restoringKey, setRestoringKey] = useState<string | null>(null);
-  const wpFileRef = useRef<HTMLInputElement>(null);
-  const importFileRef = useRef<HTMLInputElement>(null);
+  const [importDragOver, setImportDragOver] = useState(false);
   const modalRef = useRef<HTMLDivElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const navBtnRefs = useRef<Partial<Record<SettingsTab, HTMLButtonElement | null>>>({});
@@ -636,25 +636,6 @@ export function SettingsDrawer(props: {
     setConfirmDiscard(false);
     props.onClose();
   };
-
-  useEffect(() => {
-    if (!props.open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".overlay-sub")) {
-        requestCloseRef.current();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [props.open]);
-
-  // 锁定 body 滚动，防止弹窗打开时底层页面跟随滚动
-  useEffect(() => {
-    if (!props.open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
-  }, [props.open]);
 
   if (!props.open) return null;
 
@@ -1021,16 +1002,29 @@ export function SettingsDrawer(props: {
   const barkUrlErr = sa.enabled && sa.bark.key.trim() && sa.bark.url.trim() && !isValidHttpUrl(sa.bark.url) ? "Bark 地址需以 http(s):// 开头" : null;
   const webhookUrlErr = sa.enabled && sa.webhook.url.trim() && !isValidHttpUrl(sa.webhook.url) ? "Webhook 地址需以 http(s):// 开头" : null;
 
+  const hasSubModal = Boolean(confirmDiscard || pendingConfirm || engineIconPickerTarget !== null);
+
   return (
-    <div
-      className="overlay show"
-      role="dialog"
-      aria-modal="true"
-      aria-label="设置"
-      onClick={(e) => { if (e.target === e.currentTarget) requestCloseRef.current(); }}
-    >
-      <div className="modal settings-modal" ref={modalRef}>
-        <div className="settings-shell">
+    <>
+      <Modal
+        open={props.open}
+        centered
+        width="min(920px, 94vw)"
+        footer={null}
+        closable={false}
+        zIndex={1020}
+        keyboard={!hasSubModal}
+        maskClosable={!hasSubModal}
+        destroyOnHidden
+        wrapClassName="settings-modal-wrap"
+        styles={{
+          container: { padding: 0, overflow: "hidden", borderRadius: 24 },
+          body: { padding: 0 },
+        }}
+        onCancel={() => requestCloseRef.current()}
+      >
+        <div className="settings-modal" ref={modalRef}>
+          <div className="settings-shell">
           <aside className="settings-nav" aria-label="设置分类">
             <div className="settings-nav-title">设置</div>
             <div
@@ -1069,7 +1063,13 @@ export function SettingsDrawer(props: {
                   >
                     <Icon size={15} />
                     <span>{n.label}</span>
-                    {hasUnsaved && <span className="settings-nav-dot" title="此分类有未保存修改" aria-label="有未保存修改" />}
+                    {hasUnsaved && (
+                      <Tip title="此分类有未保存修改" placement="right">
+                        <span className="settings-nav-dot-wrap" aria-label="有未保存修改">
+                          <Badge status="processing" color="var(--accent, #3261e3)" />
+                        </span>
+                      </Tip>
+                    )}
                   </button>
                 );
               })}
@@ -1194,41 +1194,41 @@ export function SettingsDrawer(props: {
                           {customWallpaperErr && <div className="settings-field-err" style={{ marginTop: 4 }}>{customWallpaperErr}</div>}
                           {authed && (
                             <div style={{ marginTop: 10 }}>
-                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                                <span style={{ fontSize: 12, color: "var(--panel-muted)" }}>
-                                  自定义上传壁纸（PNG / JPG / WebP / AVIF，≤ 8MB）
-                                  <span className="settings-effect-badge">即时上传云端</span>
-                                </span>
-                                <input
-                                  ref={wpFileRef}
-                                  type="file"
-                                  accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
-                                  style={{ display: "none" }}
-                                  onChange={async (e) => {
-                                    const file = e.target.files?.[0];
-                                    e.target.value = "";
-                                    if (!file) return;
-                                    if (file.size > 8 * 1024 * 1024) {
-                                      toast("壁纸文件不能超过 8MB", true);
-                                      return;
-                                    }
-                                    setWpUploading(true);
-                                    try {
-                                      const res = await api.uploadMedia(file, "wallpapers");
+                              <Upload.Dragger
+                                className="nav-compact-dragger"
+                                accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
+                                showUploadList={false}
+                                disabled={wpUploading}
+                                beforeUpload={(file) => {
+                                  if (file.size > 8 * 1024 * 1024) {
+                                    toast("壁纸文件不能超过 8MB", true);
+                                    return Upload.LIST_IGNORE;
+                                  }
+                                  setWpUploading(true);
+                                  void api
+                                    .uploadMedia(file, "wallpapers")
+                                    .then((res) => {
                                       setR2Wallpapers((prev) => [{ key: res.key, url: res.url, size: res.size, uploaded: Date.now() }, ...prev]);
                                       patchSite({ wallpaper: res.url });
                                       toast("壁纸已上传并设为当前预览，请点击底部「保存设置」应用");
-                                    } catch (ex) {
+                                    })
+                                    .catch((ex) => {
                                       toast(`壁纸上传失败：${(ex as Error).message}`, true);
-                                    } finally {
+                                    })
+                                    .finally(() => {
                                       setWpUploading(false);
-                                    }
-                                  }}
-                                />
-                                <Button size="small" loading={wpUploading} icon={<IconUpload size={12} />} onClick={() => wpFileRef.current?.click()}>
-                                  上传本地壁纸
-                                </Button>
-                              </div>
+                                    });
+                                  return false;
+                                }}
+                              >
+                                <div className="nav-dragger-inner">
+                                  <IconUpload size={15} />
+                                  <span className="nav-dragger-title">
+                                    {wpUploading ? "正在上传壁纸至云端…" : "点击或拖拽图片到此上传壁纸"}
+                                  </span>
+                                  <span className="nav-dragger-sub">PNG / JPG / WebP / AVIF，≤ 8MB · 即时上传</span>
+                                </div>
+                              </Upload.Dragger>
                               {r2Wallpapers.length > 0 && (
                                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
                                   {r2Wallpapers.map((item) => {
@@ -1632,7 +1632,17 @@ export function SettingsDrawer(props: {
                             netModeValue === "off" ? " is-off" : effectiveNet === "lan" ? " is-lan" : " is-wan"
                           }`}
                         >
-                          <span className="net-status-dot" aria-hidden="true" />
+                          <Badge
+                            status={
+                              netDetecting
+                                ? "processing"
+                                : netModeValue === "off"
+                                  ? "default"
+                                  : effectiveNet === "lan"
+                                    ? "success"
+                                    : "processing"
+                            }
+                          />
                           {netModeValue === "off" ? "已关闭" : effectiveNet === "lan" ? "内网模式" : "外网模式"}
                         </span>
                         <span className="net-status-src">
@@ -1928,6 +1938,9 @@ export function SettingsDrawer(props: {
                         {authed && (
                           <span
                             style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 6,
                               fontSize: 11,
                               fontWeight: 500,
                               padding: "1px 8px",
@@ -1936,6 +1949,7 @@ export function SettingsDrawer(props: {
                               color: pushDeviceSubscribed ? "#10b981" : "var(--panel-muted)",
                             }}
                           >
+                            <Badge status={pushLoading ? "processing" : pushDeviceSubscribed ? "success" : "default"} />
                             {pushLoading ? "检测中…" : pushDeviceSubscribed ? "本机已订阅" : "本机未开启"} · 已绑定 {pushSubscribedCount} 台设备
                           </span>
                         )}
@@ -1984,40 +1998,89 @@ export function SettingsDrawer(props: {
                       </div>
                       <Switch aria-label="开启采集器离线告警" checked={sa.enabled} onChange={(checked) => patchStale({ enabled: checked })} />
                     </div>
-                    {sa.enabled && (
-                      <>
-                        <div className="settings-block" style={{ borderBottom: "1px solid var(--panel-border)", gap: 8 }}>
-                          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--panel-fg)" }}>Bark（iOS 推送）</div>
-                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                            <Input status={barkUrlErr ? "error" : undefined} value={sa.bark.url} onChange={(e) => patchStale({ bark: { ...sa.bark, url: e.target.value } })} placeholder="服务器地址（如 https://api.day.app）" style={{ flex: 1, minWidth: 180 }} />
-                            <Input value={sa.bark.key} onChange={(e) => patchStale({ bark: { ...sa.bark, key: e.target.value } })} placeholder="设备 Key" style={{ flex: 1, minWidth: 160 }} />
-                          </div>
-                          {barkUrlErr && <div className="settings-field-err">{barkUrlErr}</div>}
-                        </div>
-                        <div className="settings-block" style={{ borderBottom: "1px solid var(--panel-border)", gap: 8 }}>
-                          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--panel-fg)" }}>Telegram Bot</div>
-                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                            <Input.Password value={sa.telegram.token} onChange={(e) => patchStale({ telegram: { ...sa.telegram, token: e.target.value } })} placeholder="Bot Token" style={{ flex: 1, minWidth: 180 }} />
-                            <Input value={sa.telegram.chatId} onChange={(e) => patchStale({ telegram: { ...sa.telegram, chatId: e.target.value } })} placeholder="Chat ID" style={{ flex: 1, minWidth: 140 }} />
-                          </div>
-                        </div>
-                        <div className="settings-block" style={{ gap: 8 }}>
-                          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--panel-fg)" }}>
-                            通用 Webhook
-                            <HelpTip content="请求体 JSON 模板支持占位符：{{title}}、{{message}}、{{source}}" />
-                          </div>
-                          <Input status={webhookUrlErr ? "error" : undefined} value={sa.webhook.url} onChange={(e) => patchStale({ webhook: { ...sa.webhook, url: e.target.value } })} placeholder="https://example.com/webhook（支持飞书 / 企业微信 / 钉钉）" />
-                          {webhookUrlErr && <div className="settings-field-err">{webhookUrlErr}</div>}
-                          <Input.TextArea
-                            rows={2}
-                            value={sa.webhook.template}
-                            onChange={(e) => patchStale({ webhook: { ...sa.webhook, template: e.target.value } })}
-                            placeholder={DEFAULT_STALE_ALERT.webhook.template}
-                            aria-label="Webhook JSON 模板"
-                          />
-                        </div>
-                      </>
-                    )}
+                    {sa.enabled && (() => {
+                      const barkOn = Boolean(sa.bark.key.trim());
+                      const tgOn = Boolean(sa.telegram.token.trim() && sa.telegram.chatId.trim());
+                      const whOn = Boolean(sa.webhook.url.trim());
+                      const defaultKeys = [
+                        ...(barkOn || barkUrlErr ? ["bark"] : []),
+                        ...(tgOn ? ["telegram"] : []),
+                        ...(whOn || webhookUrlErr ? ["webhook"] : []),
+                      ];
+                      return (
+                        <Collapse
+                          ghost
+                          size="small"
+                          className="settings-collapse"
+                          defaultActiveKey={defaultKeys.length > 0 ? defaultKeys : ["bark"]}
+                          items={[
+                            {
+                              key: "bark",
+                              label: <span style={{ fontWeight: 600, fontSize: 13 }}>Bark（iOS 推送）</span>,
+                              extra: (
+                                <Badge
+                                  status={barkUrlErr ? "error" : barkOn ? "success" : "default"}
+                                  text={<span style={{ fontSize: 11.5, color: "var(--panel-muted)" }}>{barkUrlErr ? "格式错误" : barkOn ? "已配置" : "未配置"}</span>}
+                                />
+                              ),
+                              children: (
+                                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                    <Input status={barkUrlErr ? "error" : undefined} value={sa.bark.url} onChange={(e) => patchStale({ bark: { ...sa.bark, url: e.target.value } })} placeholder="服务器地址（如 https://api.day.app）" style={{ flex: 1, minWidth: 180 }} />
+                                    <Input value={sa.bark.key} onChange={(e) => patchStale({ bark: { ...sa.bark, key: e.target.value } })} placeholder="设备 Key" style={{ flex: 1, minWidth: 160 }} />
+                                  </div>
+                                  {barkUrlErr && <div className="settings-field-err">{barkUrlErr}</div>}
+                                </div>
+                              ),
+                            },
+                            {
+                              key: "telegram",
+                              label: <span style={{ fontWeight: 600, fontSize: 13 }}>Telegram Bot</span>,
+                              extra: (
+                                <Badge
+                                  status={tgOn ? "success" : "default"}
+                                  text={<span style={{ fontSize: 11.5, color: "var(--panel-muted)" }}>{tgOn ? "已配置" : "未配置"}</span>}
+                                />
+                              ),
+                              children: (
+                                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                  <Input.Password value={sa.telegram.token} onChange={(e) => patchStale({ telegram: { ...sa.telegram, token: e.target.value } })} placeholder="Bot Token" style={{ flex: 1, minWidth: 180 }} />
+                                  <Input value={sa.telegram.chatId} onChange={(e) => patchStale({ telegram: { ...sa.telegram, chatId: e.target.value } })} placeholder="Chat ID" style={{ flex: 1, minWidth: 140 }} />
+                                </div>
+                              ),
+                            },
+                            {
+                              key: "webhook",
+                              label: (
+                                <span style={{ fontWeight: 600, fontSize: 13 }}>
+                                  通用 Webhook
+                                  <HelpTip content="请求体 JSON 模板支持占位符：{{title}}、{{message}}、{{source}}" />
+                                </span>
+                              ),
+                              extra: (
+                                <Badge
+                                  status={webhookUrlErr ? "error" : whOn ? "success" : "default"}
+                                  text={<span style={{ fontSize: 11.5, color: "var(--panel-muted)" }}>{webhookUrlErr ? "格式错误" : whOn ? "已配置" : "未配置"}</span>}
+                                />
+                              ),
+                              children: (
+                                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                                  <Input status={webhookUrlErr ? "error" : undefined} value={sa.webhook.url} onChange={(e) => patchStale({ webhook: { ...sa.webhook, url: e.target.value } })} placeholder="https://example.com/webhook（支持飞书 / 企业微信 / 钉钉）" />
+                                  {webhookUrlErr && <div className="settings-field-err">{webhookUrlErr}</div>}
+                                  <Input.TextArea
+                                    rows={2}
+                                    value={sa.webhook.template}
+                                    onChange={(e) => patchStale({ webhook: { ...sa.webhook, template: e.target.value } })}
+                                    placeholder={DEFAULT_STALE_ALERT.webhook.template}
+                                    aria-label="Webhook JSON 模板"
+                                  />
+                                </div>
+                              ),
+                            },
+                          ]}
+                        />
+                      );
+                    })()}
                   </div>
                 </>
               )}
@@ -2276,9 +2339,14 @@ export function SettingsDrawer(props: {
                                 今日 {aiUsage.requests || 0} 次 · 入 {(aiUsage.inputTokens || 0).toLocaleString()} / 出 {(aiUsage.outputTokens || 0).toLocaleString()} tokens
                               </span>
                             </div>
-                            <div style={{ height: 7, borderRadius: 999, background: "var(--panel-border)", overflow: "hidden" }}>
-                              <div style={{ width: `${pct}%`, height: "100%", borderRadius: 999, background: barColor, transition: "width 0.3s ease" }} />
-                            </div>
+                            <Progress
+                              percent={pct}
+                              showInfo={false}
+                              size={{ height: 8 }}
+                              strokeColor={barColor}
+                              railColor="var(--panel-border)"
+                              status={pct >= 85 ? "exception" : "normal"}
+                            />
                             {aiUsage.byModel && aiUsage.byModel.length > 0 && (
                               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 2 }}>
                                 {aiUsage.byModel.map((row) => (
@@ -2413,44 +2481,51 @@ export function SettingsDrawer(props: {
                         )}
 
                         {compareList.length > 0 && (
-                          <div className="settings-block" style={{ padding: "12px 18px", gap: 8 }}>
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                              <span style={{ fontSize: 12, fontWeight: 600, color: "var(--panel-muted)" }}>
-                                免费模型消耗对比与快捷切换（{compareList.length} 个）
-                              </span>
-                              <Button size="small" onClick={() => setShowAiCompare((v) => !v)}>
-                                {showAiCompare ? "收起对比" : "展开对比"}
-                              </Button>
-                            </div>
-                            {showAiCompare && (
-                              <div className="ai-model-grid">
-                                {compareList.map((m) => {
-                                  const on = m.id === activeId;
-                                  return (
-                                    <button
-                                      key={m.id}
-                                      type="button"
-                                      aria-pressed={on}
-                                      className={`ai-model-card${on ? " on" : ""}`}
-                                      onClick={() => setDraft((d) => ({ ...d, monitor: { ...d.monitor, aiModel: m.id } }))}
-                                    >
-                                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600 }}>
-                                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                          {on ? "✓ " : ""}{m.name}
-                                        </span>
-                                        <span style={{ fontSize: 11, color: (m.costMultiplier || 1) <= 1.5 ? "#059669" : "#d97706", flexShrink: 0 }}>
-                                          {m.costMultiplier}x
-                                        </span>
-                                      </div>
-                                      <div style={{ fontSize: 11, color: "var(--panel-muted)", marginTop: 2 }}>
-                                        {fmtCtx(m.contextWindow)} · 出 ${m.outputUsdPerM}/M · {m.reasoning ? "推理" : "快速"}
-                                      </div>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
+                          <Collapse
+                            ghost
+                            size="small"
+                            className="settings-collapse"
+                            activeKey={showAiCompare ? ["compare"] : []}
+                            onChange={(keys) => setShowAiCompare(Array.isArray(keys) ? keys.includes("compare") : keys === "compare")}
+                            items={[
+                              {
+                                key: "compare",
+                                label: (
+                                  <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--panel-muted)" }}>
+                                    免费模型消耗对比与快捷切换（{compareList.length} 个）
+                                  </span>
+                                ),
+                                children: (
+                                  <div className="ai-model-grid">
+                                    {compareList.map((m) => {
+                                      const on = m.id === activeId;
+                                      return (
+                                        <button
+                                          key={m.id}
+                                          type="button"
+                                          aria-pressed={on}
+                                          className={`ai-model-card${on ? " on" : ""}`}
+                                          onClick={() => setDraft((d) => ({ ...d, monitor: { ...d.monitor, aiModel: m.id } }))}
+                                        >
+                                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600 }}>
+                                            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                              {on ? "✓ " : ""}{m.name}
+                                            </span>
+                                            <span style={{ fontSize: 11, color: (m.costMultiplier || 1) <= 1.5 ? "#059669" : "#d97706", flexShrink: 0 }}>
+                                              {m.costMultiplier}x
+                                            </span>
+                                          </div>
+                                          <div style={{ fontSize: 11, color: "var(--panel-muted)", marginTop: 2 }}>
+                                            {fmtCtx(m.contextWindow)} · 出 ${m.outputUsdPerM}/M · {m.reasoning ? "推理" : "快速"}
+                                          </div>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                ),
+                              },
+                            ]}
+                          />
                         )}
                       </div>
                         </>
@@ -2724,41 +2799,76 @@ export function SettingsDrawer(props: {
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
                         <label htmlFor="settings-import-json" style={{ fontSize: 14, fontWeight: 500, color: "var(--panel-fg)" }}>
                           导入配置
-                          <HelpTip content="可直接选择导出的 JSON 文件，或粘贴 JSON 文本后保存覆盖云端配置" />
+                          <HelpTip content="可粘贴 JSON 文本、将 .json 文件直接拖放到下方输入框，或点击右侧选择文件" />
                         </label>
-                        <input
-                          ref={importFileRef}
-                          type="file"
+                        <Upload
                           accept=".json,application/json"
-                          style={{ display: "none" }}
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) {
-                              if (f.size > 5 * 1024 * 1024) {
-                                toast("文件超过 5MB 上限，请确认是否为正确的配置文件", true);
-                              } else {
-                                const reader = new FileReader();
-                                reader.onload = () => setImportText(String(reader.result || ""));
-                                reader.onerror = () => toast("读取文件失败，请重试", true);
-                                reader.readAsText(f);
-                              }
+                          showUploadList={false}
+                          disabled={!authed}
+                          beforeUpload={(file) => {
+                            if (file.size > 5 * 1024 * 1024) {
+                              toast("文件超过 5MB 上限，请确认是否为正确的配置文件", true);
+                              return Upload.LIST_IGNORE;
                             }
-                            e.target.value = "";
+                            const reader = new FileReader();
+                            reader.onload = () => setImportText(String(reader.result || ""));
+                            reader.onerror = () => toast("读取文件失败，请重试", true);
+                            reader.readAsText(file);
+                            return false;
                           }}
-                        />
-                        <Button size="small" disabled={!authed} icon={<IconUpload size={13} />} onClick={() => importFileRef.current?.click()}>
-                          选择 JSON 文件
-                        </Button>
+                        >
+                          <Button size="small" disabled={!authed} icon={<IconUpload size={13} />}>
+                            选择文件
+                          </Button>
+                        </Upload>
                       </div>
-                      <Input.TextArea
-                        id="settings-import-json"
-                        rows={4}
-                        disabled={!authed}
-                        status={importPreview && !importPreview.ok ? "error" : undefined}
-                        value={importText}
-                        onChange={(e) => setImportText(e.target.value)}
-                        placeholder='{"site": …, "groups": […]}'
-                      />
+                      <div
+                        className={`json-drop-wrap${importDragOver ? " is-over" : ""}`}
+                        onDragOver={(e) => {
+                          if (!authed) return;
+                          if (e.dataTransfer?.types?.includes("Files")) {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = "copy";
+                            if (!importDragOver) setImportDragOver(true);
+                          }
+                        }}
+                        onDragLeave={(e) => {
+                          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                            setImportDragOver(false);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          setImportDragOver(false);
+                          if (!authed) return;
+                          const file = e.dataTransfer?.files?.[0];
+                          if (!file) return;
+                          e.preventDefault();
+                          if (file.size > 5 * 1024 * 1024) {
+                            toast("文件超过 5MB 上限，请确认是否为正确的配置文件", true);
+                            return;
+                          }
+                          const reader = new FileReader();
+                          reader.onload = () => setImportText(String(reader.result || ""));
+                          reader.onerror = () => toast("读取文件失败，请重试", true);
+                          reader.readAsText(file);
+                        }}
+                      >
+                        <Input.TextArea
+                          id="settings-import-json"
+                          rows={4}
+                          disabled={!authed}
+                          status={importPreview && !importPreview.ok ? "error" : undefined}
+                          value={importText}
+                          onChange={(e) => setImportText(e.target.value)}
+                          placeholder='粘贴 JSON 文本，或直接将 nav-config.json 拖放到此处…'
+                        />
+                        {importDragOver && (
+                          <div className="json-drop-overlay" aria-hidden="true">
+                            <IconUpload size={16} />
+                            <span>松开以读取 JSON 配置文件</span>
+                          </div>
+                        )}
+                      </div>
                       {importPreview && (
                         importPreview.ok ? (
                           <div className="settings-import-ok">
@@ -3130,9 +3240,10 @@ export function SettingsDrawer(props: {
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
-      </div>
+      </Modal>
       {engineIconPickerTarget !== null && (
         <IconLibraryModal
           onClose={() => setEngineIconPickerTarget(null)}
@@ -3147,6 +3258,6 @@ export function SettingsDrawer(props: {
           }}
         />
       )}
-    </div>
+    </>
   );
 }

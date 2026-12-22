@@ -29,7 +29,14 @@ import {
 } from "../lib/networkMode";
 import type { NavConfig, Snapshot, HistoryResp } from "../types";
 
-export interface Toast { id: number; text: string; err?: boolean; leaving?: boolean }
+type ToastHandler = (text: string, err?: boolean) => void;
+let toastHandler: ToastHandler | null = null;
+
+/** 由 AntdShell 注册 Ant Design App.useApp().message 桥接函数 */
+export function registerToastHandler(fn: ToastHandler | null): void {
+  toastHandler = fn;
+}
+
 export interface AiDiagnoseReport {
   text: string;
   model: string;
@@ -61,8 +68,6 @@ interface Store {
   refreshLatest: () => Promise<void>;
   fetchHistory: (device: string, range: string) => Promise<HistoryResp>;
   toast: (text: string, err?: boolean) => void;
-  dismissToast: (id: number) => void;
-  toasts: Toast[];
   networkPref: NetworkPreference;
   setNetworkPref: (pref: NetworkPreference) => void;
   effectiveNet: EffectiveNetwork;
@@ -125,9 +130,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(() => (initialBoot?.authenticated ? loadBootMonitorSnapshot() : null));
   const [demoMode, setDemoMode] = useState(false);
   const [history, setHistory] = useState<Record<string, HistoryResp>>({});
-  const [toasts, setToasts] = useState<Toast[]>([]);
   const [lastAiReport, setLastAiReport] = useState<AiDiagnoseReport | null>(null);
-  const toastSeq = useRef(1);
   const [networkPref, setNetworkPrefState] = useState<NetworkPreference>(() => loadNetworkPreference());
   const [inLanHint, setInLanHint] = useState<boolean>(() => Boolean(initialBoot?.inLanHint));
   const [directIpHit, setDirectIpHit] = useState(false);
@@ -144,18 +147,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     saveNetworkPreference(pref);
   }, []);
 
-  const dismissToast = useCallback((id: number) => {
-    setToasts((t) => t.map((x) => (x.id === id ? { ...x, leaving: true } : x)));
-    window.setTimeout(() => {
-      setToasts((t) => t.filter((x) => x.id !== id));
-    }, 220);
-  }, []);
-
   const toast = useCallback((text: string, err?: boolean) => {
-    const id = toastSeq.current++;
-    setToasts((t) => [...t, { id, text, err }]);
-    window.setTimeout(() => dismissToast(id), 3000);
-  }, [dismissToast]);
+    toastHandler?.(text, err);
+  }, []);
 
   /* 同步管理模式类名至 body，确保卡片悬浮操作按钮与拖拽手势生效 */
   useEffect(() => {
@@ -574,12 +568,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     () => ({
       ready, authed, username, collectorConfigured, config, configIsDefault, previewSite, setPreviewSite, admin, setAdmin,
       snapshot, demoMode, history, turnstileSiteKey, turnstileRequired, login, logout, updateAccount, saveConfig, resetConfig,
-      refreshLatest, fetchHistory, toast, dismissToast, toasts,
+      refreshLatest, fetchHistory, toast,
       networkPref, setNetworkPref, effectiveNet, netSource, netDetecting, recheckNetwork,
       lastAiReport, setLastAiReport,
     }),
     [ready, authed, username, collectorConfigured, config, configIsDefault, previewSite, admin, snapshot, demoMode, history, turnstileSiteKey, turnstileRequired,
-      login, logout, updateAccount, saveConfig, resetConfig, refreshLatest, fetchHistory, toast, dismissToast, toasts,
+      login, logout, updateAccount, saveConfig, resetConfig, refreshLatest, fetchHistory, toast,
       networkPref, setNetworkPref, effectiveNet, netSource, netDetecting, recheckNetwork, lastAiReport],
   );
 

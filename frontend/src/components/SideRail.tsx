@@ -1,10 +1,12 @@
 /* 左侧分类导航（HyperOS 悬浮暗色磨砂胶囊竖排；移动端 <=768px 改为顶部横向可滚动胶囊条）。
  * 点击分类直接切换当前视图（主页 / 分组），底部为告警与设置。 */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Badge } from "antd";
 import {
   IconBell, IconBox, IconEdit, IconFolder, IconGlobe, IconGrid, IconLayers,
   IconPlus, IconServer, IconSliders, IconStar, IconX,
 } from "./icons";
+import { Tip } from "./Tip";
 import type { Group } from "../types";
 
 function groupIcon(name: string) {
@@ -218,96 +220,113 @@ export function SideRail(props: {
           ref={scrollRef}
           className={`siderail-inner${scrollEdge.left ? " fade-left" : ""}${scrollEdge.right ? " fade-right" : ""}`}
         >
-          <button
-            type="button"
-            className={`railitem${props.activeTab === "home" ? " on" : ""}`}
-            title="主页"
-            aria-label="主页"
-            aria-current={props.activeTab === "home" ? "page" : undefined}
-            onClick={() => runAndClose(() => props.onSelectTab("home"))}
-          >
-            <IconGrid size={18} />
-            <span className="rail-label">主页</span>
-          </button>
+          <Tip title="主页" placement="right">
+            <button
+              type="button"
+              className={`railitem${props.activeTab === "home" ? " on" : ""}`}
+              aria-label="主页"
+              aria-current={props.activeTab === "home" ? "page" : undefined}
+              onClick={() => runAndClose(() => props.onSelectTab("home"))}
+            >
+              <IconGrid size={18} />
+              <span className="rail-label">主页</span>
+            </button>
+          </Tip>
 
           {props.groups.map((g) => {
             const Icon = groupIcon(g.name);
             const active = props.activeTab === g.id;
             return (
-              <button
-                key={g.id}
-                type="button"
-                className={`railitem${active ? " on" : ""}`}
-                title={g.name}
-                aria-label={`分类 ${g.name}`}
-                aria-current={active ? "page" : undefined}
-                onClick={() => runAndClose(() => props.onSelectTab(g.id))}
-              >
-                <Icon size={18} />
-                <span className="rail-label">{g.name}</span>
-              </button>
+              <Tip key={g.id} title={g.name} placement="right">
+                <button
+                  type="button"
+                  className={`railitem${active ? " on" : ""}`}
+                  aria-label={`分类 ${g.name}`}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => runAndClose(() => props.onSelectTab(g.id))}
+                >
+                  <Icon size={18} />
+                  <span className="rail-label">{g.name}</span>
+                </button>
+              </Tip>
             );
           })}
 
           <div className="rail-sep" role="separator" aria-hidden="true" />
 
           {props.admin && (
-            <button type="button" className="railitem" title="添加分组" aria-label="添加分组" onClick={() => runAndClose(props.onAdd)}>
-              <IconPlus size={18} />
-              <span className="rail-label">添加</span>
-            </button>
+            <Tip title="添加分组" placement="right">
+              <button type="button" className="railitem" aria-label="添加分组" onClick={() => runAndClose(props.onAdd)}>
+                <IconPlus size={18} />
+                <span className="rail-label">添加</span>
+              </button>
+            </Tip>
           )}
 
           {props.showNetworkToggle && props.onToggleNetwork && (
-            <button
-              ref={netBtnRef}
-              type="button"
-              className={`railitem rail-net${isLan ? " is-lan" : " is-wan"}${isManual ? " is-manual" : ""}${props.netDetecting ? " is-detecting" : ""}`}
-              title={netTitle}
-              aria-label={netTitle}
-              onClick={props.onToggleNetwork}
-            >
-              {isLan ? <IconServer size={18} /> : <IconGlobe size={18} />}
-              <span className="rail-label">{props.netDetecting ? "检测中" : isLan ? "内网" : "外网"}</span>
-              <span
-                className={`rail-net-dot${props.netDetecting ? " is-detecting" : isLan ? " is-lan" : " is-wan"}`}
-                aria-hidden="true"
-              />
-            </button>
+            <Tip title={netTitle} placement="right" disabled={netPillState === "visible"}>
+              <button
+                ref={netBtnRef}
+                type="button"
+                className={`railitem rail-net${isLan ? " is-lan" : " is-wan"}${isManual ? " is-manual" : ""}${props.netDetecting ? " is-detecting" : ""}`}
+                aria-label={netTitle}
+                onClick={props.onToggleNetwork}
+              >
+                {isLan ? <IconServer size={18} /> : <IconGlobe size={18} />}
+                <span className="rail-label">{props.netDetecting ? "检测中" : isLan ? "内网" : "外网"}</span>
+                <span
+                  className={`rail-net-dot${props.netDetecting ? " is-detecting" : isLan ? " is-lan" : " is-wan"}`}
+                  aria-hidden="true"
+                />
+              </button>
+            </Tip>
           )}
 
           {props.authed && props.onAlerts && (
-            <button
-              type="button"
-              className="railitem rail-bell"
-              title="告警通知"
-              aria-label={`告警，${props.activeAlerts || 0} 条活动`}
-              onClick={() => runAndClose(props.onAlerts!)}
-            >
-              <IconBell size={18} />
-              <span className="rail-label">告警</span>
-              {(props.activeAlerts || 0) > 0 && <span className="rail-badge">{props.activeAlerts}</span>}
-            </button>
+            <Tip title="告警通知" placement="right">
+              <button
+                type="button"
+                className="railitem rail-bell"
+                aria-label={`告警，${props.activeAlerts || 0} 条活动`}
+                onClick={() => runAndClose(props.onAlerts!)}
+              >
+                <Badge
+                  count={props.activeAlerts || 0}
+                  size="small"
+                  overflowCount={99}
+                  offset={[5, -2]}
+                  style={{ color: "inherit", boxShadow: "none" }}
+                >
+                  <span style={{ display: "inline-flex", color: "inherit" }}>
+                    <IconBell size={18} />
+                  </span>
+                </Badge>
+                <span className="rail-label">告警</span>
+              </button>
+            </Tip>
           )}
 
           {props.onToggleEdit && (
-            <button
-              type="button"
-              className={`railitem${props.admin ? " on" : ""}`}
-              title={props.admin ? "退出编辑模式" : "进入编辑模式"}
-              aria-label={props.admin ? "退出编辑模式" : "进入编辑模式"}
-              aria-pressed={props.admin}
-              onClick={() => runAndClose(props.onToggleEdit!)}
-            >
-              <IconEdit size={18} />
-              <span className="rail-label">{props.admin ? "保存" : "编辑"}</span>
-            </button>
+            <Tip title={props.admin ? "退出编辑模式" : "进入编辑模式"} placement="right">
+              <button
+                type="button"
+                className={`railitem${props.admin ? " on" : ""}`}
+                aria-label={props.admin ? "退出编辑模式" : "进入编辑模式"}
+                aria-pressed={props.admin}
+                onClick={() => runAndClose(props.onToggleEdit!)}
+              >
+                <IconEdit size={18} />
+                <span className="rail-label">{props.admin ? "保存" : "编辑"}</span>
+              </button>
+            </Tip>
           )}
 
-          <button type="button" className="railitem" title="设置" aria-label="设置" onClick={() => runAndClose(props.onSettings)}>
-            <IconSliders size={18} />
-            <span className="rail-label">设置</span>
-          </button>
+          <Tip title="设置" placement="right">
+            <button type="button" className="railitem" aria-label="设置" onClick={() => runAndClose(props.onSettings)}>
+              <IconSliders size={18} />
+              <span className="rail-label">设置</span>
+            </button>
+          </Tip>
         </div>
 
         <div
@@ -322,15 +341,26 @@ export function SideRail(props: {
             aria-label={mobileOpen ? "收起导航菜单" : "展开导航菜单"}
             onClick={() => setMobileOpen((v) => !v)}
           >
-            {mobileOpen ? <IconX size={19} /> : <IconGrid size={19} />}
+            {mobileOpen ? (
+              <IconX size={19} />
+            ) : (
+              <Badge
+                count={props.activeAlerts || 0}
+                size="small"
+                overflowCount={99}
+                offset={[4, -4]}
+                style={{ color: "inherit", boxShadow: "none" }}
+              >
+                <span style={{ display: "inline-flex", color: "inherit" }}>
+                  <IconGrid size={19} />
+                </span>
+              </Badge>
+            )}
             {!mobileOpen && props.showNetworkToggle && (
               <span
                 className={`siderail-fab-net${props.netDetecting ? " is-detecting" : isLan ? " is-lan" : " is-wan"}`}
                 aria-hidden="true"
               />
-            )}
-            {!mobileOpen && (props.activeAlerts || 0) > 0 && (
-              <span className="rail-badge">{props.activeAlerts}</span>
             )}
           </button>
 

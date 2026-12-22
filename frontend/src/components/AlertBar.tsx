@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { Badge } from "antd";
 import { IconWarn, IconX } from "./icons";
+import { Tip } from "./Tip";
 import { useStore } from "../state/store";
 import { fmtDur } from "../lib/format";
 
@@ -43,25 +45,30 @@ export function AlertBar(props: { onOpenAlerts?: () => void }) {
     <div className={`alertbar${crit ? " crit" : ""}${isLeaving ? " leaving" : ""}`} role="status">
       <IconWarn size={16} />
       {props.onOpenAlerts ? (
-        <button
-          type="button"
-          className="alertbar-link"
-          onClick={props.onOpenAlerts}
-          title="查看全部告警详情"
-        >
-          <span className="txt">
-            <b>{worst.device}</b>&nbsp;{worst.message}
-          </span>
-        </button>
+        <Tip title="查看全部告警详情">
+          <button
+            type="button"
+            className="alertbar-link"
+            onClick={props.onOpenAlerts}
+          >
+            <span className="txt">
+              <b>{worst.device}</b>&nbsp;{worst.message}
+            </span>
+          </button>
+        </Tip>
       ) : (
         <span className="txt">
           <b>{worst.device}</b>&nbsp;{worst.message}
         </span>
       )}
       {totalActive > 1 && (
-        <span className="alertbar-count" title={`当前共 ${totalActive} 条未处理告警`}>
-          +{totalActive - 1}
-        </span>
+        <Tip title={`当前共 ${totalActive} 条未处理告警`}>
+          <Badge
+            count={`+${totalActive - 1}`}
+            color={crit ? "#ef4444" : "#f59e0b"}
+            style={{ fontWeight: 600, boxShadow: "none" }}
+          />
+        </Tip>
       )}
       <span className="meta">已持续 {fmtDur(Math.max(0, now - worst.first_seen))}</span>
       <button

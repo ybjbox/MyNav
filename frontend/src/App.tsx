@@ -18,7 +18,7 @@ import type { SettingsTab } from "./components/SettingsDrawer";
 import type { GroupDialogState } from "./components/GroupModal";
 import {
   IconGrip, IconPlus, IconEdit, IconCheck, IconActivity, IconExternalLink,
-  IconCopy, IconFolder, IconImage, IconRefresh, IconSearch, IconTrash, IconWarn, IconX,
+  IconCopy, IconFolder, IconImage, IconRefresh, IconSearch, IconTrash, IconX,
 } from "./components/icons";
 
 import AntdShell from "./components/AntdShell";
@@ -765,7 +765,6 @@ function AppInner() {
           <button type="button" className="btn primary" style={{ width: "100%", justifyContent: "center" }} onClick={() => setLoginOpen(true)}>登录</button>
         </div>
         {loginOpen && <LoginModal onClose={() => setLoginOpen(false)} />}
-        <Toasts />
       </div>
     );
   }
@@ -1190,7 +1189,6 @@ function AppInner() {
           onDelete={editing.item ? () => deleteService(editing.groupId, editing.item!.id, editing.parentFolderId) : undefined}
         />
       )}
-      <Toasts />
     </DndContext>
   );
 }
@@ -1322,30 +1320,6 @@ function ServiceTile(props: {
         onReorderFolder={props.onReorderFolder}
         style={props.cardStyle}
       />
-    </div>
-  );
-}
-
-/* ---------- Toast ---------- */
-function Toasts() {
-  const { toasts, dismissToast } = useStore();
-  if (toasts.length === 0) return null;
-  return (
-    <div className="toasts" aria-live="polite">
-      {toasts.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          className={`toast${t.err ? " err" : ""}${t.leaving ? " leaving" : ""}`}
-          onClick={() => dismissToast(t.id)}
-          title="点击关闭提示"
-        >
-          <span className="toast-ico" aria-hidden="true">
-            {t.err ? <IconWarn size={14} /> : <IconCheck size={14} />}
-          </span>
-          <span className="toast-txt">{t.text}</span>
-        </button>
-      ))}
     </div>
   );
 }

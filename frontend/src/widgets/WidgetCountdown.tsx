@@ -5,7 +5,8 @@
  * - 管理编辑态回写 inst.data 随云端配置同步；访客模式仅本机保存并可一键恢复默认
  * - 按容器是否显示表盘自动降频定时器（1×1 隐藏时钟时降至分钟级刷新） */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Alert, Button, Input, Modal, Select } from "antd";
+import { Alert, Button, DatePicker, Input, Modal, Select } from "antd";
+import dayjs from "dayjs";
 import { IconCheck, IconEdit, IconPlus, IconRefresh, IconTrash } from "../components/icons";
 import { WidgetIcon, useWidgetIconResolved } from "../components/WidgetIcon";
 import { useStore } from "../state/store";
@@ -652,12 +653,19 @@ export function WidgetCountdown({ admin, inst, data, onUpdateData }: WidgetProps
                             maxLength={24}
                             aria-label={`第 ${idx + 1} 条事件名称`}
                           />
-                          <input
-                            className="wcd-field-input wcd-field-date"
-                            type="date"
-                            value={it.date}
-                            onChange={(e) => updateDraftItem(idx, { date: e.target.value })}
+                          <DatePicker
+                            size="small"
+                            allowClear={false}
+                            format="YYYY-MM-DD"
+                            value={it.date && isValidIsoDate(it.date) ? dayjs(it.date, "YYYY-MM-DD") : null}
+                            onChange={(_d, dateStr) => {
+                              if (typeof dateStr === "string" && dateStr) {
+                                updateDraftItem(idx, { date: dateStr });
+                              }
+                            }}
+                            placeholder="选择目标日期"
                             aria-label={`第 ${idx + 1} 条目标日期`}
+                            style={{ width: "100%" }}
                           />
                           <Select
                             size="small"
