@@ -30,27 +30,27 @@
 
 ```
 ybjbox/openwrt-packages/nav-collector/    # 唯一真源（OpenWrt 包 + Go 源码全在此）
-├── Makefile            # OpenWrt Go 包（packages feed 的 golang-package.mk，依赖 +luci-base）
+├── Makefile            # OpenWrt Go 包（packages feed 的 golang-package.mk，依赖 +luci-base +rpcd-mod-ucode）
 ├── README.md           # 该目录的自述（形态/构建/契约）
 ├── src/                # Go module（cmd/ internal/ go.mod go.sum）
 │   ├── go.mod
-│   ├── cmd/collector/
-│   └── internal/       # 含 ui/page.html（go:embed 用，构建时必须整包拷贝）
+│   ├── cmd/collector/  # 主循环 + 运行时状态快照 status.json + 纯 Go Ed25519 keygen
+│   └── internal/       # 探针（本机/fwx/OpenClash/SSH/服务探活/公网出口 IP）/告警/通知/退避推送器
 └── files/
-    ├── config          # UCI 默认配置 → /etc/config/nav
-    ├── nav.init        # procd 脚本：UCI → /var/run/nav/config.yaml → 启动；含 keygen 动作
+    ├── config          # UCI 默认配置 → /etc/config/nav（traffic_iface 默认 auto，wan_quality 默认关闭）
+    ├── nav.init        # procd 脚本：UCI → /var/run/nav/config.yaml → 启动；含 keygen/pubkey/test_once/logs 命令
     ├── nav-menu.json   # LuCI 菜单入口 → /usr/share/luci/menu.d/（服务 → NAV 采集器）
-    ├── nav.acl         # rpcd 授权：nav 配置读写 + luci.setInitAction 重启
-    └── luci-nav.js     # LuCI 配置页 JS 视图 → /www/luci-static/resources/view/nav/config.js
+    ├── luci.nav        # rpcd ucode 插件 → /usr/share/rpcd/ucode/luci.nav（只读状态/日志 + 受限测试推送/密钥生成）
+    ├── nav.acl         # rpcd 授权：nav 配置读写 + luci.setInitAction + luci.nav 方法
+    └── luci-nav.js     # LuCI 配置与监控页 JS 视图 → /www/luci-static/resources/view/nav/config.js
 ```
 
 没有副本、没有同步脚本——固件构建直接消费 openwrt-packages，改完 push 即生效。
 
-## 配置入口（两处互通，改哪都生效）
-1. **LuCI 后台**（推荐）：菜单「服务 → NAV 采集器」，表单直接读写 `/etc/config/nav`，
-   保存并应用后自动重启采集器。敏感字段（push_token / api_secret / 密码）不回显，留空不修改。
-2. **插件自带本地页**：`http://<路由器IP>:12900/`，仅局域网，需 `nav.ui.password`（见下）。
-两处都依赖 `luci-base`（固件带 LuCI 即已满足，无新增体积负担）。
+## 配置与诊断入口
+- **LuCI 后台**（唯一入口）：菜单「服务 → NAV 采集器」，直接读写 `/etc/config/nav`，保存并应用后自动重启采集器。敏感字段（云端密码 / OpenClash API Secret）不回显，留空不修改。
+- 顶部状态卡自动每 15 秒刷新运行快照（`/var/run/nav/status.json`），展示云端连接/退避状态、脱敏出口 IP、WAN 流量口、各探针健康与探活统计，并内置「测试推送」「查看日志」及飞牛 NAS 标签页「一键生成 / 复制 SSH 公钥」。
+- **零入站端口**：旧版 `:12900` 本地状态页已彻底移除，采集器仅出站 HTTPS；SSH 命令行排障可用 `/etc/init.d/nav test_once` 或 `nav-collector -once`。
 
 ## 集成方式 A：随固件在线编译（推荐）
 1. openwrt-packages 已作为 feed 在固件 builder 登记（`feed:ybjbox`），builder 的 `features.md` 加包行即可；
@@ -61,10 +61,11 @@ ybjbox/openwrt-packages/nav-collector/    # 唯一真源（OpenWrt 包 + Go 源�
 
 ```sh
 uci set nav.main.push_url='https://nav.403333.xyz/api/ingest'   # 正式地址唯一来源；勿用旧的 *.pages.dev / workers.dev
-uci set nav.main.push_token='<COLLECTOR_TOKEN>'
+uci set nav.main.push_username='<NAV_USERNAME>'
+uci set nav.main.push_password='<NAV_PASSWORD>'
 uci set nav.nas.enabled='1'         # NAS 回采
 uci set nav.nas.host='192.168.100.10:22'
-/etc/init.d/nav keygen              # 生成 NAS 回采密钥并打印公钥
+/etc/init.d/nav keygen              # 纯 Go 生成标准 OpenSSH Ed25519 密钥并打印公钥（也可在 LuCI 页面一键生成）
 # 把输出的公钥加入 NAS 的 authorized_keys（受限账号 + forced command，见 docs/SECURITY.md）
 uci commit nav
 /etc/init.d/nav restart
